@@ -449,6 +449,8 @@ describe('6. 营业牌与每日播报', () => {
     expect(await count()).toBe(before + 1);
     // 跨东八区自然日（次日同一小时）可再发
     const tomorrow = new Date(shanghaiDayStart(shanghaiDateKey(new Date())).getTime() + DAY + 10 * HOUR);
+    const dig2 = await ing(K, { name: '日报-次日' });
+    await batch(K, dig2.id, 1, new Date(tomorrow.getTime() + 20 * HOUR));
     await h.prisma.kitchen.update({ where: { id: K }, data: { expiryDigestHour: shanghaiHour(tomorrow) } });
     const r3 = await runDailyExpiryDigest(h.prisma, h.notify, tomorrow, K);
     expect(r3[0]).toMatchObject({ sent: true });
