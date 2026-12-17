@@ -4,6 +4,7 @@
 - **日期**：2026-12-17
 - **项目目录**：`/Volumes/xiaoFan/pyprojects/agy-bash/myweb/home-kitchen`
 - **权威设计规格**：[2026-12-17-home-kitchen-design.md](../specs/2026-12-17-home-kitchen-design.md)（修订版 v2）
+- **部署目标**：AWS 服务器 + `https://xiaofan.store`（Nginx HTTPS 反代），代码与菜单/食材数据库（`data/catalog.db` + `data/catalog.json`）托管于 `https://github.com/McBonB/home-kitchen.git`（主线 `main`）
 - **工厂目标与版本表**：[goal.md](../../../.factory/goal.md) · [versions.md](../../../.factory/versions.md) · [rules.md](../../../.factory/rules.md)
 
 ---
@@ -13,10 +14,10 @@
 本计划将设计规格书拆解为 **3 个可独立发布、独立使用的里程碑版本（v1 / v2 / v3）**，共 **14 件小而独立的施工单（Work Packages）**。每一件施工单都严格遵循工厂模式「第一件是最薄端到端闭环、每件单职责、主线常绿、没验收不合」的铁律。
 
 ### 1.1 工厂四段式流水线（每件施工单标准流转）
-1. **作者开发（`pi`）**：从主线 `master` 开独立工作树 `_tmp/wt-<活名>`，走 `FAC_PI_THINKING=low` 无短超时实现代码与测试，自测 `npm --prefix server run check`（真 `tsc --noEmit` + Vitest）与 `npm --prefix miniprogram run typecheck` 全绿。
+1. **作者开发（`pi`）**：从主线 `main` 开独立工作树 `_tmp/wt-<活名>`，走 `FAC_PI_THINKING=low` 无短超时实现代码与测试，自测 `npm --prefix server run check`（真 `tsc --noEmit` + Vitest）与 `npm --prefix miniprogram run typecheck` 全绿。
 2. **阶段验收（`claude`）**：独立工作树真跑后端实例、真实 SQLite 迁移/接口/边界场景核验与产物证据留档；不通过退回 `pi` 返工再复验。
 3. **代码审查（`codex`）**：只审不改，按五层审查输出 `结论：YES / NO`（重点核查 `kitchenId` 租户隔离、防自销账校验、事务原子性、保质期过滤与零隐式绕过）。
-4. **终验与合入（主幕僚）**：复核验收证据与审查结论，快进压单提交合入 `master`（**未经用户明确允许不自动推远端**）。
+4. **终验与合入（主幕僚）**：复核验收证据与审查结论，快进压单提交合入 `main`。
 
 ### 1.2 施工单依赖与并行拓扑
 
@@ -92,7 +93,7 @@ flowchart LR
 - **涉及文件**：
   - 共享层：`shared/constants.ts`（支付类型、3:1 换算基数、状态枚举、错误码常量）
   - 后端：`server/package.json`、`server/tsconfig.json`、`server/vitest.config.ts`、`server/.env.example`
-  - 数据库：`server/prisma/schema.prisma`（完整 22 张表 + 联合索引 + 外键约束）、`server/prisma/seed.ts`（初始化 1 个默认厨房、6 个分类、6 道家常种子菜、12 种常用原材料）
+  - 数据库与 Git 托管目录：`server/prisma/schema.prisma`（完整 22 张表 + 联合索引 + 外键约束）、`server/prisma/seed.ts`、`data/catalog.json`、`data/catalog.db`（干净的菜单/菜谱/原材料 SQLite 库，纳入 Git 版本管理，不含私人订单与密钥）、`server/src/scripts/catalog-sync.ts`（提供 `npm run db:import-catalog` 从 Git 菜单食材库同步到运行时 `data/kitchen.db` 与 `npm run db:export-catalog` 反向导出干净菜单食材 DB 的命令）
   - 插件与核心：`server/src/lib/prisma.ts`（WAL + busy_timeout + foreign_keys 初始化）、`server/src/lib/time.ts`（东八区日期工具）、`server/src/plugins/auth.ts`（JWT 签发/校验 + 自动注入 `req.auth.{userId, kitchenId, currentRole}` + `requireRole('CHEF')`）、`server/src/plugins/error-handler.ts`
   - 最小闭环接口：`server/src/modules/auth/{routes.ts, service.ts}`（`POST /auth/wx-login`、`POST /auth/join`、`GET /auth/me`、`PATCH /auth/role`）、`server/src/modules/health/routes.ts`、`server/src/app.ts`、`server/src/server.ts`
   - 小程序骨架：`miniprogram/project.config.json`、`miniprogram/app.json`、`miniprogram/app.ts`、`miniprogram/app.wxss`、`miniprogram/tsconfig.json`、`miniprogram/package.json`（含 `typecheck` 脚本）
@@ -208,8 +209,8 @@ flowchart LR
   - 部署套件：
     - `deploy/Dockerfile`（多阶段构建：Node 20 Alpine/Debian slim + Prisma + Sharp 原生依赖 + 非 root 运行 + `HEALTHCHECK`）
     - `deploy/docker-compose.yml`（绑定 `127.0.0.1:3100`，挂载 `./data` 与 `./uploads` 持久化卷）
-    - `deploy/nginx.home-kitchen.conf`（HTTPS `/api/` 反代 + `/uploads/` 强缓存静态托管 + `client_max_body_size 12m`）
-    - `deploy/backup.sh`（使用 `sqlite3 data/kitchen.db ".backup ..."` 安全热备并自动轮转保留最近 14 天，含 crontab 安装说明）
+    - `deploy/nginx.home-kitchen.conf`（面向 AWS + `xiaofan.store` 的 HTTPS 反代配置：`/api/` 转发 `127.0.0.1:3100`，`/uploads/` 静态强缓存，`client_max_body_size 12m`）
+    - `deploy/backup.sh`（使用 `sqlite3 data/kitchen.db ".backup ..."` 安全热备并自动轮转保留最近 14 天，含 AWS crontab 与 `db:export-catalog` 菜单同步 Git 操作说明）
   - 文档与版本：`README.md`（本地启动、环境变量说明、Docker/Nginx 部署步骤、微信体验版域名配置清单）、`CHANGELOG.md`（记录 `v1.0.0`）
 - **验收标准**：
   - `npm --prefix server run check`（全量 `tsc` + 所有 v1 单元/集成测试）与 `npm --prefix miniprogram run typecheck` 100% 通过；

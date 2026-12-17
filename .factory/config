@@ -1,4 +1,5 @@
-FAC_BASE=master
+FAC_BASE=main
 FAC_CHECK=npm --prefix server run check
 FAC_CLOUD=off
 FAC_LOCAL_RUN=on
+FAC_PUBLIC=yes

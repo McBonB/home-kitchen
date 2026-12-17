@@ -6,5 +6,5 @@
    - 保质期双保险：所有可用库存查询必须实时过滤 `status = 'ACTIVE' AND remainingQty > 0 AND expiresAt > NOW()`；
    - 防自销账铁律：账单状态变更与 3:1 换算必须强校验 `operatorId === bill.creditorChefId && operatorId !== bill.dinerId`（仅在 `DEV_ALLOW_SELF_VERIFY === 'true'` 时允许本地单号联调，默认关闭）；
    - 原子事务：金币变动、账单换算、采购批量入库、FIFO 扣库必须包裹在 Prisma `$transaction` 中。
-4. **验证门禁**：交付前必须通过真实的 `tsc --noEmit` 类型检查与对应 Vitest 测试，严禁跳过或弱化断言；禁止提交 `_tmp/`、`.env`、`*.db`、`uploads/`。
+4. **验证门禁**：交付前必须通过真实的 `tsc --noEmit` 类型检查与对应 Vitest 测试，严禁跳过或弱化断言；禁止提交 `_tmp/`、`.env`、`data/kitchen.db`、`*.db-wal`、`*.db-shm`、`uploads/`（仅允许提交干净的菜单与食材库 `data/catalog.db` / `data/catalog.json`）。
 5. **只做本件范围**：严禁顺手重构无关模块或提前实现后续版本的未授权需求。

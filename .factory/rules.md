@@ -9,7 +9,8 @@
   2. 阶段验收：派 `claude`（不加短超时；不通过回到 `pi` 返工再复验）；
   3. 代码审查：派 `codex`（只审不改，按 `references/review.md` 五层审查输出 `YES / NO`）；
   4. 最终终验：全部通过后由主幕僚亲自复核证据并合并。
-- **分支与合并**：主线为 `master`；每个施工单独立开工作树分支 `_tmp/wt-<活名>`，通过验收与审查后压成一个干净提交快进合并回 `master`。**未经用户明确允许，不自动推送任何远端分支**。
+- **分支与合并**：远端仓库为 `https://github.com/McBonB/home-kitchen.git`（公开仓），主线为 `main`；每个施工单独立开工作树分支 `_tmp/wt-<活名>`，通过验收与审查后压成一个干净提交快进合并回 `main`。
+- **部署目标与数据托管**：后端部署在用户的 **AWS 服务器**，HTTPS 域名 **`xiaofan.store`**（反代配置模板置于 `deploy/nginx.home-kitchen.conf`）。**菜单与食材库数据纳入 Git 管理**（`data/catalog.db` + `data/catalog.json`，仅含分类、菜品、菜谱与原材料字典，提供导出/同步脚本）；运行时私人订单、账单、openid 与密钥留在 AWS 本地 `data/kitchen.db` 与 `.env`，严禁推入公开仓库。
 - **变基常见冲突和处理**：`server/prisma/schema.prisma` 与 `server/src/app.ts` 路由注册表容易并发冲突；变基时保留双方模型/路由定义后必须重跑 `prisma generate` 与全量 `check`。
 - **发版**：按 `v1`、`v2`、`v3` 三个里程碑发版；版本号记录在 `server/package.json`、`miniprogram/project.config.json` 与 `CHANGELOG.md`。
-- **禁区**：不许提交 `.env`、真实微信 `AppSecret`、真实 Webhook 密钥、`data/*.db` 或 `uploads/*` 用户图片；严禁删除或绕过 `kitchenId` 租户隔离和“防自己给自己销账”权限校验。
+- **禁区**：不许提交 `.env`、真实微信 `AppSecret`、家庭口令、真实 Webhook 密钥、私人运行库 `data/kitchen.db`、`*.db-wal`/`*.db-shm` 或 `uploads/*` 私人照片；严禁删除或绕过 `kitchenId` 租户隔离和“防自己给自己销账”权限校验。

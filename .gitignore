@@ -8,15 +8,17 @@ build/
 .turbo/
 *.tsbuildinfo
 
-# 本地运行数据与上传文件
-data/
-uploads/
-backups/
-*.db
+# 运行时私人业务库、SQLite WAL 临时文件、用户上传原图与备份（不进公开 Git）
+# 注：菜单与食材库 data/catalog.db 与 data/catalog.json 纳入 Git 版本管理
+data/kitchen.db
+data/*.db-shm
+data/*.db-wal
 *.db-shm
 *.db-wal
+uploads/
+backups/
 
-# 环境变量与密钥
+# 环境变量与密钥（严禁提交）
 .env
 .env.local
 .env.*.local
