@@ -1,0 +1,23 @@
+<view class="board card">
+  <text class="tag">今日营业牌</text>
+  <text>{{chefStatusText}}</text>
+  <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
+</view>
+<view wx:if="{{loading}}" class="empty">加载中…</view>
+<view wx:elif="{{orders.length === 0}}" class="empty">暂时没有订单，等着被点吧</view>
+<view wx:for="{{orders}}" wx:key="id" class="card">
+  <view class="row">
+    <text class="tag {{item.status === 'SERVED' ? 'done' : ''}}">{{item.statusText}}</text>
+    <text class="muted">{{item.timeText}}</text>
+  </view>
+  <view wx:for="{{item.items}}" wx:for-item="it" wx:key="id" class="line">
+    <text>{{it.dishNameSnapshot}} × {{it.quantity}}</text>
+    <text class="muted" wx:if="{{it.tasteTags.length}}">{{it.tasteTags}}</text>
+  </view>
+  <view wx:if="{{item.note}}" class="muted">备注：{{item.note}}</view>
+  <view class="muted">💳 {{item.paymentText}}</view>
+  <view wx:if="{{item.nextStatus}}" class="actions">
+    <button class="btn" size="mini" data-id="{{item.id}}" data-status="{{item.nextStatus}}" bindtap="onAdvance">{{item.nextLabel}}</button>
+  </view>
+  <view wx:else class="muted">已完结</view>
+</view>

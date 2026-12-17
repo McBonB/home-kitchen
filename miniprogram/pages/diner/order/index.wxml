@@ -1,0 +1,19 @@
+<view wx:if="{{loading}}" class="empty">加载中…</view>
+<view wx:elif="{{orders.length === 0}}" class="empty">还没点菜，去「点菜」看看吧</view>
+<view wx:for="{{orders}}" wx:key="id" class="card">
+  <view class="row">
+    <text class="tag {{item.status === 'SERVED' ? 'done' : ''}}">{{item.statusText}}</text>
+    <text class="muted">{{item.timeText}}</text>
+  </view>
+  <view wx:for="{{item.items}}" wx:for-item="it" wx:key="id" class="line">
+    <text>{{it.dishNameSnapshot}} × {{it.quantity}}</text>
+    <text class="muted">{{it.paymentText}}</text>
+  </view>
+  <view wx:if="{{item.note}}" class="muted">备注：{{item.note}}</view>
+  <view class="steps">
+    <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
+    <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
+    <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
+    <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
+  </view>
+</view>

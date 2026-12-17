@@ -1,0 +1,57 @@
+page {
+  background: #fff7ed;
+  color: #1c1917;
+  font-size: 28rpx;
+  --brand: #c2410c;
+  --muted: #a8a29e;
+  --card: #ffffff;
+}
+.card {
+  background: var(--card);
+  border-radius: 24rpx;
+  padding: 24rpx;
+  margin: 16rpx 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(28, 25, 23, 0.06);
+}
+.btn {
+  background: var(--brand);
+  color: #fff;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+}
+.btn[disabled] {
+  background: #fdba74;
+  color: #fff;
+}
+.btn-ghost {
+  background: #fff;
+  color: var(--brand);
+  border: 2rpx solid var(--brand);
+}
+.muted {
+  color: var(--muted);
+  font-size: 24rpx;
+}
+.title {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tag {
+  display: inline-block;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 22rpx;
+  margin-right: 8rpx;
+}
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 80rpx 0;
+}

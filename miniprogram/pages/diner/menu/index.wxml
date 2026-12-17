@@ -1,0 +1,30 @@
+<view class="board card">
+  <text class="tag">今日营业牌</text>
+  <text>{{chefStatusText}}</text>
+</view>
+<view class="layout">
+  <scroll-view class="cats" scroll-y>
+    <view wx:for="{{categories}}" wx:key="id" class="cat {{activeCategory === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onPickCategory">{{item.name}}</view>
+  </scroll-view>
+  <scroll-view class="dishes" scroll-y>
+    <view wx:if="{{loading}}" class="empty">上菜中…</view>
+    <view wx:for="{{visibleDishes}}" wx:key="id" class="dish card">
+      <view class="row">
+        <view>
+          <view class="title">{{item.name}}</view>
+          <view class="muted">⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}} · 🥬 {{item.ingredientCount}} 种配料 · 📖 {{item.stepCount}} 步</view>
+        </view>
+        <view class="stepper">
+          <button class="step" size="mini" data-id="{{item.id}}" bindtap="onMinus">−</button>
+          <text class="num">{{cart[item.id] || 0}}</text>
+          <button class="step" size="mini" data-id="{{item.id}}" bindtap="onPlus">＋</button>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{!loading && visibleDishes.length === 0}}" class="empty">这个分类还没菜</view>
+  </scroll-view>
+</view>
+<view class="cart-bar">
+  <view>已选 {{count}} 道</view>
+  <button class="btn" size="mini" disabled="{{count === 0 || submitting}}" bindtap="onSubmit">下单</button>
+</view>

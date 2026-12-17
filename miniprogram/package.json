@@ -1,0 +1,13 @@
+{
+  "name": "home-kitchen-miniprogram",
+  "version": "0.0.0",
+  "private": true,
+  "description": "私家小馆（Home Kitchen）原生微信小程序 TypeScript",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "miniprogram-api-typings": "^4",
+    "typescript": "^5"
+  }
+}
