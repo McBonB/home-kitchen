@@ -1,4 +1,17 @@
 .board { margin-top: 16rpx; }
-.line { display: flex; justify-content: space-between; padding: 6rpx 0; }
-.actions { margin-top: 16rpx; display: flex; gap: 16rpx; }
+.zone-tabs { display: flex; gap: 8rpx; margin: 8rpx 24rpx 0; padding: 8rpx; background: #fff; border-radius: 999rpx; box-shadow: 0 4rpx 16rpx rgba(28, 25, 23, 0.06); }
+.zone-tab { flex: 1; text-align: center; padding: 12rpx 0; border-radius: 999rpx; font-size: 26rpx; color: #78716c; }
+.zone-tab.active { background: var(--brand); color: #fff; font-weight: 600; }
+.tip { margin: 16rpx 24rpx 0; }
+.order-card { position: relative; }
+.dish-summary { margin-top: 8rpx; font-weight: 600; }
+.note { margin-top: 6rpx; font-size: 24rpx; color: #57534e; }
+.bill { margin-top: 10rpx; padding: 10rpx 16rpx; border-radius: 14rpx; background: #fffbeb; font-size: 26rpx; }
+.steps { margin-top: 12rpx; font-size: 24rpx; color: #d6d3d1; }
+.steps .on { color: #c2410c; font-weight: 600; }
+.steps.cancelled .on { color: #a8a29e; }
+.steps.cancelled-text { margin-left: 12rpx; color: #dc2626; }
 .tag.done { background: #dcfce7; color: #166534; }
+.tag.off { background: #e7e5e4; color: #57534e; }
+.link { color: var(--brand); font-size: 24rpx; }
+.page-pad { height: 160rpx; }

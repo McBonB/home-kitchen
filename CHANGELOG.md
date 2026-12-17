@@ -1,8 +1,8 @@
 # 更新日志
 
-> 版本号与发版由主幕僚定；下列内容为 `v1` 收尾（v1-04）已合入、待打包进 `v1.0.0` 的变更。
+> 版本号与发版由主幕僚定；`1.0.0` 为 `v1` 收尾（v1-04）合入后的首个正式版本。
 
-## Unreleased（v1 收尾，拟并入 v1.0.0）
+## [1.0.0] - 2026-12-17
 
 ### 新增
 - 异步 Webhook 通知引擎：企微群机器人 / 飞书机器人 / Bark / Server酱 / 通用 JSON 自动识别，5s 超时、指数退避重试 2 次，结果落库 `NotificationLog`；`GET/PATCH /kitchen/webhooks`、`POST /kitchen/webhooks/test`。

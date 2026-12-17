@@ -1,6 +1,15 @@
 <view class="board card">
-  <text class="tag">今日营业牌</text>
-  <text>{{chefStatusText}}</text>
+  <view class="row">
+    <view class="board-main">
+      <text class="tag">今日营业牌</text>
+      <text class="chef-status">{{chefStatusText}}</text>
+      <text class="muted">{{kitchenName}}</text>
+    </view>
+  </view>
+  <view class="coin-row">
+    <view class="coin">🪙 <text class="coin-num">{{coinBalance}}</text></view>
+    <button class="claim" size="mini" disabled="{{claimed || claiming}}" bindtap="onClaim">{{claimed ? '今日已领' : claiming ? '领取中…' : '每日领 1 金币'}}</button>
+  </view>
 </view>
 <view class="layout">
   <scroll-view class="cats" scroll-y>
@@ -9,23 +18,93 @@
   <scroll-view class="dishes" scroll-y>
     <view wx:if="{{loading}}" class="empty">上菜中…</view>
     <view wx:for="{{visibleDishes}}" wx:key="id" class="dish card">
-      <view class="row">
-        <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="150" height="150" />
-        <view class="dish-main">
-          <view class="title">{{item.name}}</view>
-          <view class="muted">⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}} · 🥬 {{item.ingredientCount}} 种配料 · 📖 {{item.stepCount}} 步</view>
-        </view>
-        <view class="stepper">
-          <button class="step" size="mini" data-id="{{item.id}}" bindtap="onMinus">−</button>
-          <text class="num">{{cart[item.id] || 0}}</text>
-          <button class="step" size="mini" data-id="{{item.id}}" bindtap="onPlus">＋</button>
+      <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="150" height="150" data-id="{{item.id}}" bindtap="onOpenPicker" />
+      <view class="dish-main" data-id="{{item.id}}" bindtap="onOpenPicker">
+        <view class="title">{{item.name}}<text wx:if="{{cartCount[item.id]}}" class="cart-num">×{{cartCount[item.id]}}</text></view>
+        <view class="muted">⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}} · 🥬 {{item.ingredientCount}} 种配料 · 📖 {{item.stepCount}} 步</view>
+        <view wx:if="{{item.tasteOptions.length}}" class="tastes">
+          <text wx:for="{{item.tasteOptions}}" wx:for-item="t" wx:key="*this" class="chip mini">{{t}}</text>
         </view>
       </view>
+      <button class="step" size="mini" data-id="{{item.id}}" catchtap="onOpenPicker">＋</button>
     </view>
     <view wx:if="{{!loading && visibleDishes.length === 0}}" class="empty">这个分类还没菜</view>
   </scroll-view>
 </view>
-<view class="cart-bar">
-  <view>已选 {{count}} 道</view>
-  <button class="btn" size="mini" disabled="{{count === 0 || submitting}}" bindtap="onSubmit">下单</button>
+
+<!-- 悬浮购物车：点开选支付方式 / 餐次 / 整单备注后结算 -->
+<view class="cart-bar" bindtap="onOpenCart">
+  <view class="cart-left">
+    <text class="cart-count">🛒 {{count}}</text>
+    <text class="cart-amount">{{amountText || '还没挑菜'}}</text>
+  </view>
+  <text class="cart-pay">{{paymentType ? '用' + paymentLabel + '付 ›' : ''}}</text>
+  <button class="btn" size="mini" disabled="{{count === 0 || submitting}}" catchtap="onOpenCart">去结算</button>
+</view>
+
+<!-- 选菜弹窗：口味标签 + 单菜备注 -->
+<view wx:if="{{pickerOpen}}" class="mask" bindtap="onClosePicker">
+  <view class="sheet" catchtap="noop">
+    <view class="picker-head">
+      <dish-cover cover-url="{{picker.dish.coverUrl}}" slot-type="{{picker.dish.slotType}}" width="140" height="140" />
+      <view class="picker-main">
+        <view class="sheet-title">{{picker.dish.name}}</view>
+        <view class="muted">{{picker.dish.priceText}} · ⏱ {{picker.dish.cookMinutes}} 分钟</view>
+        <view class="stepper">
+          <button class="step" size="mini" data-delta="-1" bindtap="onPickerQty">−</button>
+          <text class="num">{{picker.quantity}}</text>
+          <button class="step" size="mini" data-delta="1" bindtap="onPickerQty">＋</button>
+        </view>
+      </view>
+    </view>
+    <view class="field" wx:if="{{picker.tastes.length}}">
+      <text class="field-label">口味（可多选）</text>
+      <view class="chips">
+        <view wx:for="{{picker.tastes}}" wx:key="label" class="chip {{item.on ? 'on' : ''}}" data-index="{{index}}" bindtap="onToggleTaste">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="field">
+      <text class="field-label">这道菜的备注（可选，比如少盐、不要香菜）</text>
+      <input class="field-input" maxlength="100" placeholder="告诉大厨你的小要求" value="{{picker.itemNote}}" bindinput="onPickerNote" />
+    </view>
+    <view class="sheet-actions">
+      <button class="btn-ghost btn" bindtap="onClosePicker">再看看</button>
+      <button class="btn" bindtap="onPickerConfirm">{{picker.quantity === 0 ? '移出购物车' : '放入购物车'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- 结算弹窗：仅展示 allowedPaymentTypes 内的支付方式 -->
+<view wx:if="{{cartOpen}}" class="mask" bindtap="onCloseCart">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">结算这单</view>
+    <scroll-view scroll-y class="cart-scroll">
+      <view wx:for="{{cart}}" wx:key="dishId" class="cart-line">
+        <view class="cart-line-main">
+          <view>{{item.name}} ×{{item.quantity}}</view>
+          <view class="muted">{{item.priceText}}<text wx:if="{{item.tasteText}}"> · {{item.tasteText}}</text><text wx:if="{{item.itemNote}}"> · {{item.itemNote}}</text></view>
+        </view>
+        <text class="link" data-dish-id="{{item.dishId}}" bindtap="onRemoveLine">移除</text>
+      </view>
+    </scroll-view>
+    <view class="field">
+      <text class="field-label">餐次</text>
+      <picker range="{{mealLabels}}" value="{{mealIndex}}" bindchange="onMealChange"><view class="field-input picker">{{mealLabels[mealIndex]}}</view></picker>
+    </view>
+    <view class="field">
+      <text class="field-label">本单用什么付（大厨只给你开了这些）</text>
+      <view class="chips">
+        <view wx:for="{{payOptions}}" wx:key="type" class="chip {{paymentType === item.type ? 'on' : ''}}" data-type="{{item.type}}" bindtap="onPayChange">{{item.label}}</view>
+        <view wx:if="{{payOptions.length === 0}}" class="muted">大厨还没给你开支付方式，去「我的」看看</view>
+      </view>
+    </view>
+    <view class="field">
+      <text class="field-label">整单备注（可选）</text>
+      <textarea class="field-input" maxlength="200" placeholder="比如：两份餐具、宝宝版不辣" value="{{orderNote}}" bindinput="onOrderNote" />
+    </view>
+    <view class="sheet-actions">
+      <button class="btn-ghost btn" disabled="{{submitting}}" bindtap="onCloseCart">继续加点</button>
+      <button class="btn" disabled="{{submitting || count === 0 || !paymentType}}" bindtap="onSubmit">{{submitting ? '下单中…' : '下单 · ' + amountText}}</button>
+    </view>
+  </view>
 </view>
