@@ -4,6 +4,7 @@ import type { Role } from '../../../shared/constants';
 import { ROLES } from '../../../shared/constants';
 import { AppError } from '../lib/errors';
 import { signToken, verifyToken, TokenPayload } from '../lib/jwt';
+import type { NotifyService } from '../modules/notify/service';
 
 export interface AuthContext {
   userId: string;
@@ -17,6 +18,8 @@ declare module 'fastify' {
     auth?: AuthContext;
   }
   interface FastifyInstance {
+    /** 异步 Webhook 通知引擎 */
+    notify: NotifyService;
     signToken(payload: TokenPayload): string;
     verifyToken(token: string): TokenPayload | null;
   }

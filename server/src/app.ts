@@ -16,10 +16,14 @@ import { billRoutes } from './modules/bill/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { coinRoutes } from './modules/coin/routes';
 import { inventoryRoutes } from './modules/inventory/routes';
+import { notifyRoutes } from './modules/notify/routes';
+import { createNotifyService, type NotifyServiceOptions, type NotifyService } from './modules/notify/service';
 
 export interface BuildAppOptions {
   prisma: PrismaClient;
   logger?: boolean;
+  /** 通知引擎 注入（测试注入假 fetch / 零重试延迟） */
+  notify?: NotifyServiceOptions;
 }
 
 /** 组装应用：统一错误协议 → 鉴权/租户上下文 → /api/v1 路由。测试用 app.inject()，线上 listen。 */
@@ -27,6 +31,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
   errorHandlerPlugin(app);
   authPlugin(app, { prisma: opts.prisma });
+  const notify: NotifyService = createNotifyService(opts.prisma, opts.notify ?? {});
+  app.decorate('notify', notify);
 
   // 上传目录以 /uploads/ 只读暴露（不开目录遍历）。目录已存在才挂 @fastify/static（它要求 root 真实存在）；
   // 不在 buildApp 里建目录，单测/验收不设 UPLOAD_DIR 也不会在工作树里长出 uploads/（主服务启动时由 server.ts 建）
@@ -43,7 +49,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       v1.register(menuRoutes, { prisma: opts.prisma });
       v1.register(ingredientRoutes, { prisma: opts.prisma });
       await v1.register(mediaRoutes);
-      v1.register(orderRoutes, { prisma: opts.prisma });
+      v1.register(orderRoutes, { prisma: opts.prisma, notify });
+      v1.register(notifyRoutes, { prisma: opts.prisma, notify });
       v1.register(billRoutes, { prisma: opts.prisma });
       v1.register(kitchenRoutes, { prisma: opts.prisma });
       v1.register(coinRoutes, { prisma: opts.prisma });

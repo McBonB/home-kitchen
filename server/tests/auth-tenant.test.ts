@@ -12,7 +12,7 @@ import { ensureDefaultKitchen } from '../src/lib/default-kitchen';
 import { buildApp } from '../src/app';
 import { signToken } from '../src/lib/jwt';
 import { shanghaiDateKey, shanghaiHour } from '../src/lib/time';
-import { INTIMATE_BASE } from '../../shared/constants';
+import { DEFAULT_ALLOWED_PAYMENT_TYPES, INTIMATE_BASE } from '../../shared/constants';
 
 const PASSCODE = 'verify-local-passcode';
 let tmp: string;
@@ -249,7 +249,12 @@ describe('场景：最薄下单到开饭闭环', () => {
   it('账单 / 营业牌 / 今日领币状态 基础查询按当前厨房返回', async () => {
     const bills = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(diner) });
     expect(bills.statusCode).toBe(200);
-    expect(bills.json().data).toMatchObject({ view: 'payable', summary: { COIN: 0, HUG: 0, KISS: 0, SLEEP: 0 }, items: [] });
+    // v1-04：下单即在同事务生成初始账单（接单后回填 creditorChefId）；此前「初始账单未生成」的 items: [] 占位断言随之更新
+    const paid = bills.json().data;
+    expect(paid).toMatchObject({ view: 'payable', items: [expect.objectContaining({ dinerId: jwtOf(diner).userId, amount: 2, status: 'PENDING', canVerify: false })] });
+    expect(paid.items).toHaveLength(1);
+    expect(paid.pendingSummary).toEqual(paid.summary);
+    expect(paid.summary[paid.items[0].paymentType]).toBe(2);
     const ks = await app.inject({ method: 'GET', url: '/api/v1/kitchen/status', headers: auth(diner) });
     expect(ks.json().data).toMatchObject({ id: kitchenId, chefStatus: 'OPEN' });
     const coins = await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(diner) });
@@ -431,7 +436,7 @@ async function makeKitchen(name: string, members: Array<{ code: string; role: 'C
   for (const m of members) {
     const u = await prisma.user.create({ data: { openid: `mock_${name}_${m.code}` } });
     await prisma.kitchenMember.create({
-      data: { kitchenId: k.id, userId: u.id, currentRole: m.role, allowedPaymentTypes: '[]', coinBalance: m.coinBalance ?? 0 },
+      data: { kitchenId: k.id, userId: u.id, currentRole: m.role, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), coinBalance: m.coinBalance ?? 0 },
     });
     tokens[m.code] = signToken({ userId: u.id, kitchenId: k.id, role: m.role, scope: 'member' });
   }
@@ -514,12 +519,21 @@ describe('不变量钉死：kitchenId 隔离与归属过滤（去掉任何一处
     const ra = await app.inject({ method: 'GET', url: '/api/v1/bills', headers: auth(chefA) });
     expect(ra.statusCode, ra.body).toBe(200);
     expect(ra.json().data.view).toBe('receivable');
-    expect(ra.json().data.items.map((b: { amount: number }) => b.amount).sort()).toEqual([2, 5]);
+    // v1-04：上面闭环场景那单的初始账单（2，收账人=大厨 A）也在应收里
+    expect(ra.json().data.items.map((b: { amount: number }) => b.amount).sort()).toEqual([2, 2, 5]);
     expect(ra.json().data.items.every((b: { kitchenId: string; creditorChefId: string }) => b.kitchenId === kitchenA && b.creditorChefId === chefAUser)).toBe(true);
-    expect(ra.json().data.summary).toMatchObject({ HUG: 2, KISS: 5, COIN: 0, SLEEP: 0 });
+    expect(ra.json().data.summary).toMatchObject({ HUG: 2, KISS: 5, COIN: 0 });
+    {
+      const { items, summary } = ra.json().data as { items: Array<{ amount: number; paymentType: string }>; summary: Record<string, number> };
+      const seeded = items.filter((b) => b.amount === 2 && b.paymentType !== 'HUG');
+      expect(seeded).toHaveLength(1);
+      expect(summary[seeded[0].paymentType]).toBe(2);
+    }
     // 同厨房不同食客（应付）：各看各的
     const pa = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(dinerA) });
-    expect(pa.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([2]);
+    // v1-04：每单都有初始账单 —— 食客 A 的全部订单（闭环 1 单 + 幂等场景 + 归属用例）都在，且全是自己的
+    expect(pa.json().data.items.map((b: { amount: number }) => b.amount).sort((x: number, y: number) => y - x)).toEqual([2, 2, 1, 1, 1]);
+    expect(pa.json().data.items.every((b: { dinerId: string }) => b.dinerId === jwtOf(dinerA).userId)).toBe(true);
     const pc = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(dinerC) });
     expect(pc.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([5]);
     // 跨厨房：C 的大厨在 C 里只看到 C 那张（看不到自己在 A 收的 4）；在 A 里用 A 的 token 才看得到 4
