@@ -3,9 +3,10 @@
 // 所以 miniprogram/shared/ 是 shared/*.ts 的字节级镜像（纳入 Git），本脚本负责同步与校验。
 //
 // 用法：
-//   node scripts/sync-shared.mjs            同步 shared/*.ts → miniprogram/shared/*.ts（逐文件覆盖）
-//   node scripts/sync-shared.mjs --check    只校验：镜像必须与源字节一致，否则退出 1
-//   node scripts/sync-shared.mjs --bundle   校验小程序打包边界：miniprogram/ 下 .ts 的相对 import/require
+//   node scripts/sync-shared.mjs            同步 shared/*.ts（constants.ts、ingredient-icons.ts 等全部文件）→ miniprogram/shared/*.ts（逐文件覆盖）
+//   node scripts/sync-shared.mjs --check    只校验：① 镜像必须与源逐文件字节一致；② shared/ingredient-icons.ts 声明的
+//                                           每个 iconKey 在 miniprogram/assets/ingredients/ 都有真实资产文件，且目录内零缺失零冗余
+//   node scripts/sync-shared.mjs --bundle   校验小程序打包边界：miniprogram/ 下 .ts 与 .js 的相对 import/require
 //                                           解析后必须落在 miniprogram/ 内且文件存在，否则退出 1
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +54,7 @@ function walk(dir, out = []) {
     if (ent.name === 'node_modules') continue;
     const p = path.join(dir, ent.name);
     if (ent.isDirectory()) walk(p, out);
-    else if (ent.isFile() && p.endsWith('.ts')) out.push(p);
+    else if (ent.isFile() && (p.endsWith('.ts') || p.endsWith('.js'))) out.push(p);
   }
   return out;
 }
@@ -91,7 +92,36 @@ function checkBundle() {
     console.error(`[check-bundle] ${bad} 处越界/缺失引用。小程序只能引用 miniprogram/ 目录内且真实存在的文件。`);
     return 1;
   }
-  console.log(`[check-bundle] miniprogram/ 下 ${files.length} 个 .ts 的 import/require 全部落在 miniprogram/ 内且文件存在`);
+  console.log(`[check-bundle] miniprogram/ 下 ${files.length} 个 .ts/.js 的 import/require 全部落在 miniprogram/ 内且文件存在`);
+  return 0;
+}
+
+/** 72 内置食材图标资产完整性：每个 iconKey 对应一个真实文件、无重名、目录内无多余文件。 */
+function checkIconAssets() {
+  const src = fs.readFileSync(path.join(SRC_DIR, 'ingredient-icons.ts'), 'utf8');
+  const keys = [...src.matchAll(/^\s*preset\('([a-z0-9-]+)'/gm)].map((m) => m[1]);
+  const declared = Number((src.match(/INGREDIENT_ICON_COUNT = (\d+)/) ?? [])[1]);
+  const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
+  let bad = 0;
+  if (declared !== keys.length) { console.error(`[check-icons] shared/ingredient-icons.ts 声明 ${declared} 个图标，实际 ${keys.length} 个`); bad++; }
+  if (dup.length) { console.error(`[check-icons] iconKey 重名：${[...new Set(dup)].join(', ')}`); bad++; }
+  for (const dir of ['ingredients', 'dishes', 'storage-zones']) {
+    const full = path.join(MP_DIR, 'assets', dir);
+    if (!fs.existsSync(full)) { console.error(`[check-icons] miniprogram/assets/${dir}/ 不存在`); bad++; }
+  }
+  const dir = path.join(MP_DIR, 'assets', 'ingredients');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).sort() : [];
+  const want = keys.map((k) => `${k}.svg`).sort();
+  for (const n of want) if (!files.includes(n)) { console.error(`[check-icons] 缺资产 miniprogram/assets/ingredients/${n}`); bad++; }
+  for (const n of files) if (!want.includes(n)) { console.error(`[check-icons] 冗余资产 miniprogram/assets/ingredients/${n}（没有对应 iconKey）`); bad++; }
+  for (const n of ['default-meat', 'default-veggie', 'default-soup', 'default-staple', 'default-drink', 'default-other']) {
+    if (!fs.existsSync(path.join(MP_DIR, 'assets', 'dishes', `${n}.svg`))) { console.error(`[check-icons] 缺默认菜品占位图 miniprogram/assets/dishes/${n}.svg`); bad++; }
+  }
+  for (const n of ['default-fridge', 'default-freezer', 'default-pantry', 'default-seasoning']) {
+    if (!fs.existsSync(path.join(MP_DIR, 'assets', 'storage-zones', `${n}.svg`))) { console.error(`[check-icons] 缺分区兜底图 miniprogram/assets/storage-zones/${n}.svg`); bad++; }
+  }
+  if (bad) return 1;
+  console.log(`[check-icons] ${keys.length} 个内置食材图标资产齐全且无冗余，6 张菜品占位图与 4 张分区兜底图齐全`);
   return 0;
 }
 
@@ -100,7 +130,7 @@ if (args.size === 0) {
   sync();
 } else {
   let rc = 0;
-  if (args.has('--check')) rc |= checkSync();
+  if (args.has('--check')) rc |= checkSync() | checkIconAssets();
   if (args.has('--bundle')) rc |= checkBundle();
   if (rc) process.exit(rc);
   if (!args.has('--check') && !args.has('--bundle')) { console.error('用法：sync-shared.mjs [--check] [--bundle]'); process.exit(64); }

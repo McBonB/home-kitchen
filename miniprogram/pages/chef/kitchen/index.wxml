@@ -1,8 +1,55 @@
 <view class="page-with-tabbar">
   <view class="card">
-    <view class="title">🍳 厨房</view>
-    <view class="muted"></view>
+    <view class="row">
+      <view class="title">🍳 厨房 · 菜单管理</view>
+      <button class="btn sm" size="mini" bindtap="onNewDish">＋ 新增菜品</button>
+    </view>
+    <view class="actions">
+      <button class="btn-ghost btn sm" size="mini" bindtap="onGoIngredients">🥬 原材料字典</button>
+      <button class="btn-ghost btn sm" size="mini" bindtap="onBackDiner">😋 切回食客视角</button>
+    </view>
   </view>
-  <view class="card"><button class="btn-ghost btn" bindtap="onBackDiner">😋 切回食客视角</button></view>
+
+  <!-- 分类管理 -->
+  <view class="card">
+    <view class="row">
+      <view class="title">分类</view>
+      <view wx:if="{{!addingCategory}}" class="link" bindtap="onToggleAddCategory">＋ 加分类</view>
+    </view>
+    <view wx:if="{{addingCategory}}" class="add-cat">
+      <input class="inp" placeholder="分类名（如：快手菜）" value="{{newCatName}}" maxlength="20" bindinput="onNewCatName" />
+      <picker range="{{slotLabels}}" value="{{slotIndex}}" bindchange="onPickSlot"><view class="inp picker">{{slotLabels[slotIndex]}}</view></picker>
+      <button class="btn sm" size="mini" disabled="{{savingCategory}}" bindtap="onSaveCategory">保存</button>
+    </view>
+    <view class="cats">
+      <view wx:for="{{categories}}" wx:key="id" class="cat">
+        <text class="cat-name">{{item.name}}</text>
+        <text class="muted">{{item.slotLabel}} · {{item.dishCount}} 道</text>
+        <text class="link" data-id="{{item.id}}" bindtap="onRenameCategory">改名</text>
+        <text wx:if="{{item.dishCount === 0}}" class="link danger" data-id="{{item.id}}" bindtap="onDeleteCategory">删除</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 菜品列表 -->
+  <view class="card">
+    <view class="row">
+      <view class="title">菜品</view>
+      <view class="seg">
+        <text class="{{filter === 'active' ? 'on' : ''}}" data-filter="active" bindtap="onFilter">在售 {{activeCount}}</text>
+        <text class="{{filter === 'inactive' ? 'on' : ''}}" data-filter="inactive" bindtap="onFilter">已下架 {{inactiveCount}}</text>
+      </view>
+    </view>
+    <view wx:if="{{loading}}" class="empty">上菜中…</view>
+    <view wx:elif="{{visible.length === 0}}" class="empty">{{filter === 'active' ? '还没有在售菜品，点右上角新增' : '没有已下架的菜'}}</view>
+    <view wx:for="{{visible}}" wx:key="id" class="dish" data-id="{{item.id}}" bindtap="onEditDish">
+      <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="140" height="140" />
+      <view class="mid">
+        <view class="name">{{item.name}}<text wx:if="{{!item.isActive}}" class="tag off">已下架</text></view>
+        <view class="muted">{{item.categoryName}} · ⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}} · 🥬 {{item.ingredientCount}} 种配料 · 📖 {{item.stepCount}} 步</view>
+      </view>
+      <button class="btn-ghost btn sm" size="mini" data-id="{{item.id}}" data-active="{{item.isActive}}" catchtap="onToggleDish">{{item.isActive ? '下架' : '上架'}}</button>
+    </view>
+  </view>
 </view>
 <hk-tab-bar id="tabbar" />

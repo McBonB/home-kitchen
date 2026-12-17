@@ -10,7 +10,8 @@
     <view wx:if="{{loading}}" class="empty">上菜中…</view>
     <view wx:for="{{visibleDishes}}" wx:key="id" class="dish card">
       <view class="row">
-        <view>
+        <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="150" height="150" />
+        <view class="dish-main">
           <view class="title">{{item.name}}</view>
           <view class="muted">⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}} · 🥬 {{item.ingredientCount}} 种配料 · 📖 {{item.stepCount}} 步</view>
         </view>

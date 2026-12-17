@@ -1,0 +1,85 @@
+<view class="page">
+  <!-- 封面 -->
+  <view class="card">
+    <view class="title">菜品封面</view>
+    <view class="cover-row">
+      <image wx:if="{{form.coverUrl}}" class="cover" src="{{coverSrc}}" mode="aspectFill" />
+      <view wx:else class="cover empty"><text>还没有封面{"\n"}拍照或从相册选一张</text></view>
+      <view class="cover-btns">
+        <button class="btn btn-ghost sm" size="mini" data-source="camera" bindtap="onPickCover">📷 拍照</button>
+        <button class="btn btn-ghost sm" size="mini" data-source="album" bindtap="onPickCover">🖼 相册</button>
+        <button wx:if="{{form.coverUrl}}" class="btn-ghost sm" size="mini" bindtap="onRemoveCover">移除</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 基础信息 -->
+  <view class="card">
+    <view class="title">基础信息</view>
+    <view class="field"><text class="lbl">菜名</text><input class="inp" value="{{form.name}}" maxlength="40" placeholder="如：番茄炒蛋" data-key="name" bindinput="onInput" /></view>
+    <view class="field"><text class="lbl">分类</text>
+      <picker range="{{categoryNames}}" value="{{categoryIndex}}" bindchange="onPickCategory"><view class="inp picker">{{categoryNames[categoryIndex] || '请选择分类'}}</view></picker>
+    </view>
+    <view class="field"><text class="lbl">耗时(分钟)</text><input class="inp" type="number" value="{{form.cookMinutes}}" data-key="cookMinutes" bindinput="onInput" /></view>
+    <view class="field"><text class="lbl">默认支付</text>
+      <picker range="{{paymentLabels}}" value="{{paymentIndex}}" bindchange="onPickPayment"><view class="inp picker">{{paymentLabels[paymentIndex]}}</view></picker>
+    </view>
+    <view class="field"><text class="lbl">标价</text><input class="inp" type="number" value="{{form.defaultPrice}}" data-key="defaultPrice" bindinput="onInput" /></view>
+    <view class="field"><text class="lbl">口味标签</text><input class="inp" value="{{tasteText}}" placeholder="用逗号分隔，如：少盐,微辣" bindinput="onInputTaste" /></view>
+    <view class="field row2"><text class="lbl">上架中</text><switch checked="{{form.isActive}}" color="#c2410c" bindchange="onToggleActive" /></view>
+  </view>
+
+  <!-- 配料表 -->
+  <view class="card">
+    <view class="row"><view class="title">配料表</view><button class="btn btn-ghost sm" size="mini" bindtap="onOpenIngredientPicker">＋ 添加配料</button></view>
+    <view wx:if="{{form.ingredients.length === 0}}" class="muted pad">还没加配料，点右上角添加</view>
+    <view wx:for="{{form.ingredients}}" wx:key="ingredientId" class="ing-row">
+      <ingredient-badge icon-key="{{item.iconKey}}" image-url="{{item.imageUrl}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="64" />
+      <view class="ing-name">{{item.name}}</view>
+      <input class="inp qty" type="digit" value="{{item.quantity}}" data-index="{{index}}" bindinput="onInputQty" />
+      <text class="unit">{{item.unit}}</text>
+      <switch class="opt" checked="{{item.isOptional}}" color="#c2410c" data-index="{{index}}" bindchange="onToggleOptional" />
+      <text class="muted">可选</text>
+      <text class="del" data-index="{{index}}" bindtap="onRemoveIngredient">✕</text>
+    </view>
+  </view>
+
+  <!-- 菜谱步骤 -->
+  <view class="card">
+    <view class="row"><view class="title">图文菜谱</view><button class="btn btn-ghost sm" size="mini" bindtap="onAddStep">＋ 加一步</button></view>
+    <view wx:if="{{form.steps.length === 0}}" class="muted pad">把做法一步步写下来，接单时照着做</view>
+    <view wx:for="{{form.steps}}" wx:key="index" wx:for-item="step" wx:for-index="si" class="step">
+      <view class="step-head">
+        <text class="step-no">{{si + 1}}</text>
+        <textarea class="inp step-text" value="{{step.instruction}}" maxlength="1000" placeholder="这一步做什么…" auto-height data-index="{{si}}" bindinput="onInputStep" />
+      </view>
+      <view class="step-foot">
+        <image wx:if="{{step.imageUrl}}" class="step-img" src="{{step.imgSrc}}" mode="aspectFill" data-index="{{si}}" bindtap="onPickStepImage" />
+        <view wx:else class="step-img empty" data-index="{{si}}" bindtap="onPickStepImage">＋ 步骤图</view>
+        <view class="step-btns">
+          <button size="mini" class="btn-ghost sm" disabled="{{si === 0}}" data-index="{{si}}" bindtap="onMoveStep">↑ 上移</button>
+          <button size="mini" class="btn-ghost sm" disabled="{{si === form.steps.length - 1}}" data-index="{{si}}" data-dir="down" bindtap="onMoveStep">↓ 下移</button>
+          <button size="mini" class="btn-ghost sm" data-index="{{si}}" bindtap="onRemoveStep">删除</button>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="actions">
+    <button class="btn" disabled="{{saving}}" bindtap="onSave">{{form.id ? '保存修改' : '创建菜品'}}</button>
+  </view>
+
+  <!-- 原材料选择弹层 -->
+  <view wx:if="{{pickerVisible}}" class="mask" bindtap="onClosePicker">
+    <view class="sheet" catchtap="noop">
+      <view class="row"><view class="title">选配料</view><input class="inp search" placeholder="搜原材料" value="{{pickerQuery}}" bindinput="onPickerQuery" /></view>
+      <scroll-view scroll-y class="sheet-list">
+        <view wx:for="{{pickerItems}}" wx:key="id" class="picker-item" data-id="{{item.id}}" bindtap="onPickIngredient">
+          <ingredient-badge icon-key="{{item.iconKey}}" image-url="{{item.imageUrl}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="64" />
+          <view class="picker-name">{{item.name}}<text class="muted"> / {{item.unit}}</text></view>
+          <text wx:if="{{item.added}}" class="muted">已加</text>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+</view>

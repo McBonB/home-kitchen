@@ -6,6 +6,7 @@ const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', K
 
 interface UiDish extends MenuDish {
   priceText: string;
+  slotType: string;
 }
 
 function priceText(d: MenuDish): string {
@@ -36,7 +37,8 @@ Page({
     this.setData({ loading: true });
     try {
       const menu = await api.menu();
-      const dishes = menu.dishes.map((d) => ({ ...d, priceText: priceText(d) }));
+      const slotByCat = new Map(menu.categories.map((c) => [c.id, c.slotType]));
+      const dishes = menu.dishes.map((d) => ({ ...d, priceText: priceText(d), slotType: slotByCat.get(d.categoryId) ?? 'OTHER' }));
       const activeCategory = this.data.activeCategory || dishes[0]?.categoryId || '';
       this.setData({ categories: menu.categories, dishes, activeCategory, chefStatusText: CHEF_STATUS_TEXT[menu.kitchen.chefStatus] ?? menu.kitchen.chefStatus });
       this.applyFilter();

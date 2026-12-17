@@ -54,6 +54,16 @@ export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): P
   }
   const paths = catalogPaths();
   fs.mkdirSync(paths.dir, { recursive: true });
+  // 除 exportedAt 外与现有 data/catalog.json 完全一致：保留旧 exportedAt，且不重写 catalog.db —— 内容没变时 git status 零脏改动
+  const prev = fs.existsSync(paths.json) ? safeLoadCatalog(paths.json) : null;
+  if (prev && sameCatalogContent(prev, catalog)) {
+    catalog.exportedAt = prev.exportedAt;
+    // catalog.db 也要真是这份内容（防 json 没变而 db 被手工改过/落后），两边都一致才跳过重写
+    if (fs.existsSync(paths.db) && sameCatalogContent(await readSource('db'), catalog)) {
+      console.log(`[db:export-catalog] 目录内容未变化（exportedAt 保持 ${prev.exportedAt}），不重写 data/catalog.*`);
+      return catalog;
+    }
+  }
   fs.writeFileSync(paths.json, JSON.stringify(catalog, null, 2) + '\n');
 
   // 全新空库：只在这里跑迁移建 22 张空表，再只写目录表；不开 WAL（产物保持 DELETE 日志模式、字节稳定）
@@ -82,6 +92,16 @@ export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): P
   // 连接已全部断开：归一文件头，保证 Git 托管的 catalog.db 跨机器/跨进程字节稳定
   normalizeSqliteHeader(paths.db);
   return catalog;
+}
+
+function safeLoadCatalog(file: string): Catalog | null {
+  try { return loadCatalog(file); } catch { return null; }
+}
+
+/** 两份目录除 exportedAt 外是否完全一致（键顺序按 readCatalog 输出，比较前统一序列化）。 */
+export function sameCatalogContent(a: Catalog, b: Catalog): boolean {
+  const strip = (c: Catalog) => JSON.stringify({ ...c, exportedAt: '' });
+  return strip(a) === strip(b);
 }
 
 /** CLI：import [--kitchen=<id>] [--source=json|db] | export [--kitchen=<id>] */

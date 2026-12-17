@@ -1,0 +1,64 @@
+<view class="page">
+  <view class="card">
+    <view class="row">
+      <view class="title">原材料字典</view>
+      <button class="btn sm" size="mini" bindtap="onNew">＋ 新增</button>
+    </view>
+    <input class="inp search" placeholder="搜名称" value="{{query}}" bindinput="onQuery" />
+    <scroll-view scroll-x class="zones">
+      <view wx:for="{{zones}}" wx:key="key" class="chip {{zone === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onPickZone">{{item.label}}</view>
+    </scroll-view>
+  </view>
+
+  <view class="card list">
+    <view wx:if="{{loading}}" class="empty">上菜中…</view>
+    <view wx:elif="{{items.length === 0}}" class="empty">这个分区还没有原材料</view>
+    <view wx:for="{{items}}" wx:key="id" class="item" data-id="{{item.id}}" bindtap="onEdit">
+      <ingredient-badge icon-key="{{item.iconKey}}" image-url="{{item.imageUrl}}" storage-zone="{{item.storageZone}}" size="80" />
+      <view class="mid">
+        <view class="name">{{item.name}}<text class="muted"> / {{item.unit}}</text></view>
+        <view class="muted">{{item.iconName || '自定义图示'}} · {{item.trackingMode === 'BATCH' ? '按批次' : '常备'}} · {{item.dishCount}} 道菜在用</view>
+      </view>
+      <text class="muted">›</text>
+    </view>
+  </view>
+
+  <!-- 新增 / 编辑 -->
+  <view wx:if="{{editing}}" class="mask" bindtap="onClose">
+    <view class="sheet" catchtap="noop">
+      <view class="row"><view class="title">{{form.id ? '编辑原材料' : '新增原材料'}}</view><text class="muted" bindtap="onClose">收起</text></view>
+      <scroll-view scroll-y class="sheet-body">
+        <view class="field"><text class="lbl">名称</text><input class="inp" value="{{form.name}}" maxlength="40" placeholder="如：西红柿" bindinput="onName" focus="{{!form.id}}" /></view>
+        <view class="preview-row">
+          <ingredient-badge icon-key="{{form.iconKey}}" image-url="{{form.imageUrl}}" storage-zone="{{form.storageZone}}" size="120" />
+          <view class="preview-mid">
+            <view>{{suggested ? (form.iconKey === suggested.iconKey ? '✓ 已自动匹配：' : '建议图标：') : '没有合适的内置图标，可拍照上传'}}</view>
+            <view class="muted" wx:if="{{suggested}}">{{suggested.name}}</view>
+            <view class="btns">
+              <button size="mini" class="btn-ghost sm" data-source="camera" bindtap="onPickPhoto">📷 拍照</button>
+              <button size="mini" class="btn-ghost sm" data-source="album" bindtap="onPickPhoto">🖼 相册</button>
+              <button wx:if="{{form.imageUrl}}" size="mini" class="btn-ghost sm" bindtap="onRemovePhoto">移除实拍图</button>
+            </view>
+          </view>
+        </view>
+        <view class="sub">内置图标（点选）</view>
+        <view class="grid">
+          <view wx:for="{{icons}}" wx:key="iconKey" class="cell {{form.iconKey === item.iconKey && !form.imageUrl ? 'on' : ''}}" data-key="{{item.iconKey}}" bindtap="onPickIcon">
+            <image class="cell-img" src="{{item.assetPath}}" mode="aspectFit" />
+            <text class="cell-name">{{item.name}}</text>
+          </view>
+        </view>
+        <view class="field"><text class="lbl">单位</text><input class="inp" value="{{form.unit}}" maxlength="10" bindinput="onField" data-key="unit" /></view>
+        <view class="field"><text class="lbl">存放分区</text>
+          <picker range="{{zoneLabels}}" value="{{zoneIndex}}" bindchange="onPickZoneField"><view class="inp picker">{{zoneLabels[zoneIndex]}}</view></picker>
+        </view>
+        <view class="field"><text class="lbl">追踪方式</text>
+          <picker range="{{modeLabels}}" value="{{modeIndex}}" bindchange="onPickMode"><view class="inp picker">{{modeLabels[modeIndex]}}</view></picker>
+        </view>
+        <view class="field"><text class="lbl">默认保质期(天)</text><input class="inp" type="number" value="{{form.defaultShelfLifeDays}}" bindinput="onField" data-key="defaultShelfLifeDays" /></view>
+        <view class="field"><text class="lbl">提前提醒(天)</text><input class="inp" type="number" value="{{form.expiryWarnDays}}" bindinput="onField" data-key="expiryWarnDays" /></view>
+      </scroll-view>
+      <button class="btn save" disabled="{{saving}}" bindtap="onSave">{{form.id ? '保存' : '添加'}}</button>
+    </view>
+  </view>
+</view>
