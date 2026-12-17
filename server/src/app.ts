@@ -29,6 +29,11 @@ export interface BuildAppOptions {
 /** 组装应用：统一错误协议 → 鉴权/租户上下文 → /api/v1 路由。测试用 app.inject()，线上 listen。 */
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const raw = typeof body === 'string' ? body.trim() : '';
+    if (!raw) return done(null, {});
+    try { return done(null, JSON.parse(raw)); } catch (err) { return done(err as Error); }
+  });
   errorHandlerPlugin(app);
   authPlugin(app, { prisma: opts.prisma });
   const notify: NotifyService = createNotifyService(opts.prisma, opts.notify ?? {});

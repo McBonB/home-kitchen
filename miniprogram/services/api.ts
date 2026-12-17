@@ -105,7 +105,7 @@ function wxLogin(): Promise<WechatMiniprogram.LoginSuccessCallbackResult> {
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const method = opts.method ?? 'GET';
   const useAuth = opts.auth !== false;
-  const header: Record<string, string> = { 'content-type': 'application/json' };
+  const header: Record<string, string> = opts.data !== undefined ? { 'content-type': 'application/json' } : {};
   if (useAuth) {
     const token = getToken();
     if (token) header.authorization = `Bearer ${token}`;
