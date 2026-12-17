@@ -180,7 +180,8 @@ describe('大厨改判账单：2 COIN ↔ 1 KISS 金币原子退补', () => {
     await h.prisma.order.update({ where: { id: orderId }, data: { status: 'PENDING', chefId: null } });
     const c = await h.call('PATCH', `/api/v1/orders/${orderId}/cancel`, diner.token);
     expect(c.statusCode, c.body).toBe(200);
-    expect(await coin(diner.userId)).toBe(bal); // 只退当前有效 COIN 账单的 1+3
+    // 退的是当前有效 COIN 账单全额（改判的 1 + 加菜的 3 = 4）；之前已 VOIDED 的两笔不重复退
+    expect(await coin(diner.userId)).toBe(bal + 1);
     const activeBill = (await h.prisma.customerBill.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } }))[2];
     expect(activeBill).toMatchObject({ status: 'VOIDED', amount: 4 });
     expect(await h.prisma.coinTransaction.count({ where: { reason: 'ORDER_REFUND', refId: activeBill.id } })).toBe(1);
