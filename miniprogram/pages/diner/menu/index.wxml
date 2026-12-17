@@ -5,13 +5,41 @@
       <text class="chef-status">{{chefStatusText}}</text>
       <text class="muted">{{kitchenName}}</text>
     </view>
+    <button class="btn-ghost btn blind-btn" size="mini" bindtap="onGoBlindbox">🎲 今天吃什么</button>
+  </view>
+  <view wx:if="{{chefStatus === 'TIRED_QUICK_ONLY'}}" class="board-tip">💛 {{chefStatusNote || tiredTip}}<text wx:if="{{quickFirst}}" class="muted"> （快手菜已置顶）</text></view>
+  <view wx:if="{{chefStatus === 'STRIKE_SWAP'}}" class="board-tip strike">
+    <text>🪧 {{chefStatusNote || '大厨今日罢工，换你来掌勺吧'}}</text>
+    <button class="btn take-btn" size="mini" disabled="{{switchingChef}}" bindtap="onTakeOver">{{switchingChef ? '切换中…' : '我来接棒当大厨'}}</button>
   </view>
   <view class="coin-row">
     <view class="coin">🪙 <text class="coin-num">{{coinBalance}}</text></view>
     <button class="claim" size="mini" disabled="{{claimed || claiming}}" bindtap="onClaim">{{claimed ? '今日已领' : claiming ? '领取中…' : '每日领 1 金币'}}</button>
   </view>
 </view>
-<view class="layout">
+
+<!-- 🔥 冰箱急救区：临期食材反查出的成品菜（横滑） -->
+<view wx:if="{{rescueCount}}" class="rescue card">
+  <view class="row">
+    <view class="title">🔥 冰箱急救区 <text class="muted small">临期清仓特惠</text></view>
+    <text class="muted small">{{rescueCount}} 道</text>
+  </view>
+  <scroll-view scroll-x class="rescue-scroll" enhanced show-scrollbar="{{false}}">
+    <view class="rescue-row">
+      <view wx:for="{{rescue}}" wx:key="dishId" class="rescue-card">
+        <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotTypeUi}}" width="200" height="140" data-id="{{item.id}}" bindtap="onOpenPicker" />
+        <view class="rescue-name">{{item.name}}</view>
+        <view class="rescue-ing">
+          <ingredient-badge wx:for="{{item.expiringIngredients}}" wx:for-item="g" wx:key="ingredientId" image-url="{{g.imageUrl}}" icon-key="{{g.iconKey}}" size="36" />
+          <text class="rescue-expiring">{{item.expiringText}}</text>
+        </view>
+        <view class="rescue-price"><text class="orig">{{item.priceText}}</text> → <text class="special">{{item.rescueText}}</text></view>
+        <button class="btn rescue-add" size="mini" data-id="{{item.dishId}}" bindtap="onAddRescue">一键加购</button>
+      </view>
+    </view>
+  </scroll-view>
+</view>
+<view class="layout {{rescueCount ? 'with-rescue' : ''}}">
   <scroll-view class="cats" scroll-y>
     <view wx:for="{{categories}}" wx:key="id" class="cat {{activeCategory === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onPickCategory">{{item.name}}</view>
   </scroll-view>
@@ -82,7 +110,7 @@
       <view wx:for="{{cart}}" wx:key="dishId" class="cart-line">
         <view class="cart-line-main">
           <view>{{item.name}} ×{{item.quantity}}</view>
-          <view class="muted">{{item.priceText}}<text wx:if="{{item.tasteText}}"> · {{item.tasteText}}</text><text wx:if="{{item.itemNote}}"> · {{item.itemNote}}</text></view>
+          <view class="muted"><text wx:if="{{item.isRescueSpecial}}" class="special">🔥特惠 </text>{{item.priceText}}<text wx:if="{{item.tasteText}}"> · {{item.tasteText}}</text><text wx:if="{{item.itemNote}}"> · {{item.itemNote}}</text></view>
         </view>
         <text class="link" data-dish-id="{{item.dishId}}" bindtap="onRemoveLine">移除</text>
       </view>
@@ -98,6 +126,7 @@
         <view wx:if="{{payOptions.length === 0}}" class="muted">大厨还没给你开支付方式，去「我的」看看</view>
       </view>
     </view>
+    <view wx:if="{{convertText}}" class="convert-tip">💞 {{convertText}}（1 亲吻 = 3 拥抱，1 睡觉 = 3 亲吻）</view>
     <view class="field">
       <text class="field-label">整单备注（可选）</text>
       <textarea class="field-input" maxlength="200" placeholder="比如：两份餐具、宝宝版不辣" value="{{orderNote}}" bindinput="onOrderNote" />

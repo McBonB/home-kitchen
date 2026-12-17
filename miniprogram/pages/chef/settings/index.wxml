@@ -53,5 +53,23 @@
     </view>
     <switch checked="{{allowCoinDebt}}" disabled="{{savingDebt}}" bindchange="onCoinDebt" />
   </view>
+  <!-- v2：冰箱急救区 / 每日播报 -->
+  <view class="card">
+    <view class="title">🔥 冰箱急救区特惠</view>
+    <view class="muted small">临期食材反查出的成品菜，食客下单时按这里的方式打折；「关闭」则食客端不显示急救区。</view>
+    <view class="types">
+      <view wx:for="{{rescueOptions}}" wx:key="mode" class="type {{rescueMode === item.mode ? 'on' : ''}}" data-mode="{{item.mode}}" bindtap="onPickRescue">
+        <text class="type-box">{{rescueMode === item.mode ? '✓' : ''}}</text>{{item.label}}
+      </view>
+    </view>
+    <view class="muted small">降一档：睡觉→1 亲吻 · 亲吻→1 拥抱 · 拥抱→免单 · 金币→免单</view>
+  </view>
+  <view class="card row">
+    <view class="member-main">
+      <view class="title">🗄 每日临期播报</view>
+      <view class="muted small">每天这个点（北京时间）推送临期预警 + 过去 24 小时自动销毁汇总；没异常就不打扰。</view>
+    </view>
+    <picker range="{{hours}}" value="{{digestHourIndex}}" bindchange="onPickHour"><view class="type on">{{savingHour ? '…' : digestHourIndex + ' 点'}}</view></picker>
+  </view>
   <view class="page-pad"></view>
 </block>

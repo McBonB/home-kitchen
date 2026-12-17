@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "买菜", "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index" } }
+{ "navigationBarTitleText": "买菜", "enablePullDownRefresh": true, "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index", "ingredient-badge": "/components/ingredient-badge/index" } }

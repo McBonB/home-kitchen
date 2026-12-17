@@ -1,5 +1,5 @@
 import { PAYMENT_TYPES, type PaymentType } from '../../../shared/constants';
-import { v104, api, PAYMENT_LABEL } from '../../../services/api';
+import { v104, api, v2, PAYMENT_LABEL, RESCUE_MODE_LABEL, type RescueDiscountMode } from '../../../services/api';
 import { fmtTime } from '../../../services/fmt';
 
 interface LogRow {
@@ -34,7 +34,11 @@ const EVENT_TEXT: Record<string, string> = {
   ORDER_ITEMS_ADDED: '加菜',
   ORDER_SERVED: '已开饭',
   BILL_REASSIGNED: '改判账单',
+  CHEF_STRIKE_SWAP: '罢工甩锅',
+  DAILY_EXPIRY_DIGEST: '冰箱日报',
 };
+const RESCUE_OPTIONS: RescueDiscountMode[] = ['DOWNGRADE_ONE', 'FREE', 'OFF'];
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 function parseUrls(text: string): string[] {
   return [...new Set(text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))];
@@ -58,6 +62,13 @@ Page({
     // 赊账
     allowCoinDebt: false,
     savingDebt: false,
+    // v2：急救区特惠 / 每日播报
+    rescueOptions: RESCUE_OPTIONS.map((m) => ({ mode: m, label: RESCUE_MODE_LABEL[m] })),
+    rescueMode: 'DOWNGRADE_ONE' as RescueDiscountMode,
+    savingRescue: false,
+    hours: HOURS,
+    digestHourIndex: 9,
+    savingHour: false,
   },
   onShow() {
     void this.refresh();
@@ -65,7 +76,7 @@ Page({
   async refresh() {
     this.setData({ loading: true });
     try {
-      const [hooks, members, daily] = await Promise.all([v104.getWebhooks(), v104.kitchenMembers(), v104.dailyCoinStatus()]);
+      const [hooks, members, daily, kitchen] = await Promise.all([v104.getWebhooks(), v104.kitchenMembers(), v104.dailyCoinStatus(), v2.kitchenStatusV2()]);
       this.setData({
         webhookText: hooks.webhookUrls.join('\n'),
         webhookSaved: hooks.webhookUrls,
@@ -87,6 +98,8 @@ Page({
           dirty: false,
         })),
         allowCoinDebt: daily.allowCoinDebt,
+        rescueMode: kitchen.rescueDiscountMode,
+        digestHourIndex: Math.max(0, Math.min(23, kitchen.expiryDigestHour)),
       });
     } catch {
       /* handled */
@@ -192,6 +205,38 @@ Page({
       this.setData({ allowCoinDebt: !allowCoinDebt });
     } finally {
       this.setData({ savingDebt: false });
+    }
+  },
+
+  // ---------- v2：冰箱急救区特惠模式 ----------
+  async onPickRescue(e: WechatMiniprogram.TouchEvent<{ mode: RescueDiscountMode }>) {
+    const mode = e.currentTarget.dataset.mode;
+    if (!mode || mode === this.data.rescueMode || this.data.savingRescue) return; // 防连点
+    const prev = this.data.rescueMode;
+    this.setData({ rescueMode: mode, savingRescue: true });
+    try {
+      const r = await v2.setV2Settings({ rescueDiscountMode: mode });
+      this.setData({ rescueMode: r.rescueDiscountMode });
+      wx.showToast({ title: `急救区：${RESCUE_MODE_LABEL[r.rescueDiscountMode]}`, icon: 'none' });
+    } catch {
+      this.setData({ rescueMode: prev }); // 失败拨回
+    } finally {
+      this.setData({ savingRescue: false });
+    }
+  },
+  // ---------- v2：每日临期播报时间（东八区 0–23 点） ----------
+  async onPickHour(e: WechatMiniprogram.PickerChange) {
+    const hour = Number(e.detail.value);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || hour === this.data.digestHourIndex || this.data.savingHour) return;
+    this.setData({ digestHourIndex: hour, savingHour: true });
+    try {
+      const r = await v2.setV2Settings({ expiryDigestHour: hour });
+      this.setData({ digestHourIndex: r.expiryDigestHour });
+      wx.showToast({ title: `每天 ${r.expiryDigestHour} 点播报`, icon: 'none' });
+    } catch {
+      /* handled */
+    } finally {
+      this.setData({ savingHour: false });
     }
   },
 });

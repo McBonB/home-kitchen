@@ -33,6 +33,8 @@
 
     <view class="actions">
       <button wx:if="{{nextStatus}}" class="btn" disabled="{{submitting}}" bindtap="onAdvance">{{submitting ? '推进中…' : nextLabel}}</button>
+      <view wx:if="{{inventoryDeducted}}" class="muted small">✅ 这单已扣过库（先进先出），不会重复扣</view>
+      <view wx:elif="{{(nextStatus === 'COOKING' || nextStatus === 'SERVED') && planned.length}}" class="muted small">🧊 点「{{nextLabel}}」会先弹出实耗确认，按最早到期批次扣库</view>
       <button wx:if="{{!order.cancelled && order.status !== 'SERVED'}}" class="btn-ghost btn danger" size="mini" disabled="{{cancelling}}" bindtap="onCancel">{{cancelling ? '取消中…' : '取消这单（兜底）'}}</button>
     </view>
   </view>
@@ -129,6 +131,32 @@
     <view class="sheet-actions">
       <button class="btn-ghost btn" disabled="{{billSubmitting}}" bindtap="onCloseBill">取消</button>
       <button class="btn" disabled="{{billSubmitting}}" bindtap="onSubmitBill">{{billSubmitting ? '改判中…' : '确认改判'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- FIFO 实耗确认弹窗：压在自定义 TabBar 之上 -->
+<view wx:if="{{fifoOpen}}" class="mask" bindtap="onFifoClose">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">🧊 实耗确认 · 按最早到期先扣</view>
+    <view class="muted small">仓库不够也不卡做饭：扣到 0 止损并记盘差；填 0 或跳过 = 这次不消耗。</view>
+    <scroll-view scroll-y class="fifo-scroll">
+      <view wx:for="{{planned}}" wx:key="ingredientId" class="fifo-row {{item.skipped ? 'skip' : ''}}">
+        <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
+        <view class="need-main">
+          <view class="need-name">{{item.name}}</view>
+          <view class="muted">仓库可用 {{item.availableText}}</view>
+        </view>
+        <text class="muted">实耗</text>
+        <input class="fifo-inp" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
+        <text class="muted">{{item.unit}}</text>
+        <text class="link" data-id="{{item.ingredientId}}" bindtap="onFifoSkip">{{item.skipped ? '恢复' : '跳过'}}</text>
+      </view>
+    </scroll-view>
+    <view class="sheet-actions">
+      <button class="btn-ghost btn" disabled="{{fifoSubmitting}}" bindtap="onFifoClose">再想想</button>
+      <button class="btn-ghost btn" disabled="{{fifoSubmitting}}" bindtap="onFifoSkipAll">全部跳过</button>
+      <button class="btn" disabled="{{fifoSubmitting}}" bindtap="onFifoConfirm">{{fifoSubmitting ? '扣库中…' : '确认扣库并' + fifoNextLabel}}</button>
     </view>
   </view>
 </view>

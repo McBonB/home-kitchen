@@ -1,1 +1,27 @@
 .page-with-tabbar { padding-bottom: calc(140rpx + env(safe-area-inset-bottom)); }
+.small { font-size: 22rpx; }
+.pad { padding: 12rpx 0; }
+.item { display: flex; align-items: center; gap: 16rpx; padding: 16rpx 12rpx; border-radius: 16rpx; margin-top: 12rpx; background: #fff; border: 2rpx solid #f5f0e8; }
+.item.on { border-color: #fdba74; background: #fff7ed; }
+.box { width: 40rpx; height: 40rpx; border-radius: 10rpx; border: 2rpx solid #d6d3d1; background: #fff; color: #fff; text-align: center; line-height: 40rpx; font-size: 24rpx; flex-shrink: 0; }
+.item.on .box { background: #c2410c; border-color: #c2410c; }
+.main { flex: 1; min-width: 0; }
+.name { font-size: 28rpx; font-weight: 600; }
+.short { color: #b91c1c; font-weight: 600; }
+.inputs { display: flex; align-items: center; gap: 8rpx; margin-top: 8rpx; flex-wrap: wrap; }
+.inp { width: 110rpx; border: 2rpx solid #e7e5e4; border-radius: 12rpx; padding: 8rpx 12rpx; font-size: 26rpx; background: #fff; text-align: center; }
+.link { color: var(--brand); font-size: 24rpx; padding: 6rpx; }
+.link.del { color: #dc2626; }
+.sm { font-size: 24rpx; }
+.two { display: flex; gap: 12rpx; }
+.two .field { flex: 1; }
+
+/* 弹窗层：压在自定义 TabBar（z-index: 100）之上 */
+.mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 200; }
+.sheet { width: 100%; background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.sheet-title { font-size: 32rpx; font-weight: 600; margin-bottom: 8rpx; }
+.sheet-actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
+.sheet-actions .btn { flex: 1; }
+.field { margin-top: 20rpx; }
+.field-label { display: block; font-size: 24rpx; color: #57534e; margin-bottom: 8rpx; }
+.field-input { border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 40rpx; box-sizing: border-box; width: 100%; }
