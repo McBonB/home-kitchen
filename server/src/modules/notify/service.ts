@@ -19,9 +19,12 @@ export function parseWebhookUrls(raw: string | null | undefined): string[] {
   return [];
 }
 
+export type NotifyBody = Omit<NotifyMessage, 'event'>;
+export type LazyNotifyBody = NotifyBody | (() => Promise<NotifyBody>);
+
 export interface NotifyService {
   /** 异步非阻塞：立刻返回，投递与落库在后台进行；绝不能在事务/HTTP 路径里 await 它。 */
-  notify(kitchenId: string, event: NotificationEvent, msg: Omit<NotifyMessage, 'event'>, opts?: { targetUserId?: string | null }): void;
+  notify(kitchenId: string, event: NotificationEvent, msg: LazyNotifyBody, opts?: { targetUserId?: string | null }): void;
 
   /** 同步：对当前厨房全部地址投递并落库，返回每个地址的实测结果（Webhook 一键测通用）。 */
   sendSync(kitchenId: string, msg: NotifyMessage): Promise<DeliveryResult[]>;
@@ -53,7 +56,12 @@ export function createNotifyService(prisma: PrismaClient, opts: NotifyServiceOpt
 
   return {
     notify(kitchenId, event, msg, o) {
-      track(deliverAll(kitchenId, { event, ...msg, targetUserId: o?.targetUserId ?? null }).catch(() => undefined));
+      track(
+        (async () => {
+          const body = typeof msg === 'function' ? await msg() : msg;
+          await deliverAll(kitchenId, { event, ...body, targetUserId: o?.targetUserId ?? null });
+        })().catch(() => undefined),
+      );
     },
     sendSync(kitchenId, msg) {
       return deliverAll(kitchenId, msg);

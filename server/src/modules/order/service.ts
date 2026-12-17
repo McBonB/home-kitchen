@@ -185,7 +185,7 @@ export async function createOrder(prisma: PrismaClient, auth: AuthContext, input
       });
       return created;
     });
-    void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_CREATED');
+    void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_CREATED', auth.userId);
     return { order, replayed: false };
   } catch (e) {
     // 并发同键：唯一约束兜底，回读原单
@@ -202,11 +202,13 @@ function describeItems(items: Array<{ dishNameSnapshot: string; quantity: number
   return items.map((i) => `${i.dishNameSnapshot}×${i.quantity}${i.itemNote ? `（${i.itemNote}）` : ''}`).join('、');
 }
 
-/** 事务提交后异步推送（含菜名与简明缺料提示），绝不阻塞主接口响应。 */
-function pushOrderEvent(prisma: PrismaClient, notify: NotifyService | undefined, kitchenId: string, orderId: string, event: 'ORDER_CREATED' | 'ORDER_ITEMS_ADDED' | 'ORDER_SERVED'): void {
+/** 事务提交后异步推送（含菜名与简明缺料提示），绝不阻塞主接口响应；准备与投递整体由通知引擎后台追踪。 */
+function pushOrderEvent(prisma: PrismaClient, notify: NotifyService | undefined, kitchenId: string, orderId: string, event: 'ORDER_CREATED' | 'ORDER_ITEMS_ADDED' | 'ORDER_SERVED', dinerId: string): void {
   if (!notify) return;
-  void (async () => {
-    try {
+  notify.notify(
+    kitchenId,
+    event,
+    async () => {
       const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: itemInclude });
       let text = describeItems(order.items);
       let missing: string[] = [];
@@ -216,11 +218,10 @@ function pushOrderEvent(prisma: PrismaClient, notify: NotifyService | undefined,
         if (missing.length) text += `\n🛒 缺料需买：${missing.join('、')}`;
       }
       const title = { ORDER_CREATED: '新订单', ORDER_ITEMS_ADDED: '订单加菜', ORDER_SERVED: '已开饭' }[event];
-      notify.notify(kitchenId, event, { title, text, payload: { orderId, mealType: order.mealType, note: order.note ?? '', dishNames: order.items.map((i) => i.dishNameSnapshot), missing } }, { targetUserId: order.dinerId });
-    } catch {
-      /* 推送准备失败不影响主流程 */
-    }
-  })();
+      return { title, text, payload: { orderId, mealType: order.mealType, note: order.note ?? '', dishNames: order.items.map((i) => i.dishNameSnapshot), missing } };
+    },
+    { targetUserId: dinerId },
+  );
 }
 
 async function summarizeIngredients(prisma: PrismaClient, kitchenId: string, orderId: string) {
@@ -233,7 +234,7 @@ async function summarizeIngredients(prisma: PrismaClient, kitchenId: string, ord
     missingIngredients: ingredients.flatMap((ing) => {
       const qty = required.get(ing.id) ?? 0;
       const avail = inventory.get(ing.id)?.totalQty ?? 0;
-      const short = avail + 1e-9 < qty || (ing.trackingMode === 'STATUS' && ing.stockStatus !== 'SUFFICIENT');
+      const short = ing.trackingMode === 'STATUS' ? ing.stockStatus !== 'SUFFICIENT' : avail + 1e-9 < qty;
       return short ? [{ name: ing.name, missingQty: round(qty - avail), unit: ing.unit }] : [];
     }),
   };
@@ -268,7 +269,7 @@ export async function addOrderItems(prisma: PrismaClient, auth: AuthContext, ord
         if (b.paymentType === 'COIN') await chargeCoins(tx, { kitchenId: auth.kitchenId, userId: order.dinerId, amount: added, refId: b.id, allowCoinDebt: await allowCoinDebtOf(tx, auth.kitchenId) });
       }
   });
-  void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_ITEMS_ADDED');
+  void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_ITEMS_ADDED', order.dinerId);
   const fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: itemInclude });
   return { order: fresh, addedCount: input.items.reduce((s, i) => s + i.quantity, 0) };
 }
@@ -328,7 +329,7 @@ export async function updateOrderStatus(prisma: PrismaClient, auth: AuthContext,
       await tx.customerBill.updateMany({ where: { orderId: order.id, kitchenId: auth.kitchenId, creditorChefId: null }, data: { creditorChefId: auth.userId } });
     }
   });
-  if (next === 'SERVED') void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_SERVED');
+  if (next === 'SERVED') void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_SERVED', order.dinerId);
   return prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: itemInclude });
 }
 
@@ -358,10 +359,11 @@ export async function chefView(prisma: PrismaClient, auth: AuthContext, orderId:
   const missingIngredients: Array<Record<string, unknown>> = [];
   for (const ing of ingredients) {
     const requiredQty = round(required.get(ing.id) ?? 0);
-    const availableQty = round(inventory.get(ing.id)?.totalQty ?? 0);
+    const isStatus = ing.trackingMode === 'STATUS';
+    const availableQty = isStatus ? (ing.stockStatus === 'SUFFICIENT' ? requiredQty : 0) : round(inventory.get(ing.id)?.totalQty ?? 0);
     const base = { ingredientId: ing.id, name: ing.name, unit: ing.unit, iconKey: ing.iconKey, imageUrl: ing.imageUrl, storageZone: ing.storageZone, trackingMode: ing.trackingMode, stockStatus: ing.stockStatus, requiredQty, availableQty };
     // 已过期批次在 getActiveInventoryMap 里已被实时过滤，绝不算可用；常备调料 LOW/OUT 也提醒补货
-    const short = availableQty + 1e-9 < requiredQty || (ing.trackingMode === 'STATUS' && ing.stockStatus !== 'SUFFICIENT');
+    const short = isStatus ? ing.stockStatus !== 'SUFFICIENT' : availableQty + 1e-9 < requiredQty;
     if (short) missingIngredients.push({ ...base, missingQty: round(Math.max(0, requiredQty - availableQty)) });
     else availableIngredients.push(base);
   }
@@ -399,16 +401,19 @@ export async function reassignBill(prisma: PrismaClient, auth: AuthContext, orde
     });
     await tx.orderItem.updateMany({ where: { orderId: order.id }, data: { paymentTypeSnapshot: input.paymentType } });
   });
-  if (notify) {
-    void (async () => {
-      const diner = await prisma.user.findUnique({ where: { id: auth.userId }, select: { nickname: true } });
-      notify.notify(auth.kitchenId, 'BILL_REASSIGNED', {
+  notify?.notify(
+    auth.kitchenId,
+    'BILL_REASSIGNED',
+    async () => {
+      const chef = await prisma.user.findUnique({ where: { id: auth.userId }, select: { nickname: true } });
+      return {
         title: '账单已改判',
         text: `${describeItems(order.items)} → ${input.amount} ${PAYMENT_LABEL[input.paymentType]}`,
-        payload: { orderId: order.id, billId: newBillId, paymentType: input.paymentType, amount: input.amount, remark: input.remark ?? '', by: diner?.nickname ?? '大厨' },
-      }, { targetUserId: order.dinerId });
-    })();
-  }
+        payload: { orderId: order.id, billId: newBillId, paymentType: input.paymentType, amount: input.amount, remark: input.remark ?? '', by: chef?.nickname ?? '大厨' },
+      };
+    },
+    { targetUserId: order.dinerId },
+  );
   const bills = await prisma.customerBill.findMany({ where: { orderId: order.id, kitchenId: auth.kitchenId }, orderBy: { createdAt: 'asc' } });
   return { orderId: order.id, bill: bills.find((b) => b.id === newBillId) ?? null, bills };
 }
