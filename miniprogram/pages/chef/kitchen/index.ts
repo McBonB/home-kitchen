@@ -76,12 +76,16 @@ Page({
   },
   async onToggleDish(e: WechatMiniprogram.TouchEvent<{ id: string; active: boolean }>) {
     const { id, active } = e.currentTarget.dataset;
-    if (active) {
-      const r = await api.deactivateDish(id);
-      if (!r.isActive) wx.showToast({ title: '已下架', icon: 'none' });
-    } else {
-      await api.updateDish(id, { isActive: true });
-      wx.showToast({ title: '已上架', icon: 'success' });
+    try {
+      if (active) {
+        const r = await api.deactivateDish(id);
+        if (!r.isActive) wx.showToast({ title: '已下架', icon: 'none' });
+      } else {
+        await api.updateDish(id, { isActive: true });
+        wx.showToast({ title: '已上架', icon: 'success' });
+      }
+    } catch {
+      /* Toast 已由 api 层处理；这里吞掉避免未处理的 Promise 拒绝 */
     }
     await this.refresh();
   },

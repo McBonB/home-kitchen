@@ -1,14 +1,11 @@
-/** GET /menu：当前厨房的分类与菜品（默认只在售；大厨管理页可 includeInactive=true 看已下架菜）+ 营业牌。 */
+/** GET /menu：当前厨房的分类与菜品（默认只在售；仅大厨可 includeInactive=true 看已下架菜）+ 营业牌。 */
 import type { PrismaClient } from '@prisma/client';
-import { z } from 'zod';
 import { ok } from '../../lib/errors';
 import { requireAuth } from '../../plugins/auth';
 
 export function safeJson<T>(s: string | null, fallback: T): T {
   try { return (s ? JSON.parse(s) : fallback) as T; } catch { return fallback; }
 }
-
-const menuQuery = z.object({ includeInactive: z.union([z.literal('true'), z.literal('false')]).optional() });
 
 export async function menuView(prisma: PrismaClient, kitchenId: string, includeInactive: boolean) {
   const [kitchen, categories, dishes] = await Promise.all([

@@ -1,6 +1,7 @@
 import { STORAGE_ZONES, TRACKING_MODES } from '../../../shared/constants';
 import { INGREDIENT_ICONS, IngredientIconPreset, getIngredientIcon, matchIngredientIcon } from '../../../shared/ingredient-icons';
 import { api, Ingredient, uploadMedia } from '../../../services/api';
+import { buildIngredientSavePayload } from './payload';
 
 const ZONE_LABEL: Record<string, string> = { FRIDGE: '冷藏', FREEZER: '冷冻', PANTRY: '常温', SEASONING: '调料' };
 const MODE_LABEL: Record<string, string> = { BATCH: '按批次（有保质期）', STATUS: '常备（够/少/没）' };
@@ -54,11 +55,15 @@ Page({
 
   // ---------- 新增 / 编辑 ----------
   onNew() {
+    // 新开一张空表单：上一次的手选状态必须清掉，否则这次新增不再自动匹配图标
+    this.manualPicked = false;
     this.setData({ editing: true, form: emptyForm(), suggested: null, zoneIndex: 0, modeIndex: 0 });
   },
   onEdit(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const it = this.data.items.find((i) => i.id === e.currentTarget.dataset.id);
     if (!it) return;
+    // 编辑已有项：库里已有图标的，视同用户已手选，改名时自动匹配不得覆盖；本来就没图标的，改名时照常自动匹配
+    this.manualPicked = it.iconKey !== null;
     this.setData({
       editing: true,
       form: { id: it.id, name: it.name, unit: it.unit, iconKey: it.iconKey, imageUrl: it.imageUrl, storageZone: it.storageZone, trackingMode: it.trackingMode, defaultShelfLifeDays: it.defaultShelfLifeDays, expiryWarnDays: it.expiryWarnDays },
@@ -68,6 +73,7 @@ Page({
     });
   },
   onClose() {
+    this.manualPicked = false;
     this.setData({ editing: false });
   },
   noop() {},
@@ -120,12 +126,15 @@ Page({
     this.setData({ modeIndex, form: { ...this.data.form, trackingMode: TRACKING_MODES[modeIndex] } });
   },
   async onSave() {
+    if (this.data.saving) return; // 重入守卫：连点只发一次请求
     const f = this.data.form;
     if (!f.name.trim()) return void wx.showToast({ title: '先写名称', icon: 'none' });
+    // 显式白名单构造 payload（不含 id 等表单内部字段）：两个接口的 schema 都是 .strict()
+    const payload = buildIngredientSavePayload(f);
     this.setData({ saving: true });
     try {
-      if (f.id) await api.updateIngredient(f.id, f);
-      else await api.createIngredient(f);
+      if (f.id) await api.updateIngredient(f.id, payload);
+      else await api.createIngredient(payload);
       this.manualPicked = false;
       this.setData({ editing: false });
       wx.showToast({ title: f.id ? '已保存' : '已添加', icon: 'success' });

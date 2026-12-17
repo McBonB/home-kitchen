@@ -200,9 +200,12 @@ Page({
 
   // ---------- 保存 ----------
   async onSave() {
+    if (this.data.saving) return; // 重入守卫：连点不会建出两道同名菜
     const f = this.data.form;
     if (!f.name.trim()) return void wx.showToast({ title: '先写菜名', icon: 'none' });
     if (!f.categoryId) return void wx.showToast({ title: '先选分类', icon: 'none' });
+    // 耗时清空后 Number('') = 0：前端先拦住，别让接口回一个模糊的 400
+    if (!Number.isInteger(f.cookMinutes) || f.cookMinutes < 1) return void wx.showToast({ title: '请填写烹饪耗时（至少 1 分钟）', icon: 'none' });
     const bad = f.ingredients.find((i) => !(i.quantity > 0));
     if (bad) return wx.showToast({ title: `「${bad.name}」的用量要大于 0`, icon: 'none' });
     if (f.steps.some((s) => !s.instruction.trim())) return wx.showToast({ title: '有步骤还没写内容', icon: 'none' });

@@ -131,7 +131,7 @@ export function getIngredientIcon(iconKey: string | null | undefined): Ingredien
   return INGREDIENT_ICONS.find((i) => i.iconKey === iconKey) ?? null;
 }
 
-/** 归一化食材名：去空白、转小写、去常见修饰词，便于匹配。 */
+/** 归一化食材名：去空白、转小写、去常见修饰词前缀与计量单位后缀，便于匹配。 */
 export function normalizeIngredientName(name: string): string {
   let s = (name ?? '')
     .toLowerCase()
@@ -139,14 +139,21 @@ export function normalizeIngredientName(name: string): string {
     .replace(/[()（）\[\]【】,，。、·\-_/]/g, '');
   // 去掉常见修饰词与量词前缀（可叠加出现，如「新鲜 有机 西红柿」）
   s = s.replace(/^(新鲜|有机|散装|袋装|盒装|瓶装|罐装|进口|国产|优质|特级|一级|现剥|现切|切片|切块|切好)+/, '');
-  s = s.replace(/(装|份|个|只|条|斤|克|千克|公斤|毫升|升|罐|袋|盒|瓶|包)$/, '');
+  // 只剥纯计量单位后缀（「鸡蛋 3个」「可乐 1瓶」）。构成实词的字如「面包」「面条」「粉条」的「包 / 条」绝不剥，
+  // 否则「面包」「面条」都会被归一成单字「面」而错配。
+  s = s.replace(/(份|个|只|斤|克|千克|公斤|毫升|升|罐|袋|盒|瓶)$/, '');
   return s;
 }
 
+/** 归一化后只含单个汉字「面」「粉」这类泛字时不做包含匹配：它们既不是具体食材，也最容易造成错配（淀粉→粉丝、面包→面条）。 */
+const AMBIGUOUS_SINGLE_CHAR_KEYWORDS = new Set(['面', '粉']);
+
 /**
- * 按名称自动匹配内置图标：
+ * 按名称自动匹配内置图标（严格单向、越来越宽松）：
  * 1) 归一化后与图标中文名完全相同 → 直接命中；
- * 2) 否则在所有关键词里找「被名称包含」的最长关键词（越长越具体，如「五花肉」>「猪肉」）。
+ * 2) 与某个关键词完全相同 → 命中（如「西红柿」→ tomato）；
+ * 3) 名称包含的最长关键词（长度 ≥ 2，越长越具体，如「五花肉」>「猪肉」）；
+ * 4) 最后才允许单字关键词兜底（如「鲷鱼」→ 鱼），但「面」「粉」这类泛字永不参与。
  * 命中不了返回 null（调用方应走分区默认图，绝不留白）。
  */
 export function matchIngredientIcon(name: string): IngredientIconPreset | null {
@@ -154,14 +161,22 @@ export function matchIngredientIcon(name: string): IngredientIconPreset | null {
   if (!n) return null;
   const exact = INGREDIENT_ICONS.find((i) => normalizeIngredientName(i.name) === n);
   if (exact) return exact;
+  const byKeyword = INGREDIENT_ICONS.find((i) => i.keywords.some((k) => normalizeIngredientName(k) === n));
+  if (byKeyword) return byKeyword;
   let best: { icon: IngredientIconPreset; len: number } | null = null;
+  let bestSingle: IngredientIconPreset | null = null;
   for (const icon of INGREDIENT_ICONS) {
     for (const k of icon.keywords) {
       const kw = normalizeIngredientName(k);
-      if (kw && n.includes(kw) && (!best || kw.length > best.len)) best = { icon, len: kw.length };
+      if (!kw || !n.includes(kw)) continue;
+      if (kw.length >= 2) {
+        if (!best || kw.length > best.len) best = { icon, len: kw.length };
+      } else if (!AMBIGUOUS_SINGLE_CHAR_KEYWORDS.has(kw) && !bestSingle) {
+        bestSingle = icon;
+      }
     }
   }
-  return best ? best.icon : null;
+  return best ? best.icon : bestSingle;
 }
 
 /** 校验 iconKey 是否是 72 个内置图标之一；非法或空返回 null。 */
