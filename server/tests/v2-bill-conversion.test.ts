@@ -14,6 +14,7 @@ let third: Joined; // 第三人 C
 let K2: string; // 另一个厨房
 let K: string;
 let dishKiss: string;
+let dishHug: string; // 拥抱定价的菜：1 份 = 1 HUG
 const conv = (token: string, payload: unknown) => h.call('POST', '/api/v1/bills/convert', token, payload as never);
 
 let seq = 0;
@@ -58,6 +59,7 @@ beforeAll(async () => {
   K2 = (await h.prisma.kitchen.create({ data: { name: '隔壁厨房', isDefault: false } })).id;
   const cat = await h.prisma.category.findFirstOrThrow({ where: { kitchenId: K } });
   dishKiss = (await h.prisma.dish.create({ data: { kitchenId: K, categoryId: cat.id, name: '亲吻布丁', defaultPaymentType: 'KISS', defaultPrice: 1 } })).id;
+  dishHug = (await h.prisma.dish.create({ data: { kitchenId: K, categoryId: cat.id, name: '拥抱布丁', defaultPaymentType: 'HUG', defaultPrice: 1 } })).id;
 });
 
 afterAll(async () => {
@@ -428,6 +430,95 @@ describe('换算锁（第 3 轮收紧）：仅无订单或订单 SERVED（已开
     expect(rec.convertibleByDiner.some((c: any) => c.dinerId === diner.userId)).toBe(false);
     // receivable 视角里根本不是我的应收 → 不出现
     expect((await flags(b.id)).item).toBeUndefined();
+  });
+});
+
+describe('改判锁（第 4 轮闭环）：已开饭 / 已取消 / 已换算的订单不可再 PATCH /orders/:id/bill', () => {
+  const reassign = (orderId: string, payload: unknown, by: Joined = chef) => h.call('PATCH', `/api/v1/orders/${orderId}/bill`, by.token, payload as never);
+  const allBase = (dinerId: string) => activeBase(dinerId); // 与换算守恒同口径：待核销 + 已完成
+  const snapshot = async (dinerId: string) => h.prisma.customerBill.findMany({ where: { kitchenId: K, dinerId }, orderBy: { createdAt: 'asc' } }).then((bs) => bs.map((b) => [b.id, b.paymentType, b.amount, b.status, b.orderId]));
+  const SERVED_MSG = '已开饭或已取消的订单不可改判支付';
+  const CONVERTED_MSG = '该订单账单已参与换算，不可再改判支付';
+
+  it('G1&G2：同一食客两单（2 HUG + 4 HUG）推到 SERVED → 跨单合成 1 KISS + 找零 3 HUG（基数 6）→ 对任一来源订单改判（原样 / 改大 / 改小）均 400 且基数纹丝不动', async () => {
+    await fresh();
+    const o1 = (await orderTo('SERVED', [{ dishId: dishHug, quantity: 2 }], 'HUG')).order;
+    const o2 = (await orderTo('SERVED', [{ dishId: dishHug, quantity: 4 }], 'HUG')).order;
+    expect(await allBase(diner.userId)).toBe(6);
+    const merge = await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' });
+    expect(merge.statusCode, merge.body).toBe(200);
+    expect(merge.json().data.bills.map((b: any) => [b.paymentType, b.amount, b.status])).toEqual([['KISS', 1, 'PENDING'], ['HUG', 3, 'PENDING']]);
+    expect(await allBase(diner.userId)).toBe(6);
+    const before = await snapshot(diner.userId);
+    expect(before.filter(([, , , st]) => st === 'CONVERTED').length).toBe(2);
+    for (const o of [o1, o2]) {
+      for (const payload of [
+        { paymentType: 'HUG', amount: 2 }, // 原样
+        { paymentType: 'HUG', amount: 9 }, // 改大
+        { paymentType: 'HUG', amount: 1 }, // 改小
+        { paymentType: 'KISS', amount: 1 }, // 换类型
+      ]) {
+        const r = await reassign(o.id, payload);
+        expectError(r, 400, 'VALIDATION_ERROR');
+        // 已开饭与已换算两把锁同时命中；开饭锁先判（更严格），两文案任一即视为封死
+        expect([SERVED_MSG, CONVERTED_MSG]).toContain(r.json().error.message);
+        expect(await snapshot(diner.userId)).toEqual(before);
+        expect(await allBase(diner.userId)).toBe(6);
+      }
+      expect((await h.prisma.order.findUniqueOrThrow({ where: { id: o.id } })).status).toBe('SERVED');
+    }
+  });
+
+  it('订单未开饭但名下已有 CONVERTED 账单（数据层面构造）→ 400「已参与换算」，证明换算锁独立于开饭锁生效', async () => {
+    await fresh();
+    const { order: p, bill: pb } = await orderTo('PREPARING', [{ dishId: dishHug, quantity: 3 }], 'HUG');
+    await h.prisma.customerBill.update({ where: { id: pb.id }, data: { status: 'CONVERTED' } });
+    const before = await snapshot(diner.userId);
+    const r = await reassign(p.id, { paymentType: 'HUG', amount: 3 });
+    expectError(r, 400, 'VALIDATION_ERROR');
+    expect(r.json().error.message).toBe(CONVERTED_MSG);
+    expect(await snapshot(diner.userId)).toEqual(before);
+  });
+
+  it('未换算的 SERVED 订单改判 → 400（已开饭），账单分毫不动；已取消订单同样 400', async () => {
+    await fresh();
+    const { order: o, bill: b } = await orderTo('SERVED', [{ dishId: dishHug, quantity: 2 }], 'HUG');
+    const before = await snapshot(diner.userId);
+    for (const payload of [{ paymentType: 'HUG', amount: 2 }, { paymentType: 'KISS', amount: 1 }, { paymentType: 'COIN', amount: 1 }]) {
+      const r = await reassign(o.id, payload);
+      expectError(r, 400, 'VALIDATION_ERROR');
+      expect(r.json().error.message).toBe(SERVED_MSG);
+    }
+    expect(await snapshot(diner.userId)).toEqual(before);
+    expect((await bill(b.id)).status).toBe('PENDING');
+    expect(await allBase(diner.userId)).toBe(2);
+    await fresh();
+    const c = (await orderTo('PREPARING', [{ dishId: dishHug, quantity: 1 }], 'HUG')).order;
+    expect((await h.call('PATCH', `/api/v1/orders/${c.id}/cancel`, chef.token, {})).statusCode).toBe(200);
+    const rc = await reassign(c.id, { paymentType: 'HUG', amount: 1 });
+    expectError(rc, 400, 'VALIDATION_ERROR');
+    expect(rc.json().error.message).toBe(SERVED_MSG);
+  });
+
+  it('PREPARING / COOKING 订单改判仍 200（接单后、开饭前），作废旧账单、金币原子退补', async () => {
+    await fresh();
+    const { order: p, bill: pb } = await orderTo('PREPARING', [{ dishId: dishHug, quantity: 2 }], 'HUG');
+    const r1 = await reassign(p.id, { paymentType: 'KISS', amount: 1, remark: '接单时改判' });
+    expect(r1.statusCode, r1.body).toBe(200);
+    expect(r1.json().data.bill).toMatchObject({ paymentType: 'KISS', amount: 1, status: 'PENDING', orderId: p.id, creditorChefId: chef.userId });
+    expect((await bill(pb.id)).status).toBe('VOIDED');
+    const r2 = await reassign(p.id, { paymentType: 'COIN', amount: 2 });
+    expect(r2.statusCode, r2.body).toBe(200);
+    await advance(p.id, 'COOKING');
+    const r3 = await reassign(p.id, { paymentType: 'HUG', amount: 3 });
+    expect(r3.statusCode, r3.body).toBe(200);
+    expect(await allBase(diner.userId)).toBe(3);
+    // 推到 SERVED 后同一单立即锁死
+    await advance(p.id, 'SERVED');
+    const r4 = await reassign(p.id, { paymentType: 'HUG', amount: 3 });
+    expectError(r4, 400, 'VALIDATION_ERROR');
+    expect(r4.json().error.message).toBe(SERVED_MSG);
+    expect(await allBase(diner.userId)).toBe(3);
   });
 });
 

@@ -542,21 +542,34 @@ export async function chefView(prisma: PrismaClient, auth: AuthContext, orderId:
   };
 }
 
-/** 大厨改判本单支付方式与数量：原 COIN 账单先原路退回并作废，再按新方式建新账单（COIN 重新扣币）。 */
+/**
+ * 改判锁（v2-02 第 4 轮闭环）：订单状态与账单状态均在事务内读取，与「已开饭才可换算」的换算锁互斥闭合。
+ * - 订单已取消（CANCELLED）或已开饭（SERVED）→ 400：金额从此不再变化
+ * - 本单名下已有任意 CONVERTED 账单（已参与 3:1 合成）→ 400：否则会作废来源账单、破坏守恒留痕
+ */
+function assertReassignUnlocked(status: string, hasConverted: boolean): void {
+  if (status === 'CANCELLED' || status === 'SERVED') throw AppError.validation('已开饭或已取消的订单不可改判支付');
+  if (hasConverted) throw AppError.validation('该订单账单已参与换算，不可再改判支付');
+}
+
+/** 大厨改判本单支付方式与数量：原 COIN 账单先原路退回并作废，再按新方式建新账单（COIN 重新扣币）。仅在接单后、开饭前可用。 */
 export async function reassignBill(prisma: PrismaClient, auth: AuthContext, orderId: string, input: ReassignInput, notify?: NotifyService) {
-  const order = await findOrder(prisma, auth, orderId);
-  if (order.status === 'CANCELLED') throw AppError.validation('订单已取消，不能再改判账单');
+  const order = await findOrder(prisma, auth, orderId); // 仅用于事务后的通知与返回；状态判定一律以事务内重读为准
   let newBillId = '';
   await prisma.$transaction(async (tx) => {
+    // 事务内重读订单状态：杜绝「事务外读到未开饭、推进 SERVED 后再改判」的并发口子
+    const fresh = await findOrder(tx, auth, orderId);
+    const hasConverted = await tx.customerBill.count({ where: { orderId: fresh.id, kitchenId: auth.kitchenId, status: 'CONVERTED' } });
+    assertReassignUnlocked(fresh.status, hasConverted > 0);
     const allowCoinDebt = await allowCoinDebtOf(tx, auth.kitchenId);
-    const old = await tx.customerBill.findMany({ where: { orderId: order.id, kitchenId: auth.kitchenId, status: { in: ['PENDING', 'COMPLETED'] } } });
-    assertReassignAllowed(auth, order, old);
+    const old = await tx.customerBill.findMany({ where: { orderId: fresh.id, kitchenId: auth.kitchenId, status: { in: ['PENDING', 'COMPLETED'] } } });
+    assertReassignAllowed(auth, fresh, old);
     for (const b of old) await voidBillWithRefund(tx, b);
     newBillId = await createBillInTx(tx, {
-      kitchenId: auth.kitchenId, dinerId: order.dinerId, orderId: order.id, paymentType: input.paymentType, amount: input.amount, allowCoinDebt,
-      assignedByChefId: auth.userId, creditorChefId: order.chefId ?? auth.userId, remark: input.remark ?? null,
+      kitchenId: auth.kitchenId, dinerId: fresh.dinerId, orderId: fresh.id, paymentType: input.paymentType, amount: input.amount, allowCoinDebt,
+      assignedByChefId: auth.userId, creditorChefId: fresh.chefId ?? auth.userId, remark: input.remark ?? null,
     });
-    await tx.orderItem.updateMany({ where: { orderId: order.id }, data: { paymentTypeSnapshot: input.paymentType } });
+    await tx.orderItem.updateMany({ where: { orderId: fresh.id }, data: { paymentTypeSnapshot: input.paymentType } });
   });
   notify?.notify(
     auth.kitchenId,
