@@ -1,7 +1,6 @@
 /** GET /menu：当前厨房的分类与菜品（默认只在售；仅大厨可 includeInactive=true 看已下架菜）+ 营业牌。 */
 import type { PrismaClient } from '@prisma/client';
 import { ok } from '../../lib/errors';
-import { requireAuth } from '../../plugins/auth';
 
 export function safeJson<T>(s: string | null, fallback: T): T {
   try { return (s ? JSON.parse(s) : fallback) as T; } catch { return fallback; }
