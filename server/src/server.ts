@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createPrisma, resolveDbFile } from './lib/prisma';
 import { uploadDir } from './modules/media/service';
 import { buildApp } from './app';
+import { runExpirySweep, startExpiryJob } from './jobs/expiry-job';
 
 async function main(): Promise<void> {
   // 主服务启动：缺迁移才跑 DDL；库不是 wal 时切到 wal（此时还没有别的连接，不会锁库）
@@ -13,9 +14,19 @@ async function main(): Promise<void> {
   const app = await buildApp({ prisma, logger: true });
   app.log.info(`数据库：${resolveDbFile(process.env.DATABASE_URL)}`);
 
+  // 保质期双保险之二：每小时幂等销毁到期批次（读时过滤见 getActiveInventoryMap）。测试环境不启动，由用例显式调 runExpirySweep。
+  const stopExpiryJob = startExpiryJob(prisma, {
+    enabled: env.nodeEnv !== 'test',
+    onError: (err) => app.log.error(err, '过期销毁任务失败'),
+  });
+  void runExpirySweep(prisma)
+    .then((r) => app.log.info(`启动销毁到期批次：${r.destroyedCount} 个`))
+    .catch((err) => app.log.error(err, '启动销毁到期批次失败'));
+
   const shutdown = async (signal: string) => {
     app.log.info(`收到 ${signal}，关闭服务`);
     try {
+      stopExpiryJob();
       await app.close();
       await prisma.$disconnect();
     } finally {

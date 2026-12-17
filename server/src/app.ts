@@ -15,6 +15,7 @@ import { orderRoutes } from './modules/order/routes';
 import { billRoutes } from './modules/bill/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { coinRoutes } from './modules/coin/routes';
+import { inventoryRoutes } from './modules/inventory/routes';
 
 export interface BuildAppOptions {
   prisma: PrismaClient;
@@ -46,6 +47,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       v1.register(billRoutes, { prisma: opts.prisma });
       v1.register(kitchenRoutes, { prisma: opts.prisma });
       v1.register(coinRoutes, { prisma: opts.prisma });
+      v1.register(inventoryRoutes, { prisma: opts.prisma });
     },
     { prefix: '/api/v1' },
   );
