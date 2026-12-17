@@ -109,10 +109,15 @@ export async function readCatalog(prisma: PrismaClient, kitchenId: string): Prom
  * 返回 { created, updated } 的条数。
  */
 export async function importCatalog(prisma: PrismaClient, kitchenId: string, catalog: Catalog) {
+  return prisma.$transaction((tx) => importCatalogInTx(tx, kitchenId, catalog));
+}
+
+/** 同 importCatalog，但在调用方给的事务里执行（例：建默认厨房 + 导入种子菜单同事务落下）。 */
+export async function importCatalogInTx(tx: Prisma.TransactionClient, kitchenId: string, catalog: Catalog) {
   const ingId = new Map(catalog.ingredients.map((i) => [i.id, physicalId(kitchenId, i.id)]));
   let created = 0;
   let updated = 0;
-  await prisma.$transaction(async (tx) => {
+  {
     for (const c of catalog.categories) {
       const id = physicalId(kitchenId, c.id);
       const exists = await tx.category.findUnique({ where: { id } });
@@ -157,7 +162,7 @@ export async function importCatalog(prisma: PrismaClient, kitchenId: string, cat
         await tx.recipeStep.create({ data: { id: `${id}:step:${s.stepOrder}`, dishId: id, stepOrder: s.stepOrder, instruction: s.instruction, imageUrl: s.imageUrl } });
       }
     }
-  });
+  }
   return { created, updated };
 }
 

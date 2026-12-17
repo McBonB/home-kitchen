@@ -4,7 +4,8 @@ import { createPrisma, resolveDbFile } from './lib/prisma';
 import { buildApp } from './app';
 
 async function main(): Promise<void> {
-  const prisma = await createPrisma();
+  // 主服务启动：缺迁移才跑 DDL；库不是 wal 时切到 wal（此时还没有别的连接，不会锁库）
+  const prisma = await createPrisma({ wal: true });
   const app = await buildApp({ prisma, logger: true });
   app.log.info(`数据库：${resolveDbFile(process.env.DATABASE_URL)}`);
 

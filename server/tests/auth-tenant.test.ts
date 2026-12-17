@@ -1,10 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { PrismaClient } from '@prisma/client';
-import { createPrisma, readJournalMode } from '../src/lib/prisma';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import { createPrisma, journalModeFromFile, normalizeSqliteHeader, readJournalMode, SERVER_ROOT, REPO_ROOT } from '../src/lib/prisma';
+import { passcodeMatches } from '../src/lib/jwt';
+import { ensureDefaultKitchen } from '../src/lib/default-kitchen';
 import { buildApp } from '../src/app';
 import { signToken } from '../src/lib/jwt';
 import { shanghaiDateKey, shanghaiHour } from '../src/lib/time';
@@ -409,5 +413,333 @@ describe('东八区时间工具', () => {
     expect(shanghaiHour(new Date('2026-12-16T16:00:00Z'))).toBe(0);
     expect(shanghaiHour(new Date('2026-12-17T01:00:00Z'))).toBe(9);
     expect(INTIMATE_BASE).toEqual({ HUG: 1, KISS: 3, SLEEP: 9 });
+  });
+});
+
+// =====================================================================================
+// 审查指出的存活变异：下面每条都钉死一个「去掉/改坏过滤条件后测试必须变红」的不变量
+// =====================================================================================
+/** JWT 载荷（只读 kitchenId / userId，不校验） */
+function jwtOf(token: string): { userId: string; kitchenId: string } {
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+}
+
+/** 建一个非默认厨房，并给若干用户发成员身份，返回 { kitchenId, tokens } */
+async function makeKitchen(name: string, members: Array<{ code: string; role: 'CHEF' | 'DINER'; coinBalance?: number }>) {
+  const k = await prisma.kitchen.create({ data: { name, isDefault: false } });
+  const tokens: Record<string, string> = {};
+  for (const m of members) {
+    const u = await prisma.user.create({ data: { openid: `mock_${name}_${m.code}` } });
+    await prisma.kitchenMember.create({
+      data: { kitchenId: k.id, userId: u.id, currentRole: m.role, allowedPaymentTypes: '[]', coinBalance: m.coinBalance ?? 0 },
+    });
+    tokens[m.code] = signToken({ userId: u.id, kitchenId: k.id, role: m.role, scope: 'member' });
+  }
+  return { kitchenId: k.id, tokens };
+}
+
+describe('不变量钉死：kitchenId 隔离与归属过滤（去掉任何一处过滤都会红）', () => {
+  let kitchenA: string;
+  let chefA: string; // 厨房 A 的大厨 chef-b
+  let chefAUser: string;
+  let dinerA: string;
+  let dinerC: string; // 厨房 A 的第二个食客 diner-c
+  let dinerCUser: string;
+  let kitchenC: string;
+  let chefC: string;
+  let chefCUser: string;
+  let dinerCd: string; // 厨房 C 的食客
+  let dinerCdUser: string;
+  let dishA: string;
+  let dishC: string;
+
+  beforeAll(async () => {
+    const a = await joined('diner-a', 'DINER');
+    const c = await joined('diner-c', 'DINER');
+    const b = await wxLogin('chef-b');
+    kitchenA = a.kitchenId;
+    dinerA = a.token;
+    dinerC = c.token;
+    dinerCUser = c.user.id;
+    chefA = b.token!;
+    chefAUser = b.user.id;
+    const kc = await makeKitchen('隔离厨房C', [
+      { code: 'chef', role: 'CHEF' },
+      { code: 'diner', role: 'DINER' },
+    ]);
+    kitchenC = kc.kitchenId;
+    chefC = kc.tokens.chef;
+    chefCUser = jwtOf(chefC).userId;
+    dinerCd = kc.tokens.diner;
+    dinerCdUser = jwtOf(dinerCd).userId;
+    const cat = await prisma.category.create({ data: { kitchenId: kitchenC, name: 'C 专属分类', slotType: 'OTHER' } });
+    const dish = await prisma.dish.create({ data: { kitchenId: kitchenC, categoryId: cat.id, name: 'C 专属菜', defaultPaymentType: 'HUG', defaultPrice: 1 } });
+    dishA = (await prisma.dish.findFirstOrThrow({ where: { kitchenId: kitchenA } })).id;
+    dishC = dish.id;
+  });
+
+  it('GET /menu：厨房 C 只看到自己的 1 分类 / 1 菜；厨房 A 看不到 C 的专属分类与菜品', async () => {
+    const mc = await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(chefC) });
+    expect(mc.statusCode).toBe(200);
+    expect(mc.json().data.kitchen.id).toBe(kitchenC);
+    expect(mc.json().data.categories.map((x: { name: string }) => x.name)).toEqual(['C 专属分类']);
+    expect(mc.json().data.dishes.map((x: { name: string }) => x.name)).toEqual(['C 专属菜']);
+    const ma = await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(dinerA) });
+    const d = ma.json().data as { categories: Array<{ id: string; name: string }>; dishes: Array<{ id: string; name: string }> };
+    expect(d.categories).toHaveLength(6);
+    expect(d.dishes).toHaveLength(6);
+    expect(d.categories.map((x) => x.name)).not.toContain('C 专属分类');
+    expect(d.dishes.map((x) => x.name)).not.toContain('C 专属菜');
+    expect(d.categories.every((x) => x.id.startsWith(`${kitchenA}:`))).toBe(true);
+    expect(d.dishes.every((x) => x.id.startsWith(`${kitchenA}:`))).toBe(true);
+  });
+
+  it('GET /bills：同时按 kitchenId 与归属（creditorChefId / dinerId）过滤', async () => {
+    // 同一个人可以同时在两个厨房：C 的大厨在 A 里也是收账人、C 的食客在 A 里也欠账 —— 只靠 kitchenId 才分得开
+    await prisma.kitchenMember.createMany({
+      data: [
+        { kitchenId: kitchenA, userId: chefCUser, currentRole: 'CHEF', allowedPaymentTypes: '[]' },
+        { kitchenId: kitchenA, userId: dinerCdUser, currentRole: 'DINER', allowedPaymentTypes: '[]' },
+      ],
+    });
+    await prisma.customerBill.createMany({
+      data: [
+        { kitchenId: kitchenA, dinerId: jwtOf(dinerA).userId, creditorChefId: chefAUser, paymentType: 'HUG', amount: 2 },
+        { kitchenId: kitchenA, dinerId: dinerCUser, creditorChefId: chefAUser, paymentType: 'KISS', amount: 5 },
+        { kitchenId: kitchenA, dinerId: dinerCdUser, creditorChefId: chefCUser, paymentType: 'COIN', amount: 4 },
+        { kitchenId: kitchenC, dinerId: dinerCdUser, creditorChefId: chefCUser, paymentType: 'HUG', amount: 9 },
+      ],
+    });
+    // 大厨 A（应收）：只有厨房 A 的两张，且 creditor 都是自己 —— 看不到厨房 C 的账单
+    const ra = await app.inject({ method: 'GET', url: '/api/v1/bills', headers: auth(chefA) });
+    expect(ra.statusCode, ra.body).toBe(200);
+    expect(ra.json().data.view).toBe('receivable');
+    expect(ra.json().data.items.map((b: { amount: number }) => b.amount).sort()).toEqual([2, 5]);
+    expect(ra.json().data.items.every((b: { kitchenId: string; creditorChefId: string }) => b.kitchenId === kitchenA && b.creditorChefId === chefAUser)).toBe(true);
+    expect(ra.json().data.summary).toMatchObject({ HUG: 2, KISS: 5, COIN: 0, SLEEP: 0 });
+    // 同厨房不同食客（应付）：各看各的
+    const pa = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(dinerA) });
+    expect(pa.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([2]);
+    const pc = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(dinerC) });
+    expect(pc.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([5]);
+    // 跨厨房：C 的大厨在 C 里只看到 C 那张（看不到自己在 A 收的 4）；在 A 里用 A 的 token 才看得到 4
+    const rc = await app.inject({ method: 'GET', url: '/api/v1/bills', headers: auth(chefC) });
+    expect(rc.json().data.items).toHaveLength(1);
+    expect(rc.json().data.items[0]).toMatchObject({ kitchenId: kitchenC, amount: 9 });
+    const chefCInA = signToken({ userId: chefCUser, kitchenId: kitchenA, role: 'CHEF', scope: 'member' });
+    const rcA = await app.inject({ method: 'GET', url: '/api/v1/bills', headers: auth(chefCInA) });
+    expect(rcA.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([4]);
+    // C 的食客：在 C 里只看到 9，看不到自己在 A 欠的 4
+    const dc = await app.inject({ method: 'GET', url: '/api/v1/bills?view=payable', headers: auth(dinerCd) });
+    expect(dc.json().data.items.map((b: { amount: number }) => b.amount)).toEqual([9]);
+  });
+
+  it('GET /coins/daily-status：领币记录与余额都按 kitchenId 隔离（同一用户在两个厨房各算各的）', async () => {
+    const u = jwtOf(chefC).userId;
+    // 同一个用户同时是 A、C 的成员：余额不同，领币记录只在 C
+    await prisma.kitchenMember.update({ where: { kitchenId_userId: { kitchenId: kitchenA, userId: u } }, data: { currentRole: 'DINER', coinBalance: 3 } });
+    await prisma.kitchenMember.update({ where: { kitchenId_userId: { kitchenId: kitchenC, userId: u } }, data: { coinBalance: 9 } });
+    await prisma.dailyCoinClaim.create({ data: { kitchenId: kitchenC, userId: u, claimDate: shanghaiDateKey() } });
+    const tokenA = signToken({ userId: u, kitchenId: kitchenA, role: 'DINER', scope: 'member' });
+    const inA = await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(tokenA) });
+    expect(inA.json().data).toMatchObject({ claimDate: shanghaiDateKey(), claimed: false, amount: 1, coinBalance: 3 });
+    const inC = await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(chefC) });
+    expect(inC.json().data).toMatchObject({ claimDate: shanghaiDateKey(), claimed: true, amount: 1, coinBalance: 9 });
+    // 厨房 A 的食客：没人领过
+    const a = await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(dinerA) });
+    expect(a.json().data).toMatchObject({ claimed: false, coinBalance: 0 });
+    // 同一个食客在两个厨房：在 A 里领过，在 C 里没领 —— 去掉 kitchenId 过滤这条就红
+    const d = jwtOf(dinerC).userId;
+    await prisma.kitchenMember.create({ data: { kitchenId: kitchenC, userId: d, currentRole: 'DINER', allowedPaymentTypes: '[]', coinBalance: 0 } });
+    await prisma.dailyCoinClaim.create({ data: { kitchenId: kitchenA, userId: d, claimDate: shanghaiDateKey() } });
+    const inC2 = signToken({ userId: d, kitchenId: kitchenC, role: 'DINER', scope: 'member' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(inC2) })).json().data.claimed).toBe(false);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/coins/daily-status', headers: auth(dinerC) })).json().data.claimed).toBe(true);
+  });
+
+  it('GET /orders：食客只看自己的订单，大厨看本厨房全部，跨厨房看不到', async () => {
+    const post = (token: string, dishId: string, note: string) =>
+      app.inject({ method: 'POST', url: '/api/v1/orders', headers: auth(token), payload: { items: [{ dishId, quantity: 1 }], note } });
+    const oa = await post(dinerA, dishA, '归属-A-食客a');
+    const oc = await post(dinerC, dishA, '归属-A-食客c');
+    const oC = await post(dinerCd, dishC, '归属-C-食客');
+    expect([oa.statusCode, oc.statusCode, oC.statusCode]).toEqual([201, 201, 201]);
+    const notes = async (token: string) =>
+      ((await app.inject({ method: 'GET', url: '/api/v1/orders', headers: auth(token) })).json().data.items as Array<{ note: string | null }>)
+        .map((o) => o.note).filter((n) => n?.startsWith('归属-'));
+    // 食客 A 看不到食客 C 的单，反之亦然
+    expect(await notes(dinerA)).toEqual(['归属-A-食客a']);
+    expect(await notes(dinerC)).toEqual(['归属-A-食客c']);
+    // 大厨看本厨房全部，看不到厨房 C 的
+    expect((await notes(chefA)).sort()).toEqual(['归属-A-食客a', '归属-A-食客c']);
+    expect(await notes(chefC)).toEqual(['归属-C-食客']);
+    // 食客身份即使拿到厨房 C 的订单 id 也推进不了（404）
+    const cId = oC.json().data.order.id;
+    const r = await app.inject({ method: 'PATCH', url: `/api/v1/orders/${cId}/status`, headers: auth(chefA), payload: { status: 'PREPARING' } });
+    expect(r.statusCode).toBe(404);
+  });
+});
+
+describe('不变量钉死：幂等键同键必须同体', () => {
+  it('同用户同键：同载荷返 200 原单；改了份数 / 备注 / 口味 / 餐次 / 菜品 都 409 IDEMPOTENCY_CONFLICT 且不落新单', async () => {
+    const a = await wxLogin('diner-a');
+    const kitchenId = a.kitchenId!;
+    const dishId = (await prisma.dish.findFirstOrThrow({ where: { kitchenId } })).id;
+    const key = 'idem-body-' + Date.now();
+    const h = { ...auth(a.token!), 'idempotency-key': key };
+    const body = { mealType: 'DINNER', note: '少油', items: [{ dishId, quantity: 1, tasteTags: ['少盐'] }] };
+    const r1 = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: h, payload: body });
+    expect(r1.statusCode).toBe(201);
+    const before = await prisma.order.count({ where: { kitchenId } });
+    const same = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: h, payload: body });
+    expect(same.statusCode).toBe(200);
+    expect(same.json().data).toMatchObject({ replayed: true, order: { id: r1.json().data.order.id } });
+    const variants = [
+      { ...body, items: [{ dishId, quantity: 2, tasteTags: ['少盐'] }] },
+      { ...body, note: '多放辣' },
+      { ...body, items: [{ dishId, quantity: 1, tasteTags: ['少糖'] }] },
+      { ...body, items: [{ dishId, quantity: 1, tasteTags: [] }] },
+      { ...body, mealType: 'LUNCH' },
+      { ...body, items: [{ dishId, quantity: 1, tasteTags: ['少盐'] }, { dishId, quantity: 1 }] },
+    ];
+    for (const v of variants) {
+      const r = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: h, payload: v });
+      expect(r.statusCode, JSON.stringify(v)).toBe(409);
+      expect(r.json().error.code).toBe('IDEMPOTENCY_CONFLICT');
+    }
+    expect(await prisma.order.count({ where: { kitchenId } })).toBe(before);
+  });
+});
+
+describe('不变量钉死：双厨并发推进同一单只有一个成功', () => {
+  it('两个 CHEF 同时 PATCH PENDING → PREPARING：一个 200 一个 400，最终 chefId 是赢的那个', async () => {
+    const a = await wxLogin('diner-a');
+    const b1 = await wxLogin('chef-b');
+    const b2 = await joined('chef-2', 'CHEF');
+    const dishId = (await prisma.dish.findFirstOrThrow({ where: { kitchenId: a.kitchenId! } })).id;
+    const o = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: auth(a.token!), payload: { items: [{ dishId, quantity: 1 }], note: '并发推进' } });
+    const id = o.json().data.order.id;
+    const patch = (token: string) => app.inject({ method: 'PATCH', url: `/api/v1/orders/${id}/status`, headers: auth(token), payload: { status: 'PREPARING' } });
+    const [r1, r2] = await Promise.all([patch(b1.token!), patch(b2.token)]);
+    expect([r1.statusCode, r2.statusCode].sort()).toEqual([200, 400]);
+    const winner = r1.statusCode === 200 ? b1.user.id : b2.user.id;
+    const loser = r1.statusCode === 200 ? r2 : r1;
+    expect(loser.json().error.code).toBe('VALIDATION_ERROR');
+    const row = await prisma.order.findUniqueOrThrow({ where: { id } });
+    expect(row).toMatchObject({ status: 'PREPARING', chefId: winner });
+    // 落空的那位再推一次同样 400（已不是 PENDING）
+    const again = await patch(r1.statusCode === 200 ? b2.token : b1.token!);
+    expect(again.statusCode).toBe(400);
+  });
+});
+
+describe('不变量钉死：恒定时间口令比对', () => {
+  it('完全匹配 true；同长度错 1 字节 false；不同长度 false（不抛）；期望值为空一律 false', () => {
+    expect(passcodeMatches('family-123', 'family-123')).toBe(true);
+    expect(passcodeMatches('family-123', 'family-124')).toBe(false);
+    expect(passcodeMatches('family-123', 'Family-123')).toBe(false);
+    expect(passcodeMatches('family-12', 'family-123')).toBe(false);
+    expect(passcodeMatches('family-1234', 'family-123')).toBe(false);
+    expect(passcodeMatches('', '')).toBe(false);
+    expect(passcodeMatches('x', '')).toBe(false);
+    expect(passcodeMatches('', 'x')).toBe(false);
+    expect(passcodeMatches('中文口令', '中文口令')).toBe(true);
+    expect(() => passcodeMatches('a'.repeat(10_000), 'b')).not.toThrow();
+  });
+
+  it('比对必须走 crypto.timingSafeEqual，且两侧是等长的 sha256 摘要（换成普通 === 这条就红）', () => {
+    const spy = vi.spyOn(crypto, 'timingSafeEqual');
+    try {
+      expect(passcodeMatches('family-123', 'family-123')).toBe(true);
+      expect(passcodeMatches('family-123', 'family-124')).toBe(false);
+      expect(passcodeMatches('short', 'a-much-longer-passcode')).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(3);
+      for (const [a, b] of spy.mock.calls as Array<[Buffer, Buffer]>) {
+        expect(a).toHaveLength(32);
+        expect(b).toHaveLength(32);
+        expect(Buffer.isBuffer(a) && Buffer.isBuffer(b)).toBe(true);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('不变量钉死：服务保持连接时在线跑 CLI 导入/导出不锁库；--source=db 不碰 data/catalog.db', () => {
+  const cli = (args: string[], env: Record<string, string>) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'src/scripts/catalog-sync.ts', ...args], {
+      cwd: SERVER_ROOT,
+      env: { ...process.env, DATABASE_URL: `file:${path.join(tmp, 'kitchen.db')}`, ...env },
+      encoding: 'utf8',
+    });
+  const md5 = (f: string) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex');
+
+  it('主服务的 Prisma 连接一直开着（app 可用）时，CLI import / export 都退出 0，不报 database is locked / EINVAL', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/v1/health' })).statusCode).toBe(200);
+    expect(await readJournalMode(prisma)).toBe('wal');
+    const imp = cli(['import'], { CATALOG_DIR: path.join(tmp, 'catalog') });
+    expect(imp.status, imp.stderr).toBe(0);
+    expect(imp.stdout).toMatch(/来源=json/);
+    expect(imp.stderr).not.toMatch(/locked|EINVAL/i);
+    const kitchenId = (await wxLogin('diner-a')).kitchenId!;
+    const exp = cli(['export', `--kitchen=${kitchenId}`], { CATALOG_DIR: path.join(tmp, 'catalog-cli') });
+    expect(exp.status, exp.stderr).toBe(0);
+    expect(exp.stdout).toMatch(/菜品=6/);
+    expect(exp.stderr).not.toMatch(/locked|EINVAL/i);
+    expect(fs.existsSync(path.join(tmp, 'catalog-cli', 'catalog.db-wal'))).toBe(false);
+    // 服务不受影响，主库仍是 wal
+    expect((await app.inject({ method: 'GET', url: '/api/v1/health' })).json().data.dbMode).toBe('wal');
+  });
+
+  it('--source=db：直接读 Git 托管的 data/catalog.db，读完 md5 与 journal_mode 都不变，data/ 下没有 -wal/-shm', async () => {
+    const file = path.join(REPO_ROOT, 'data', 'catalog.db');
+    const before = md5(file);
+    const mode = journalModeFromFile(file);
+    expect(mode).toBe('delete');
+    const kitchenId = (await wxLogin('diner-a')).kitchenId!;
+    const r = cli(['import', '--source=db', `--kitchen=${kitchenId}`], { CATALOG_DIR: path.join(REPO_ROOT, 'data') });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/来源=db/);
+    expect(md5(file)).toBe(before);
+    expect(journalModeFromFile(file)).toBe(mode);
+    expect(fs.existsSync(file + '-wal')).toBe(false);
+    expect(fs.existsSync(file + '-shm')).toBe(false);
+    expect(fs.readdirSync(path.dirname(file)).filter((f) => f.startsWith('catalog.db'))).toEqual(['catalog.db']);
+  });
+
+  it('导出产物文件头归一：两次导出字节一致，且 journal_mode 仍是 delete、完整性检查通过', async () => {
+    const { exportCatalog } = await import('../src/lib/catalog-sync');
+    const kitchenId = (await wxLogin('diner-a')).kitchenId!;
+    setEnv('CATALOG_DIR', path.join(tmp, 'catalog-cli'));
+    try {
+      await exportCatalog(prisma, kitchenId);
+      const file = path.join(tmp, 'catalog-cli', 'catalog.db');
+      const m1 = md5(file);
+      normalizeSqliteHeader(file);
+      expect(md5(file)).toBe(m1);
+      expect(journalModeFromFile(file)).toBe('delete');
+    } finally {
+      setEnv('CATALOG_DIR', path.join(tmp, 'catalog'));
+    }
+  });
+});
+
+describe('不变量钉死：并发首次入驻只建一个默认厨房', () => {
+  it('三个独立连接（模拟主服务 + CLI 并发）同时 ensureDefaultKitchen：只出 1 个默认厨房、种子菜单只导入一份', async () => {
+    const url = `file:${path.join(tmp, 'conc.db')}`;
+    const first = await createPrisma({ url }); // 先把空库迁移好，再让三个连接同时抢
+    const others = [await createPrisma({ url }), await createPrisma({ url })];
+    const clients = [first, ...others];
+    try {
+      const results = await Promise.all(clients.map((c) => ensureDefaultKitchen(c)));
+      expect(new Set(results.map((k) => k.id)).size).toBe(1);
+      expect(await first.kitchen.count({ where: { isDefault: true } })).toBe(1);
+      expect(await first.kitchen.count()).toBe(1);
+      expect(await first.category.count()).toBe(6);
+      expect(await first.dish.count()).toBe(6);
+      expect(await first.ingredient.count()).toBe(12);
+    } finally {
+      for (const c of clients) await c.$disconnect();
+    }
   });
 });

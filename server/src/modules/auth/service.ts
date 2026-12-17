@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { DEFAULT_ALLOWED_PAYMENT_TYPES, ERROR_CODES, ROLES, type Role } from '../../../../shared/constants';
 import { AppError } from '../../lib/errors';
-import { CATALOG_KITCHEN_NAME, importCatalog, loadCatalog } from '../../lib/catalog';
+import { ensureDefaultKitchen } from '../../lib/default-kitchen';
 import { signToken, mockOpenid, passcodeMatches } from '../../lib/jwt';
 import { env } from '../../lib/env';
 
@@ -56,33 +56,13 @@ export async function wxLogin(prisma: PrismaClient, code: string) {
   };
 }
 
-let defaultKitchenLock: Promise<string> | null = null;
-
-/** 确保默认厨房存在；首次创建时导入 Git 托管的种子菜单（同一进程内串行，避免并发重复建）。 */
-export async function ensureDefaultKitchen(prisma: PrismaClient): Promise<string> {
-  const existing = await prisma.kitchen.findFirst({ where: { isDefault: true } });
-  if (existing) return existing.id;
-  if (!defaultKitchenLock) {
-    defaultKitchenLock = (async () => {
-      const again = await prisma.kitchen.findFirst({ where: { isDefault: true } });
-      if (again) return again.id;
-      const kitchen = await prisma.kitchen.create({ data: { name: CATALOG_KITCHEN_NAME, isDefault: true } });
-      await importCatalog(prisma, kitchen.id, loadCatalog());
-      return kitchen.id;
-    })().finally(() => {
-      defaultKitchenLock = null;
-    });
-  }
-  return defaultKitchenLock;
-}
-
 export function normalizeRole(raw: string): Role {
   return (ROLES as readonly string[]).includes(raw) ? (raw as Role) : 'DINER';
 }
 
 /** 口令通过后：入驻默认厨房（已入驻则只更新角色），签发 7 天 JWT。 */
 export async function join(prisma: PrismaClient, userId: string, role: Role) {
-  const kitchenId = await ensureDefaultKitchen(prisma);
+  const kitchenId = (await ensureDefaultKitchen(prisma)).id;
   const member = await prisma.kitchenMember.upsert({
     where: { kitchenId_userId: { kitchenId, userId } },
     update: { currentRole: role },

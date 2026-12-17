@@ -1,25 +1,35 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
-import { createPrisma, migrateDeploy } from './prisma';
+import { createPrisma, migrateDeploy, normalizeSqliteHeader } from './prisma';
+import { ensureDefaultKitchen } from './default-kitchen';
 import {
-  CATALOG_EPOCH, CATALOG_KITCHEN_ID, CATALOG_KITCHEN_NAME, PRIVATE_TABLES, catalogPaths,
+  CATALOG_EPOCH, CATALOG_KITCHEN_ID, PRIVATE_TABLES, catalogPaths,
   importCatalog, loadCatalog, privateTableCounts, readCatalog, type Catalog,
 } from './catalog';
 
-export async function ensureDefaultKitchen(prisma: PrismaClient, createIfMissing: boolean) {
-  const k = await prisma.kitchen.findFirst({ where: { isDefault: true } });
-  if (k) return k;
-  if (!createIfMissing) throw new Error('运行库里没有默认厨房（Kitchen.isDefault = true）');
-  return prisma.kitchen.create({ data: { name: CATALOG_KITCHEN_NAME, isDefault: true, createdAt: CATALOG_EPOCH } as never });
-}
+export { ensureDefaultKitchen };
 
+/**
+ * 读 data/catalog.db：先整份拷到临时目录再打开，绝不直接连 Git 托管的 catalog.db。
+ * —— Prisma 连上库会带 PRAGMA / 连接级写入，直接开会在 data/ 下留下 -wal/-shm 并改掉日志模式。
+ */
 async function readSource(source: 'json' | 'db'): Promise<Catalog> {
   const paths = catalogPaths();
   if (source === 'db') {
     if (!fs.existsSync(paths.db)) throw new Error(`找不到 ${paths.db}`);
-    const cat = await createPrisma({ url: paths.dbUrl, migrate: false });
-    try { return await readCatalog(cat, CATALOG_KITCHEN_ID); } finally { await cat.$disconnect(); }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hk-catalog-src-'));
+    const copy = path.join(tmpDir, 'catalog.db');
+    try {
+      fs.copyFileSync(paths.db, copy);
+      // 源库若残留 -wal（不该有，但拷过去才能读到未检查点的内容）
+      for (const s of ['-wal', '-shm']) if (fs.existsSync(paths.db + s)) fs.copyFileSync(paths.db + s, copy + s);
+      const cat = await createPrisma({ url: `file:${copy}`, migrate: false, pragmas: false });
+      try { return await readCatalog(cat, CATALOG_KITCHEN_ID); } finally { await cat.$disconnect(); }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
   return loadCatalog(paths.json);
 }
@@ -46,9 +56,11 @@ export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): P
   fs.mkdirSync(paths.dir, { recursive: true });
   fs.writeFileSync(paths.json, JSON.stringify(catalog, null, 2) + '\n');
 
+  // 全新空库：只在这里跑迁移建 22 张空表，再只写目录表；不开 WAL（产物保持 DELETE 日志模式、字节稳定）
   for (const suffix of ['', '-wal', '-shm']) fs.rmSync(paths.db + suffix, { force: true });
   migrateDeploy(paths.dbUrl);
-  const cat = await createPrisma({ url: paths.dbUrl, migrate: false });
+  const cat = await createPrisma({ url: paths.dbUrl, migrate: false, pragmas: false });
+  await cat.$queryRawUnsafe('PRAGMA busy_timeout = 5000');
   try {
     await cat.kitchen.create({ data: { id: CATALOG_KITCHEN_ID, name: catalog.kitchen.name, isDefault: true } });
     await cat.$executeRawUnsafe('UPDATE "Kitchen" SET createdAt = ? WHERE id = ?', CATALOG_EPOCH.toISOString(), CATALOG_KITCHEN_ID);
@@ -67,6 +79,8 @@ export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): P
   }
   const left = ['-wal', '-shm'].filter((s) => fs.existsSync(paths.db + s));
   if (left.length) throw new Error(`catalog.db 残留 ${left.join('/')}`);
+  // 连接已全部断开：归一文件头，保证 Git 托管的 catalog.db 跨机器/跨进程字节稳定
+  normalizeSqliteHeader(paths.db);
   return catalog;
 }
 
@@ -77,10 +91,11 @@ export async function catalogSyncCli(): Promise<void> {
     return hit ? hit.slice(name.length + 3) : fallback;
   };
   const cmd = process.argv[2];
+  // CLI 连的是运行库：主服务可能正开着连接，这里只补缺失的迁移（已建好的库不跑 DDL），也不强刷 journal_mode
   const prisma = await createPrisma();
   try {
     if (cmd === 'import') {
-      const kitchenId = arg('kitchen', '') || (await ensureDefaultKitchen(prisma, true)).id;
+      const kitchenId = arg('kitchen', '') || (await ensureDefaultKitchen(prisma)).id;
       const source = arg('source', fs.existsSync(catalogPaths().json) ? 'json' : 'db') as 'json' | 'db';
       const r = await importCatalogTo(prisma, kitchenId, source);
       console.log(`[db:import-catalog] 来源=${source} 厨房=${kitchenId} 新增=${r.created} 更新=${r.updated}`);
