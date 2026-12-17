@@ -3,6 +3,8 @@
 对应规格 §2.1「点菜」、§2.2「接单 / 账单 / 仓库」、§3 支付规则、§5.3「订单与三联动 / 顾客账单 / 仓库」。
 **现状（v1-01 合入后）：`server/` 与 `miniprogram/` 已在。** 下表的「接口」行由 `verify-ctl.sh start` + `drive` 走（第 1~3 行）与 `server/tests/auth-tenant.test.ts` 真 SQLite 集成测试走；「小程序」行在微信开发者工具/真机里走。哪行走不通就照实记进 verdict 的「跳过的地图行」，不许改松标准。
 
+v1-03（仓库件）已经盖住的：第 8 行的接口半边——`GET /inventory` 四分区分组、临期置顶、过期批次读时立刻不计入（`inventory-expiry.test.ts`）；小程序「仓库」Tab 的四分区卡片真机渲染仍待验，第 8 行整行不算走完。
+
 v1-01（底座件）已经盖住的：第 1、2、3 行（drive）；第 4 行的 `POST /orders` + `Idempotency-Key`（原单重放 / 他人复用 `409`）——**但初始账单未生成**，第 4 行整行不算走完；第 7 行的状态机 `PENDING → PREPARING（绑 chefId）→ COOKING → SERVED`——**FIFO 扣库与 `InventoryLog` 未做**，整行不算走完；第 13 行（跨厨房读 404、写 404）；`PATCH /auth/role` 来回切换。其余行（5、6、8~12）全部要等后续件。
 
 ## 子功能
