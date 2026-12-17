@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -475,5 +475,77 @@ describe('权限与跨厨房隔离', () => {
     expect(r.json().error.code).toBe('VALIDATION_ERROR');
     const b = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: destroyed.id } });
     expect(b).toMatchObject({ status: 'EXPIRED_DESTROYED', remainingQty: 0 });
+  });
+});
+
+describe('返工第 2 轮钉死：零余量过滤 / 过期禁止恢复 / 入库过期时间 / 事务内精确损耗', () => {
+  it('status = ACTIVE 但 remainingQty = 0 的批次绝不计入 getActiveInventoryMap 与 GET /inventory', async () => {
+    const ing = await ingredient(A, { name: '零余量测试芋头' });
+    await batch(A, ing.id, 5, new Date(Date.now() + 3 * DAY), { remainingQty: 0 }); // ACTIVE + 0（绕过接口直接造）
+    await batch(A, ing.id, 2, new Date(Date.now() + 3 * DAY), { remainingQty: 0 });
+    const row = await prisma.inventoryBatch.findMany({ where: { ingredientId: ing.id } });
+    expect(row).toHaveLength(2);
+    expect(row.every((b) => b.status === 'ACTIVE' && b.remainingQty === 0)).toBe(true);
+
+    const map = await getActiveInventoryMap(prisma, A, new Date());
+    expect(map.has(ing.id)).toBe(false);
+    const it = allItems(await getInventory(chefA.token, '?zone=FRIDGE')).find((x) => x.id === ing.id)!;
+    expect(it).toMatchObject({ availableQty: 0, expiryBadge: 'EMPTY', hoursLeft: null, earliestExpiresAt: null, batches: [] });
+    await prisma.inventoryBatch.deleteMany({ where: { ingredientId: ing.id } }); // 不影响后续用例的计数
+  });
+
+  it('DEPLETED 且已过期批次 PATCH 回 > 0 必返 400 VALIDATION_ERROR 且原样不动；未过期 DEPLETED 仍可恢复', async () => {
+    const past = new Date(Date.now() - 60_000);
+    const gone = await batch(A, ingLinked.id, 3, past, { remainingQty: 0, status: 'DEPLETED' }); // 盘点清零后又放到期
+    const r = await call('PATCH', `/api/v1/inventory/batches/${gone.id}`, chefA.token, { remainingQty: 2, note: '试着恢复' });
+    expectError(r, 400, 'VALIDATION_ERROR');
+    expect((await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: gone.id } }))).toMatchObject({ status: 'DEPLETED', remainingQty: 0, expiresAt: past });
+    expect(await prisma.inventoryLog.count({ where: { batchId: gone.id } })).toBe(0); // 没写日志
+    // 把到期时间改到未来再恢复 → 允许（人工核实延期后才可复活）
+    const r2 = await call('PATCH', `/api/v1/inventory/batches/${gone.id}`, chefA.token, { remainingQty: 2, expiresAt: new Date(Date.now() + 2 * DAY).toISOString() });
+    expect(r2.statusCode, r2.body).toBe(200);
+    expect(r2.json().data.batch).toMatchObject({ status: 'ACTIVE', remainingQty: 2 });
+    // 未过期 DEPLETED 回 > 0 仍 200
+    const live = await batch(A, ingLinked.id, 1, new Date(Date.now() + 4 * DAY));
+    expect((await call('PATCH', `/api/v1/inventory/batches/${live.id}`, chefA.token, { remainingQty: 0 })).statusCode).toBe(200);
+    expect((await call('PATCH', `/api/v1/inventory/batches/${live.id}`, chefA.token, { remainingQty: 1 })).statusCode).toBe(200);
+    // 过期 DEPLETED 填 0（保持 DEPLETED）/ 报废 → 不算恢复，200
+    expect((await call('PATCH', `/api/v1/inventory/batches/${gone.id}`, chefA.token, { remainingQty: 0, discard: true })).statusCode).toBe(200);
+  });
+
+  it('POST /inventory/batches 传入已过期 expiresAt 必返 400 且不落库', async () => {
+    const n0 = await prisma.inventoryBatch.count({ where: { kitchenId: A } });
+    const l0 = await prisma.inventoryLog.count({ where: { kitchenId: A } });
+    const past = new Date(Date.now() - 1000).toISOString();
+    const r = await call('POST', '/api/v1/inventory/batches', chefA.token, { ingredientId: ingSolo.id, qty: 1, expiresAt: past });
+    expectError(r, 400, 'VALIDATION_ERROR');
+    expect(await prisma.inventoryBatch.count({ where: { kitchenId: A } })).toBe(n0);
+    expect(await prisma.inventoryLog.count({ where: { kitchenId: A } })).toBe(l0);
+  });
+
+  it('销毁日志按事务内最新余量写：候选快照与库内余量不一致时，deltaQty 仍是真实扣掉的量', async () => {
+    const now = new Date();
+    const ing = await ingredient(A, { name: '并发损耗测试口蘑' });
+    const b = await batch(A, ing.id, 3, new Date(now.getTime() - 1000));
+    // 模拟：候选查询拿到的是盘点前的旧快照（9），而库里此刻已被盘点成 3
+    // 只动回参里的 remainingQty，其余交给原实现（类型上用 unknown 过桥，避免 PrismaPromise 泛型纠缠）
+    // Prisma client 是 Proxy，先在 spy 之前抓住原实现
+    const orig: (args: never) => Promise<Array<{ id: string; remainingQty: number }>> = prisma.inventoryBatch.findMany.bind(prisma.inventoryBatch) as never;
+    const spy = vi.spyOn(prisma.inventoryBatch, 'findMany');
+    spy.mockImplementation((async (args: never) => {
+      const rows = (await orig(args)) as unknown as Array<{ id: string; remainingQty: number }>;
+      return rows.map((x) => (x.id === b.id ? { ...x, remainingQty: 9 } : x));
+    }) as never);
+    let r: Awaited<ReturnType<typeof runExpirySweep>>;
+    try {
+      r = await runExpirySweep(prisma, now, A);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(r.batchIds).toContain(b.id);
+    expect(await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ status: 'EXPIRED_DESTROYED', remainingQty: 0 });
+    const log = await prisma.inventoryLog.findFirstOrThrow({ where: { batchId: b.id, reason: 'EXPIRED_DESTROYED' } });
+    expect(log.deltaQty).toBe(-3); // 不是旧快照的 -9
+    expect(await expiredLogs(A, b.id)).toBe(1);
   });
 });

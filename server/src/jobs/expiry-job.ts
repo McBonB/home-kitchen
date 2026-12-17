@@ -25,6 +25,8 @@ export async function runExpirySweep(prisma: PrismaClient, now: Date = new Date(
   return prisma.$transaction(async (tx) => {
     const batchIds: string[] = [];
     for (const b of candidates) {
+      // 事务内重读最新余量：候选快照之后若被盘点改过，日志按真实扣掉的量写
+      const latest = await tx.inventoryBatch.findUnique({ where: { id: b.id }, select: { remainingQty: true } });
       const r = await tx.inventoryBatch.updateMany({
         where: { id: b.id, status: 'ACTIVE', expiresAt: { lte: now } },
         data: { status: 'EXPIRED_DESTROYED', remainingQty: 0 },
@@ -36,7 +38,7 @@ export async function runExpirySweep(prisma: PrismaClient, now: Date = new Date(
           kitchenId: b.kitchenId,
           ingredientId: b.ingredientId,
           batchId: b.id,
-          deltaQty: -b.remainingQty,
+          deltaQty: -(latest?.remainingQty ?? b.remainingQty),
           reason: 'EXPIRED_DESTROYED',
           note: '到期自动销毁',
         },

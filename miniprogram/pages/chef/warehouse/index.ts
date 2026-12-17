@@ -47,6 +47,11 @@ function fmtLeft(hours: number | null): string {
   return `${Math.round(hours / 24)} 天`;
 }
 
+/** 「全部」视图全局排序：按临期紧急度 CRITICAL → WARNING → FRESH → EMPTY，同级越早到期越靠前 */
+const URGENCY_RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1, FRESH: 2, EMPTY: 3 };
+/** 盘点余量输入为空时的提示（不再静默当成 0 清空批次） */
+const ADJUST_EMPTY_TIP = '请输入有效余量（清零请填 0 或点报废）';
+
 // 大厨「仓库」Tab：4 分区切换 + 汇总条 + 保质期徽章 + 手工入库 / 盘点报废 / 调料三态；内嵌自定义底部导航
 Page({
   data: {
@@ -77,8 +82,9 @@ Page({
   },
 
   onShow() {
-    // 与 custom-tab-bar 大厨 5 Tab 一致；本页是内嵌 <hk-tab-bar>，两种都兼容
-    this.getTabBar()?.init?.();
+    // 本页不在 app.json tabBar.list 里（reLaunch + 内嵌 <hk-tab-bar>），页面实例上没有 getTabBar，裸调会 TypeError 白屏；
+    // 只有真被注册成 TabBar 页时才走 getTabBar，其余一律刷新内嵌底部栏。
+    if (typeof this.getTabBar === 'function') this.getTabBar()?.init?.();
     const tabbar = this.selectComponent('#tabbar') as unknown as { init: () => void } | null;
     tabbar?.init();
     void this.reload();
@@ -89,10 +95,12 @@ Page({
     try {
       const inv = await api.getInventory();
       const zone = this.data.zone;
-      const items = zone === 'ALL' ? inv.zones.flatMap((z) => z.items) : inv.zones.find((z) => z.zone === zone)?.items ?? [];
+      let items = zone === 'ALL' ? inv.zones.flatMap((z) => z.items) : inv.zones.find((z) => z.zone === zone)?.items ?? [];
+      items = items.map((it) => this.toView(it));
+      if (zone === 'ALL') items.sort((a, b) => URGENCY_RANK[a.expiryBadge] - URGENCY_RANK[b.expiryBadge] || (a.earliestExpiresAt ?? '').localeCompare(b.earliestExpiresAt ?? '') || a.name.localeCompare(b.name));
       this.setData({
         summary: inv.summary,
-        items: items.map((it) => this.toView(it)),
+        items,
         batchOptions: inv.zones.flatMap((z) => z.items).filter((it) => it.trackingMode === 'BATCH').map((it) => ({ id: it.id, name: it.name, unit: it.unit, defaultShelfLifeDays: it.defaultShelfLifeDays })),
         loaded: true,
       });
@@ -152,6 +160,7 @@ Page({
     this.setData({ stockNote: e.detail.value });
   },
   async onSubmitStock() {
+    if (this.data.submitting) return; // 重入守卫：连点只记一批
     const opt = this.data.batchOptions[this.data.stockIndex];
     const qty = Number(this.data.stockQty);
     const days = Number(this.data.stockDays);
@@ -200,10 +209,16 @@ Page({
     this.setData({ adjustDiscard: e.detail.value });
   },
   async onSubmitAdjust() {
+    if (this.data.submitting) return; // 重入守卫
     const t = this.data.adjustTarget;
     if (!t) return;
     const discard = this.data.adjustDiscard;
-    const qty = Number(this.data.adjustQty);
+    const qtyText = String(this.data.adjustQty ?? '').trim();
+    if (!discard && qtyText === '') {
+      wx.showToast({ title: ADJUST_EMPTY_TIP, icon: 'none' });
+      return;
+    }
+    const qty = Number(qtyText);
     if (!discard && !(qty >= 0 && Number.isFinite(qty))) {
       wx.showToast({ title: '余量不能是负数', icon: 'none' });
       return;

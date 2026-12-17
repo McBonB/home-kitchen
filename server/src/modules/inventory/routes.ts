@@ -149,6 +149,8 @@ export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClie
     const discard = body.discard === true;
     const newQty = discard ? 0 : body.remainingQty;
     const status = newQty > 0 ? 'ACTIVE' : 'DEPLETED';
+    // 已过期批次盘点回 > 0 不能复活成可用（保质期双保险：可用必须未过期）
+    if (status === 'ACTIVE' && expiresAt.getTime() <= now.getTime()) throw AppError.validation('该批次已过期，不能恢复为可用；请重新入库或填 0 清空');
     const deltaQty = newQty - batch.remainingQty;
 
     const updated = await prisma.$transaction(async (tx) => {
