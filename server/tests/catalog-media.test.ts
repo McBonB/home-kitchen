@@ -272,6 +272,9 @@ describe('POST /media/upload（Sharp 自动旋正、最大宽 1200、转 WebP）
     // 不是 multipart / 没带 file 字段
     const noFile = await app.inject({ method: 'POST', url: '/api/v1/media/upload', headers: { ...auth(chef), 'content-type': 'multipart/form-data; boundary=x' }, payload: Buffer.from('--x--\r\n') });
     expect(noFile.statusCode).toBe(400);
+    // 请求体根本不是 multipart（如 JSON）→ @fastify/multipart 抛 FST_INVALID_MULTIPART_CONTENT_TYPE_ERROR 406
+    const notMultipart = await app.inject({ method: 'POST', url: '/api/v1/media/upload', headers: { ...auth(chef), 'content-type': 'application/json' }, payload: JSON.stringify({ file: 'x' }) });
+    expect(notMultipart.statusCode).toBe(406);
     expect(listUploadFiles()).toHaveLength(before);
   });
 

@@ -20,7 +20,7 @@
 | 9 | 72 个内置图标自匹配：`matchIngredientIcon(preset.name)` | 72 个 `preset.name` 100% 命中自身；`面包=bread`、`面条=noodles`、`西红柿=tomato`、`粉丝=vermicelli`；`淀粉`、`泡打粉` 等含泛字「粉 / 面」的名称**不得**落到 `vermicelli` / `noodles`；`miniprogram/shared/ingredient-icons.ts` 与 `shared/` 字节一致；`miniprogram/assets/ingredients/` 恰好 72 个 SVG |
 | 10 | 图示兜底：`ingredient-badge` 组件（配料行、原材料列表）、`dish-cover` 组件 | 实拍图 → 内置图标 → 分区默认图 → 文字占位，**严格单向降级**：实拍图与图标都加载失败时一步落到分区默认图，不会在两级间来回跳动；任何情况下不留白、不裂图；`slotType / storageZone` 未知值落 `other / pantry` |
 | 11 | 图片上传：小程序选图 / 拍照 → `POST /media/upload`（multipart 字段 `file`） | 登录即可（食客也行）；落 `.webp`，最大宽 1200 不放大，EXIF 方向自动旋正；`GET /uploads/<月>/<uuid>.webp` 公开可读；`/uploads/` 不列目录 |
-| 12 | 上传拒收：非图片、假后缀、GIF、截断图、**超 10MB**、SVG | 一律 `400 VALIDATION_ERROR` 且 `UPLOAD_DIR` **零残余**；超 10MB 的文案明确含「图片不能超过 10MB」（不是「图片处理失败 / 只支持 JPG/PNG」）；SVG 被魔数白名单拒收（伪装成 `.png` 同样拒）；不是 multipart / 没带 `file` 400 |
+| 12 | 上传拒收：非图片、假后缀、GIF、截断图、**超 10MB**、SVG | 一律 `400 VALIDATION_ERROR` 且 `UPLOAD_DIR` **零残余**；超 10MB 的文案明确含「图片不能超过 10MB」（不是「图片处理失败 / 只支持 JPG/PNG」）；SVG 被魔数白名单拒收（伪装成 `.png` 同样拒）；不是 multipart 返回 406（或 4xx），没带 `file` 返回 400 |
 | 13 | 多厨房：另一个 `kitchenId` 的 token 读写上面的 `:id`；建菜引用别家的 `categoryId / ingredientId` | 带 id 的读写一律 `404`；引用别家分类 404、别家原材料 400；拒绝后库里没有半截数据；跨厨房重名互不影响 |
 | 14 | Git 托管的菜单食材库：`catalog-sync` 导出 / 导入 | 内容不变不重写 `data/catalog.db` / `catalog.json`，变了才换 `exportedAt`；仓库只允许提交干净的 `data/catalog.*`，`uploads/`、`data/kitchen.db` 严禁入库（`fac-check.sh` 拦） |
 
