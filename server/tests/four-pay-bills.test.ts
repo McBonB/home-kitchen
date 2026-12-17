@@ -3,7 +3,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_ALLOWED_PAYMENT_TYPES } from '../../shared/constants';
-import { claimDailyCoin } from '../src/modules/coin/service';
+import { claimDailyCoin, refundCoins } from '../src/modules/coin/service';
+import { createOrder } from '../src/modules/order/service';
+import type { AuthContext } from '../src/plugins/auth';
 import { shanghaiDateKey } from '../src/lib/time';
 import { data, expectError, setupHarness, type Harness, type Joined } from './helpers';
 
@@ -281,5 +283,184 @@ describe('me() 脏数据兜底', () => {
     // 同时：坏数据的成员下单会被拒（400），而不是 500
     expectError(await h.call('POST', '/api/v1/orders', third.token, { items: [{ dishId: dishKiss }] }), 400, 'VALIDATION_ERROR');
     await h.prisma.kitchenMember.update({ where: { kitchenId_userId: { kitchenId: K, userId: third.userId } }, data: { allowedPaymentTypes: JSON.stringify([...DEFAULT_ALLOWED_PAYMENT_TYPES]) } });
+  });
+});
+
+describe('返工 R2-1：PATCH /orders/:id/bill 改判侧门封堵', () => {
+  const asChef = async (who: Joined, role: 'CHEF' | 'DINER') => {
+    const sw = await h.call('PATCH', '/api/v1/auth/role', who.token, { role });
+    expect(sw.statusCode, sw.body).toBe(200);
+  };
+  /** 建一笔由 chef 接单的 KISS 账单（PENDING、creditor=chef） */
+  const acceptedKissOrder = async () => {
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'KISS' })).json().data.order;
+    expect((await h.call('PATCH', `/api/v1/orders/${o.id}/status`, chef.token, { status: 'PREPARING' })).statusCode).toBe(200);
+    return o;
+  };
+  const snapshot = (orderId: string) => h.prisma.customerBill.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } });
+
+  it('① 食客切 CHEF 给自己改判（未接单 / 已接单）→ 403 FORBIDDEN_SELF_BILL_VERIFY，账单与金币分毫不动', async () => {
+    await setDebt(true);
+    // 已接单：食客欠大厨 3 KISS
+    const o1 = await acceptedKissOrder();
+    await h.call('PATCH', `/api/v1/orders/${o1.id}/bill`, chef.token, { paymentType: 'KISS', amount: 3 });
+    const before1 = await snapshot(o1.id);
+    // 未接单：COIN 账单（已扣 2 币）
+    const o2 = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishCoin }] })).json().data.order;
+    const before2 = await snapshot(o2.id);
+    const bal = await coin(diner.userId);
+    const refunds = await h.prisma.coinTransaction.count({ where: { reason: 'ORDER_REFUND' } });
+
+    await asChef(diner, 'CHEF');
+    try {
+      expectError(await h.call('PATCH', `/api/v1/orders/${o1.id}/bill`, diner.token, { paymentType: 'COIN', amount: 0 }), 403, 'FORBIDDEN_SELF_BILL_VERIFY');
+      expectError(await h.call('PATCH', `/api/v1/orders/${o2.id}/bill`, diner.token, { paymentType: 'COIN', amount: 0 }), 403, 'FORBIDDEN_SELF_BILL_VERIFY');
+    } finally {
+      await asChef(diner, 'DINER');
+    }
+    expect(await snapshot(o1.id)).toEqual(before1);
+    expect(await snapshot(o2.id)).toEqual(before2);
+    expect(await coin(diner.userId)).toBe(bal);
+    expect(await h.prisma.coinTransaction.count({ where: { reason: 'ORDER_REFUND' } })).toBe(refunds);
+  });
+
+  it('② 未接单订单：首位大厨改判绑定债主后，第三人（切 CHEF）改判 → 403 FORBIDDEN_ROLE；已接单第三人同样 403；接单大厨改判仍 200', async () => {
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'HUG' })).json().data.order;
+    // 未接单、无债主：chef 改判 → 绑定 creditor=chef
+    const first = await h.call('PATCH', `/api/v1/orders/${o.id}/bill`, chef.token, { paymentType: 'KISS', amount: 2 });
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json().data.bill).toMatchObject({ creditorChefId: chef.userId, assignedByChefId: chef.userId });
+    expect((await h.prisma.order.findUniqueOrThrow({ where: { id: o.id } })).chefId).toBeNull();
+    const before = await snapshot(o.id);
+
+    await asChef(third, 'CHEF');
+    try {
+      expectError(await h.call('PATCH', `/api/v1/orders/${o.id}/bill`, third.token, { paymentType: 'COIN', amount: 0 }), 403, 'FORBIDDEN_ROLE');
+      expect(await snapshot(o.id)).toEqual(before);
+      // 接单后第三人仍 403
+      expect((await h.call('PATCH', `/api/v1/orders/${o.id}/status`, chef.token, { status: 'PREPARING' })).statusCode).toBe(200);
+      const accepted = await snapshot(o.id); // 接单会把历史 VOIDED 账单的空 creditor 回填，故以接单后为基线
+      expectError(await h.call('PATCH', `/api/v1/orders/${o.id}/bill`, third.token, { paymentType: 'COIN', amount: 0 }), 403, 'FORBIDDEN_ROLE');
+      expect(await snapshot(o.id)).toEqual(accepted);
+    } finally {
+      await asChef(third, 'DINER');
+    }
+    // 接单大厨改判照常 200
+    const ok = await h.call('PATCH', `/api/v1/orders/${o.id}/bill`, chef.token, { paymentType: 'SLEEP', amount: 1 });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().data.bill).toMatchObject({ paymentType: 'SLEEP', amount: 1, creditorChefId: chef.userId, assignedByChefId: chef.userId });
+    expect((await snapshot(o.id)).map((b) => [b.paymentType, b.status])).toEqual([['HUG', 'VOIDED'], ['KISS', 'VOIDED'], ['SLEEP', 'PENDING']]);
+  });
+
+  it('DEV_ALLOW_SELF_VERIFY=true 才放行食客自改判（本地联调开关，默认关）', async () => {
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'HUG' })).json().data.order;
+    await asChef(diner, 'CHEF');
+    process.env.DEV_ALLOW_SELF_VERIFY = 'true';
+    try {
+      const r = await h.call('PATCH', `/api/v1/orders/${o.id}/bill`, diner.token, { paymentType: 'KISS', amount: 1 });
+      expect(r.statusCode, r.body).toBe(200);
+    } finally {
+      process.env.DEV_ALLOW_SELF_VERIFY = 'false';
+      await asChef(diner, 'DINER');
+    }
+  });
+});
+
+describe('返工 R2-2：COIN 账单禁止手动核销 + 权校验先于同状态幂等', () => {
+  const asChef = async (who: Joined, role: 'CHEF' | 'DINER') => {
+    const sw = await h.call('PATCH', '/api/v1/auth/role', who.token, { role });
+    expect(sw.statusCode, sw.body).toBe(200);
+  };
+
+  it('① 大厨把 COIN 账单改回 PENDING / 同状态再确认 → 400；GET /bills 的 COIN canVerify/canUnverify=false；撤单原路退回全额', async () => {
+    await setDebt(true);
+    const bal0 = await coin(diner.userId);
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishCoin, quantity: 3 }] })).json().data.order; // 6 COIN
+    const bill = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id } });
+    expect(bill).toMatchObject({ paymentType: 'COIN', amount: 6, status: 'COMPLETED' });
+    expect(await coin(diner.userId)).toBe(bal0 - 6);
+    expect((await h.call('PATCH', `/api/v1/orders/${o.id}/status`, chef.token, { status: 'PREPARING' })).statusCode).toBe(200);
+    expect((await h.prisma.customerBill.findUniqueOrThrow({ where: { id: bill.id } })).creditorChefId).toBe(chef.userId);
+
+    const back = await h.call('PATCH', `/api/v1/bills/${bill.id}/status`, chef.token, { status: 'PENDING' });
+    expectError(back, 400, 'VALIDATION_ERROR');
+    expect(back.json().error.message).toContain('金币账单由系统自动扣缴');
+    expectError(await h.call('PATCH', `/api/v1/bills/${bill.id}/status`, chef.token, { status: 'COMPLETED' }), 400, 'VALIDATION_ERROR');
+    expect((await h.prisma.customerBill.findUniqueOrThrow({ where: { id: bill.id } })).status).toBe('COMPLETED');
+
+    const rec = data(await h.call('GET', '/api/v1/bills?view=receivable', chef.token));
+    expect(rec.items.find((b: any) => b.id === bill.id)).toMatchObject({ paymentType: 'COIN', canVerify: false, canUnverify: false });
+    const pay = data(await h.call('GET', '/api/v1/bills?view=payable', diner.token));
+    expect(pay.items.find((b: any) => b.id === bill.id)).toMatchObject({ canVerify: false, canUnverify: false });
+
+    // 撤单 → 全额 6 币原路退回、恰好一条 ORDER_REFUND
+    const c = await h.call('PATCH', `/api/v1/orders/${o.id}/cancel`, chef.token);
+    expect(c.statusCode, c.body).toBe(200);
+    expect(await coin(diner.userId)).toBe(bal0);
+    expect(await h.prisma.customerBill.findUniqueOrThrow({ where: { id: bill.id } })).toMatchObject({ status: 'VOIDED' });
+    expect(await h.prisma.coinTransaction.count({ where: { reason: 'ORDER_REFUND', refId: bill.id } })).toBe(1);
+    // 改判同样退币
+    const o2 = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishCoin }] })).json().data.order;
+    expect((await h.call('PATCH', `/api/v1/orders/${o2.id}/bill`, chef.token, { paymentType: 'KISS', amount: 1 })).statusCode).toBe(200);
+    expect(await coin(diner.userId)).toBe(bal0);
+  });
+
+  it('② 食客切 CHEF / 第三人（切 CHEF）用相同 status 调 PATCH /bills/:id/status 仍 403，不能借幂等读账', async () => {
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'SLEEP' })).json().data.order;
+    const b = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id } });
+    expect((await h.call('PATCH', `/api/v1/orders/${o.id}/status`, chef.token, { status: 'PREPARING' })).statusCode).toBe(200);
+    // 让它成为 COMPLETED，再用同状态 COMPLETED 试探
+    expect((await h.call('PATCH', `/api/v1/bills/${b.id}/status`, chef.token, { status: 'COMPLETED' })).statusCode).toBe(200);
+
+    await asChef(diner, 'CHEF');
+    try {
+      const same = await h.call('PATCH', `/api/v1/bills/${b.id}/status`, diner.token, { status: 'COMPLETED' });
+      expectError(same, 403, 'FORBIDDEN_SELF_BILL_VERIFY');
+      expect(same.json().data).toBeUndefined();
+    } finally {
+      await asChef(diner, 'DINER');
+    }
+    await asChef(third, 'CHEF');
+    try {
+      expectError(await h.call('PATCH', `/api/v1/bills/${b.id}/status`, third.token, { status: 'COMPLETED' }), 403, 'FORBIDDEN_ROLE');
+      expectError(await h.call('PATCH', `/api/v1/bills/${b.id}/status`, third.token, { status: 'PENDING' }), 403, 'FORBIDDEN_ROLE');
+    } finally {
+      await asChef(third, 'DINER');
+    }
+    // 债主本人同状态仍幂等 200（非 COIN）
+    const mine = await h.call('PATCH', `/api/v1/bills/${b.id}/status`, chef.token, { status: 'COMPLETED' });
+    expect(mine.statusCode, mine.body).toBe(200);
+    expect(mine.json().data.bill).toMatchObject({ id: b.id, status: 'COMPLETED' });
+  });
+
+  it('双保险：账单被置成 PENDING 的 COIN（非 COMPLETED）作废时也原路退币，不吞币', async () => {
+    await setDebt(true);
+    const bal0 = await coin(diner.userId);
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishCoin, quantity: 2 }] })).json().data.order; // 4 COIN
+    const bill = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id } });
+    await h.prisma.customerBill.update({ where: { id: bill.id }, data: { status: 'PENDING' } }); // 模拟脏状态
+    expect(await coin(diner.userId)).toBe(bal0 - 4);
+    const c = await h.call('PATCH', `/api/v1/orders/${o.id}/cancel`, diner.token);
+    expect(c.statusCode, c.body).toBe(200);
+    expect(await coin(diner.userId)).toBe(bal0);
+    expect(await h.prisma.coinTransaction.count({ where: { reason: 'ORDER_REFUND', refId: bill.id } })).toBe(1);
+  });
+});
+
+describe('返工 R2-3：refundCoins 按 bill.id 幂等', () => {
+  it('同一 refId 连退两次：第 1 次 true、第 2 次 false，余额与 ORDER_REFUND 流水条数不变', async () => {
+    const dinerAuth: AuthContext = { userId: diner.userId, kitchenId: K, currentRole: 'DINER' } as AuthContext;
+    const paid = await createOrder(h.prisma, dinerAuth, { mealType: 'DINNER', items: [{ dishId: dishCoin, quantity: 2, tasteTags: [], itemNote: undefined }] });
+    const bill = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: paid.order.id } });
+    const afterPay = await coin(diner.userId);
+    const p = { kitchenId: K, userId: diner.userId, amount: bill.amount, refId: bill.id };
+    const first = await h.prisma.$transaction((tx) => refundCoins(tx, p));
+    expect(first).toBe(true);
+    const afterRefund = await coin(diner.userId);
+    expect(afterRefund).toBe(afterPay + bill.amount);
+    const second = await h.prisma.$transaction((tx) => refundCoins(tx, p));
+    expect(second).toBe(false);
+    expect(await coin(diner.userId)).toBe(afterRefund);
+    expect(await h.prisma.coinTransaction.count({ where: { userId: diner.userId, reason: 'ORDER_REFUND', refId: bill.id } })).toBe(1);
   });
 });

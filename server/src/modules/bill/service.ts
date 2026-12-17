@@ -47,8 +47,9 @@ export async function listBills(prisma: PrismaClient, auth: AuthContext, q: { vi
       creditorChefNickname: b.creditorChefId === auth.userId ? '我' : b.creditorChefId ? nick.get(b.creditorChefId) ?? '大厨' : null,
       dishSummary: b.order?.items.map((i) => `${i.dishNameSnapshot}×${i.quantity}`).join('、') ?? '',
       orderStatus: b.order?.status ?? null,
-      canVerify: view === 'receivable' && b.creditorChefId === auth.userId && b.dinerId !== auth.userId && b.status === 'PENDING',
-      canUnverify: view === 'receivable' && b.creditorChefId === auth.userId && b.status === 'COMPLETED',
+      // COIN 账单由系统自动扣缴 / 原路退回，不提供手动核销 / 反选
+      canVerify: view === 'receivable' && b.paymentType !== 'COIN' && b.creditorChefId === auth.userId && b.dinerId !== auth.userId && b.status === 'PENDING',
+      canUnverify: view === 'receivable' && b.paymentType !== 'COIN' && b.creditorChefId === auth.userId && b.dinerId !== auth.userId && b.status === 'COMPLETED',
     })),
   };
 }
@@ -69,7 +70,13 @@ export function assertBillVerifyAllowed(operatorId: string, bill: BillForVerify)
   if (operatorId !== bill.creditorChefId) throw AppError.forbiddenRole('只有接单的收账大厨能核销这笔账单');
 }
 
-/** 核销 / 反选：PENDING ↔ COMPLETED；VOIDED / CONVERTED 一律 400；跨厨房 404。 */
+export const COIN_BILL_MANUAL_FORBIDDEN = '金币账单由系统自动扣缴，无需手动核销';
+
+/**
+ * 核销 / 反选：PENDING ↔ COMPLETED；VOIDED / CONVERTED 一律 400；跨厨房 404。
+ * 顺序有讲究：① 防自销账 / 越权校验必须先于「同状态幂等返回」，否则同厨房第三人或食客能用相同状态绕过 403 读到账单；
+ * ② COIN 账单禁止人工改状态（金币下单已自动扣缴、撤单 / 改判自动原路退回）。
+ */
 export async function updateBillStatus(prisma: PrismaClient, auth: AuthContext, billId: string, input: UpdateBillStatusInput) {
   const bill = await prisma.customerBill.findFirst({
     where: { id: billId, kitchenId: auth.kitchenId },
@@ -77,8 +84,9 @@ export async function updateBillStatus(prisma: PrismaClient, auth: AuthContext, 
   });
   if (!bill) throw AppError.notFound('账单不存在');
   if (bill.status === 'VOIDED' || bill.status === 'CONVERTED') throw AppError.validation(`账单已${bill.status === 'VOIDED' ? '作废' : '换算'}，不能再改状态`);
-  if (bill.status === input.status) return presentBill(bill);
   assertBillVerifyAllowed(auth.userId, bill);
+  if (bill.paymentType === 'COIN') throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
+  if (bill.status === input.status) return presentBill(bill);
   const data = input.status === 'COMPLETED' ? { status: 'COMPLETED', completedByChefId: auth.userId, completedAt: new Date() } : { status: 'PENDING', completedByChefId: null, completedAt: null };
   const { count } = await prisma.customerBill.updateMany({ where: { id: bill.id, kitchenId: auth.kitchenId, status: bill.status }, data });
   if (count !== 1) throw AppError.validation('账单状态已变化，请刷新后重试');

@@ -5,6 +5,7 @@ import type { AuthContext } from '../../plugins/auth';
 import type { NotifyService } from '../notify/service';
 import { getActiveInventoryMap } from '../inventory/service';
 import { allowCoinDebtOf, chargeCoins, parseAllowedTypes, refundCoins } from '../coin/service';
+import { assertBillVerifyAllowed } from '../bill/service';
 import { safeJson } from '../menu/view';
 import type { addOrderItemsSchema, createOrderSchema, reassignBillSchema } from './schema';
 
@@ -131,15 +132,31 @@ async function createBillInTx(tx: Tx, p: { kitchenId: string; dinerId: string; o
   return bill.id;
 }
 
-/** 已扣币账单（COIN + COMPLETED）作废并原路退回；退款按 bill.id 幂等，防重复。 */
-async function voidBillWithRefund(tx: Tx, bill: { id: string; kitchenId: string; dinerId: string; paymentType: string; amount: number; status: string }): Promise<boolean> {
+/**
+ * 作废账单并原路退回金币（撤单 / 改判共用）。
+ * 双保险：凡非 VOIDED 且 paymentType=COIN 且 amount>0 的账单，作废时一律触发幂等退币（不靠 status 是否恰为 COMPLETED），绝不吞币；退款按 bill.id 幂等，防重复。
+ */
+export async function voidBillWithRefund(tx: Tx, bill: { id: string; kitchenId: string; dinerId: string; paymentType: string; amount: number; status: string }): Promise<boolean> {
+  if (bill.status === 'VOIDED') return false;
   const { count } = await tx.customerBill.updateMany({ where: { id: bill.id, kitchenId: bill.kitchenId, status: bill.status }, data: { status: 'VOIDED' } });
   if (count !== 1) return false;
-  if (bill.paymentType === 'COIN' && bill.status === 'COMPLETED') {
+  if (bill.paymentType === 'COIN' && bill.amount > 0) {
     await refundCoins(tx, { kitchenId: bill.kitchenId, userId: bill.dinerId, amount: bill.amount, refId: bill.id });
     return true;
   }
   return false;
+}
+
+/**
+ * 改判账单的防自销账 / 防第三人越权：复用核销铁律（DEV_ALLOW_SELF_VERIFY=true 才放行）。
+ * - 操作者是本单食客（哪怕已切大厨视角）→ 403 FORBIDDEN_SELF_BILL_VERIFY（不论订单是否已接单）
+ * - 订单已接单或有效账单已绑定收账大厨，操作者不是该债主 → 403 FORBIDDEN_ROLE
+ * - 未接单且无绑定债主：本厨房任意大厨可改判（改判者成为债主）
+ */
+function assertReassignAllowed(auth: AuthContext, order: { id: string; kitchenId: string; dinerId: string; chefId: string | null }, activeBills: Array<{ id: string; creditorChefId: string | null }>): void {
+  // 未接单且无绑定债主：本厨房任意大厨（非食客本人）可改判，由改判者成为债主 → 复用铁律时把债主视为操作者本人
+  const creditorChefId = order.chefId ?? activeBills.find((b) => b.creditorChefId)?.creditorChefId ?? null;
+  assertBillVerifyAllowed(auth.userId, { id: order.id, kitchenId: order.kitchenId, orderId: order.id, dinerId: order.dinerId, creditorChefId: creditorChefId ?? auth.userId, status: 'PENDING', amount: 0, paymentType: 'HUG' });
 }
 
 async function findOrder(prisma: PrismaClient | Tx, auth: AuthContext, orderId: string) {
@@ -283,7 +300,7 @@ function assertCanCancel(auth: AuthContext, order: { dinerId: string; status: st
   if (!ADDABLE_STATUS.has(order.status)) throw AppError.validation(`订单已进入「${STATUS_LABEL[order.status]}」，烹饪前才能撤单`);
 }
 
-/** 撤单：食客仅限自己的、且烹饪前；大厨对本厨房未 SERVED / CANCELLED 订单兜底取消；未作废账单全部 VOIDED，已扣 COIN 原子原路退回（幂等）。 */
+/** 撤单：食客仅限自己的、且烹饪前；大厨对本厨房未 SERVED / CANCELLED 订单兜底取消；未作废账单全部 VOIDED，COIN 账单（amount>0）原子原路退回（幂等，不靠 status 判定，绝不吞币）。 */
 export async function cancelOrder(prisma: PrismaClient, auth: AuthContext, orderId: string) {
   const order = await findOrder(prisma, auth, orderId);
   assertCanCancel(auth, order);
@@ -394,6 +411,7 @@ export async function reassignBill(prisma: PrismaClient, auth: AuthContext, orde
   await prisma.$transaction(async (tx) => {
     const allowCoinDebt = await allowCoinDebtOf(tx, auth.kitchenId);
     const old = await tx.customerBill.findMany({ where: { orderId: order.id, kitchenId: auth.kitchenId, status: { in: ['PENDING', 'COMPLETED'] } } });
+    assertReassignAllowed(auth, order, old);
     for (const b of old) await voidBillWithRefund(tx, b);
     newBillId = await createBillInTx(tx, {
       kitchenId: auth.kitchenId, dinerId: order.dinerId, orderId: order.id, paymentType: input.paymentType, amount: input.amount, allowCoinDebt,
