@@ -1,5 +1,6 @@
 FAC_BASE=main
-FAC_CHECK=npm --prefix server run check
+FAC_CHECK=./scripts/fac-check.sh
 FAC_CLOUD=off
 FAC_LOCAL_RUN=on
 FAC_PUBLIC=yes
+FAC_UI=no
