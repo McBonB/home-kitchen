@@ -1,4 +1,4 @@
-import { Role } from '../../../shared/constants';
+import { Role } from '../../shared/constants';
 import { api, getBaseUrl, goRoleHome, joinWithPreToken, setBaseUrl, setRole, setToken } from '../../services/api';
 
 const CHEF_STATUS_TEXT: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·优先快手菜', STRIKE_SWAP: '今日罢工' };

@@ -1,4 +1,4 @@
-import { Role, ROLES, ORDER_STATUS } from '../../shared/constants';
+import { Role, ROLES, ORDER_STATUS } from '../shared/constants';
 
 /** 默认生产域名；本地联调可在 onboarding 页改成 http://127.0.0.1:<PORT>/api/v1（持久化在本地存储） */
 export const DEFAULT_BASE_URL = 'https://xiaofan.store/api/v1';

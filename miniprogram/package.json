@@ -4,7 +4,9 @@
   "private": true,
   "description": "私家小馆（Home Kitchen）原生微信小程序 TypeScript",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync-shared": "node ../scripts/sync-shared.mjs",
+    "check-bundle": "node ../scripts/sync-shared.mjs --check --bundle"
   },
   "devDependencies": {
     "miniprogram-api-typings": "^4",

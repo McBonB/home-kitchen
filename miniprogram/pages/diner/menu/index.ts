@@ -1,4 +1,4 @@
-import { MEAL_TYPES, PAYMENT_TYPES } from '../../../../shared/constants';
+import { MEAL_TYPES, PAYMENT_TYPES } from '../../../shared/constants';
 import { api, ApiError, Menu, MenuDish, newIdempotencyKey } from '../../../services/api';
 
 const CHEF_STATUS_TEXT: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·优先快手菜', STRIKE_SWAP: '今日罢工' };

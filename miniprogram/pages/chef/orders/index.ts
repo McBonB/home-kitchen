@@ -1,4 +1,4 @@
-import { ORDER_FLOW, OrderStatus } from '../../../../shared/constants';
+import { ORDER_FLOW, OrderStatus } from '../../../shared/constants';
 import { api, Order, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 
 const NEXT_LABEL: Record<string, string> = { PREPARING: '接单 · 开始备菜', COOKING: '开火 · 烹饪中', SERVED: '开饭啦' };

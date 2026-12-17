@@ -1,4 +1,4 @@
-import { ORDER_FLOW } from '../../../../shared/constants';
+import { ORDER_FLOW } from '../../../shared/constants';
 import { api, Order, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 
 function decorate(o: Order) {

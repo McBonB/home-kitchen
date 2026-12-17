@@ -9,8 +9,9 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "rootDir": "..",
+    "rootDir": ".",
     "types": ["miniprogram-api-typings"]
   },
-  "include": ["./**/*.ts", "../shared/**/*.ts"]
+  "include": ["./**/*.ts"],
+  "exclude": ["./node_modules/**"]
 }

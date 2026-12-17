@@ -1,4 +1,4 @@
-import { Role, ROLES } from '../shared/constants';
+import { Role, ROLES } from './shared/constants';
 import { getToken, getRole } from './services/api';
 
 interface IGlobalData {

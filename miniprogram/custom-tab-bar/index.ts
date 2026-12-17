@@ -1,4 +1,4 @@
-import { Role, ROLES } from '../../shared/constants';
+import { Role, ROLES } from '../shared/constants';
 
 /** 自定义底部导航：按当前视角动态渲染 —— 食客 4 Tab（点菜/订单/打卡/我的），大厨 5 Tab（接单/账单/仓库/买菜/厨房）。 */
 interface TabItem {

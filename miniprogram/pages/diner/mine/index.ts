@@ -1,4 +1,4 @@
-import { Role } from '../../../../shared/constants';
+import { Role } from '../../../shared/constants';
 import { api, Me, setRole, setToken, goRoleHome } from '../../../services/api';
 
 Page({
