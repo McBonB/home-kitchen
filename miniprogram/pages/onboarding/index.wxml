@@ -1,4 +1,5 @@
 <view class="wrap">
+  <view wx:if="{{checking}}" class="muted checking">正在进馆…</view>
   <view class="hero">
     <view class="logo">🏠</view>
     <view class="title">私家小馆</view>
@@ -13,7 +14,7 @@
       <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">😋 食客</view>
       <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">👨‍🍳 大厨</view>
     </view>
-    <button class="btn" loading="{{loading}}" disabled="{{loading}}" bindtap="onJoin">进馆</button>
+    <button class="btn" loading="{{loading}}" disabled="{{loading || checking}}" bindtap="onJoin">进馆</button>
     <view wx:if="{{error}}" class="error">{{error}}</view>
   </view>
 

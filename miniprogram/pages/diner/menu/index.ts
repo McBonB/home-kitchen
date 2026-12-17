@@ -27,8 +27,10 @@ Page({
     mealType: 'DINNER',
     meals: MEAL_TYPES as readonly string[],
   },
-  async onLoad() {
-    await this.refresh();
+  onShow() {
+    // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
+    this.getTabBar()?.init?.();
+    void this.refresh();
   },
   async refresh() {
     this.setData({ loading: true });

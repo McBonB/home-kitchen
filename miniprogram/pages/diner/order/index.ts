@@ -15,6 +15,7 @@ function decorate(o: Order) {
 Page({
   data: { orders: [] as Array<ReturnType<typeof decorate>>, loading: true },
   onShow() {
+    this.getTabBar()?.init?.();
     void this.refresh();
   },
   async refresh() {

@@ -8,3 +8,8 @@
 .role.on { border-color: #c2410c; color: #c2410c; background: #ffedd5; font-weight: 600; }
 .error { color: #dc2626; font-size: 24rpx; margin-top: 16rpx; text-align: center; }
 .small { font-size: 26rpx; margin-top: 16rpx; }
+
+.checking {
+  text-align: center;
+  padding: 8rpx 0;
+}

@@ -1,10 +1,44 @@
 import { Role } from '../../shared/constants';
-import { api, getBaseUrl, goRoleHome, joinWithPreToken, setBaseUrl, setRole, setToken } from '../../services/api';
+import { request, silentRelogin, api, getBaseUrl, getRole, getToken, goRoleHome, isRole, joinWithPreToken, setBaseUrl, setRole, setToken, type Me } from '../../services/api';
+
+/** 已有有效登录态 → 按当前角色直接进主页；返回 true 表示已跳转 */
+export async function enterIfJoined(): Promise<boolean> {
+  // 1) 本地有 token：用 /auth/me 校验仍有效（401 不跳回入驻页，由这里决定去留）
+  if (getToken()) {
+    try {
+      const me = await request<Me>('/auth/me', { silent: true, noReenter: true });
+      if (isRole(me.currentRole)) {
+        setRole(me.currentRole);
+        goRoleHome(me.currentRole);
+        return true;
+      }
+    } catch {
+      setToken(''); // token 失效，走下面的静默重登
+    }
+  }
+  // 2) 没有本地 token（或已失效）：静默 wx.login，已入驻过就直接换到新 token 进主页
+  if (await silentRelogin()) {
+    const role = getRole();
+    if (isRole(role)) {
+      goRoleHome(role);
+      return true;
+    }
+  }
+  return false;
+}
 
 const CHEF_STATUS_TEXT: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·优先快手菜', STRIKE_SWAP: '今日罢工' };
 
 Page({
-  data: { passcode: '', role: 'DINER' as Role, loading: false, error: '', baseUrl: getBaseUrl() },
+  data: { passcode: '', role: 'DINER' as Role, loading: false, checking: true, error: '', baseUrl: getBaseUrl() },
+  /** 冷启动 / 重进：已入驻的老用户不停留在入驻页，直接落到当前角色主页 */
+  async onLoad() {
+    try {
+      await enterIfJoined();
+    } finally {
+      this.setData({ checking: false });
+    }
+  },
   onPasscode(e: WechatMiniprogram.Input) {
     this.setData({ passcode: e.detail.value, error: '' });
   },

@@ -1,1 +1,4 @@
-<view class="empty">📸 饭后打卡、吃货日历与厨神徽章\n（v3 件开放）</view>
+<view class="empty">
+  <view>📸 饭后打卡、吃货日历与厨神徽章</view>
+  <view>（v3 件开放）</view>
+</view>

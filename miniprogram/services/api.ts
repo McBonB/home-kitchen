@@ -64,6 +64,8 @@ interface RequestOptions {
   auth?: boolean;
   /** 静默：失败时不弹统一 Toast */
   silent?: boolean;
+  /** true = 401 时不要 reLaunch 回入驻页（调用方就在入驻页，自己做后续处理） */
+  noReenter?: boolean;
 }
 
 let reloginPromise: Promise<boolean> | null = null;
@@ -134,7 +136,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       if (res.statusCode !== 401) return unwrap<T>(res, opts);
     }
     setToken('');
-    wx.reLaunch({ url: '/pages/onboarding/index' });
+    if (!opts.noReenter) wx.reLaunch({ url: '/pages/onboarding/index' });
     throw new ApiError(401, { code: 'UNAUTHORIZED', message: '请先入驻小馆' });
   }
   return unwrap<T>(res, opts);
