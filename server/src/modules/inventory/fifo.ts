@@ -16,7 +16,8 @@ export interface DeductResult { deductedDetails: DeductedDetail[]; shortfalls: S
  * 1. 订单必须归属本厨房；
  * 2. 防重扣铁律：用原子条件更新 `inventoryDeducted: false → true` 抢占，抢不到（已扣过）直接抛 409 INVENTORY_ALREADY_DEDUCTED；
  * 3. 每个食材按 `expiresAt ASC, purchasedAt ASC, id ASC` 跨批扣减有效批次（ACTIVE 且 remainingQty > 0 且未过期），扣空的批次置 DEPLETED，每批写 1 条 ORDER_DEDUCT 日志；
- * 4. 盘差不卡死做饭：有效余量不够时扣到 0 止损不报错，差额写在最后一条日志 note 里并汇总进 shortfalls。
+ * 4. 盘差不卡死做饭：有效余量不够时扣到 0 止损不报错，差额写在最后一条日志 note 里并汇总进 shortfalls；
+ *    仓库里 0 个有效批次时同样写 1 条 deltaQty=0 的盘差日志留痕复盘（不能因为没扣到东西就没有痕迹）。
  */
 export async function deductInventoryFifo(tx: Tx, p: { kitchenId: string; orderId: string; operatorId: string; items: DeductItem[]; now: Date }): Promise<DeductResult> {
   const { kitchenId, orderId, operatorId, now } = p;
@@ -57,6 +58,12 @@ export async function deductInventoryFifo(tx: Tx, p: { kitchenId: string; orderI
           kitchenId, ingredientId: item.ingredientId, batchId: done[i].batchId, deltaQty: -done[i].deductedQty, reason: 'ORDER_DEDUCT', orderId, operatorId,
           note: isLast && left > EPS ? `盘差止损：计划消耗 ${item.qty}，实际可扣 ${deductedQty}，缺口 ${left}` : null,
         },
+      });
+    }
+    // 零可用批次：没有任何批次日志可挂盘差说明，单独写 1 条 deltaQty=0 的留痕日志
+    if (done.length === 0) {
+      await tx.inventoryLog.create({
+        data: { kitchenId, ingredientId: item.ingredientId, batchId: null, deltaQty: 0, reason: 'ORDER_DEDUCT', orderId, operatorId, note: `盘差止损：计划消耗 ${item.qty}，实际可扣 0，缺口 ${item.qty}` },
       });
     }
     deductedDetails.push(detail);

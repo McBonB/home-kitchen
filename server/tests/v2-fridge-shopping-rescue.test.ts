@@ -433,6 +433,8 @@ describe('6. 营业牌与每日播报', () => {
     const dig = await ing(K, { name: '日报-临期' });
     await batch(K, dig.id, 2, shift(20 * HOUR));
     await h.prisma.kitchen.update({ where: { id: K }, data: { expiryDigestHour: shanghaiHour(new Date()) } });
+    // 返工第 2 轮：同日防重只认 status=SENT 的记录，所以这里必须给 K 配上可达的 Webhook，让首次播报真正投递成功（FAILED 不算「今日已播报」）
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify(['https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=v201-digest']) } });
     const count = () => h.prisma.notificationLog.count({ where: { kitchenId: K, eventType: 'DAILY_EXPIRY_DIGEST' } });
     const before = await count();
     const r1 = await runDailyExpiryDigest(h.prisma, h.notify, new Date());
@@ -440,6 +442,7 @@ describe('6. 营业牌与每日播报', () => {
     expect(r1.find((x) => x.kitchenId === K)).toMatchObject({ sent: true, dateKey: shanghaiDateKey(new Date()) });
     expect(await count()).toBe(before + 1);
     const log = await h.prisma.notificationLog.findFirstOrThrow({ where: { kitchenId: K, eventType: 'DAILY_EXPIRY_DIGEST' }, orderBy: { createdAt: 'desc' } });
+    expect(log.status).toBe('SENT');
     const payload = JSON.parse(log.payload);
     expect(payload.data.expiring.some((x: any) => x.name === '日报-临期')).toBe(true);
     expect(payload.data.dateKey).toBe(shanghaiDateKey(new Date()));
@@ -463,5 +466,130 @@ describe('6. 营业牌与每日播报', () => {
     await h.prisma.inventoryLog.create({ data: { kitchenId: KB, ingredientId: (await h.prisma.ingredient.findFirstOrThrow({ where: { kitchenId: KB } })).id, deltaQty: -2, reason: 'EXPIRED_DESTROYED', note: '到期自动销毁' } });
     const rb2 = await runDailyExpiryDigest(h.prisma, h.notify, new Date(), KB);
     expect(rb2[0]).toMatchObject({ sent: true });
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: '[]' } });
+  });
+});
+
+describe('7. 返工第 2 轮：幂等指纹 / 零批次盘差留痕 / 播报失败补发 / 变异钉死', () => {
+  it('特惠单同键弱网重试：命中单与回退单都 200 回原单（指纹不含 isRescueSpecial）；同键异体仍 409；同键并发只生成 1 单', async () => {
+    const rg = await ing(K, { name: '幂等-特惠' });
+    await batch(K, rg.id, 5, shift(10 * HOUR));
+    const dd = await dish(K, '幂等特惠菜-返工', { paymentType: 'HUG', price: 2, ingredients: [{ id: rg.id }] });
+    const body = { items: [{ dishId: dd.id, isRescueSpecial: true }] };
+    // 特惠命中单：201 落库 isRescueSpecial=true；同键重试 200 回原单
+    const hit = await h.call('POST', '/api/v1/orders', diner.token, body, { 'idempotency-key': 'v201-rework-rescue-hit' });
+    expect(hit.statusCode, hit.body).toBe(201);
+    const hitId = hit.json().data.order.id as string;
+    expect(hit.json().data.rescueFallbackDishIds).toEqual([]);
+    expect(await h.prisma.orderItem.findFirstOrThrow({ where: { orderId: hitId } })).toMatchObject({ isRescueSpecial: true, paymentTypeSnapshot: 'COIN', unitPriceSnapshot: 0 });
+    const retry = await h.call('POST', '/api/v1/orders', diner.token, body, { 'idempotency-key': 'v201-rework-rescue-hit' });
+    expect(retry.statusCode, retry.body).toBe(200);
+    expect(retry.json().data).toMatchObject({ replayed: true, rescueFallbackDishIds: [] });
+    expect(retry.json().data.order.id).toBe(hitId);
+    // 临期批次已过期后再同键重试（实时重验状态变了）→ 仍 200 回原单，绝不 409、绝不生成新单
+    await h.prisma.inventoryBatch.updateMany({ where: { kitchenId: K, ingredientId: rg.id }, data: { expiresAt: shift(-1000) } });
+    const retry2 = await h.call('POST', '/api/v1/orders', diner.token, body, { 'idempotency-key': 'v201-rework-rescue-hit' });
+    expect(retry2.statusCode, retry2.body).toBe(200);
+    expect(retry2.json().data.order.id).toBe(hitId);
+    // 特惠回退单（模式 OFF）：201 落库 isRescueSpecial=false；恢复模式后同键重试 200 回原单
+    data(await h.call('PATCH', '/api/v1/kitchen/settings/v2', chef.token, { rescueDiscountMode: 'OFF' }));
+    const fb = await h.call('POST', '/api/v1/orders', diner.token, body, { 'idempotency-key': 'v201-rework-rescue-fallback' });
+    expect(fb.statusCode, fb.body).toBe(201);
+    const fbId = fb.json().data.order.id as string;
+    expect(fb.json().data.rescueFallbackDishIds).toEqual([dd.id]);
+    expect(await h.prisma.orderItem.findFirstOrThrow({ where: { orderId: fbId } })).toMatchObject({ isRescueSpecial: false, paymentTypeSnapshot: 'HUG', unitPriceSnapshot: 2 });
+    data(await h.call('PATCH', '/api/v1/kitchen/settings/v2', chef.token, { rescueDiscountMode: 'DOWNGRADE_ONE' }));
+    const retry3 = await h.call('POST', '/api/v1/orders', diner.token, body, { 'idempotency-key': 'v201-rework-rescue-fallback' });
+    expect(retry3.statusCode, retry3.body).toBe(200);
+    expect(retry3.json().data.order.id).toBe(fbId);
+    expect(await h.prisma.orderItem.findFirstOrThrow({ where: { orderId: fbId } })).toMatchObject({ isRescueSpecial: false, unitPriceSnapshot: 2 });
+    // 同键异体（份数变了）仍 409 IDEMPOTENCY_CONFLICT
+    expectError(await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dd.id, isRescueSpecial: true, quantity: 2 }] }, { 'idempotency-key': 'v201-rework-rescue-hit' }), 409, 'IDEMPOTENCY_CONFLICT');
+    // 同键并发：N 个特惠单同时到达只生成 1 单、1 张账单
+    const rg2 = await ing(K, { name: '幂等-并发特惠' });
+    await batch(K, rg2.id, 5, shift(10 * HOUR));
+    const dd2 = await dish(K, '幂等并发特惠菜-返工', { paymentType: 'HUG', price: 1, ingredients: [{ id: rg2.id }] });
+    const key = 'v201-rework-rescue-concurrent';
+    const rs = await Promise.all(Array.from({ length: 5 }, () => h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dd2.id, isRescueSpecial: true }] }, { 'idempotency-key': key })));
+    for (const r of rs) expect([200, 201], r.body).toContain(r.statusCode);
+    expect(new Set(rs.map((r) => r.json().data.order.id)).size).toBe(1);
+    expect(rs.filter((r) => r.statusCode === 201)).toHaveLength(1);
+    expect(await h.prisma.order.count({ where: { idempotencyKey: key } })).toBe(1);
+    expect(await h.prisma.customerBill.findMany({ where: { orderId: rs[0].json().data.order.id } })).toHaveLength(1);
+    expect(await h.prisma.orderItem.count({ where: { orderId: rs[0].json().data.order.id } })).toBe(1);
+    expect(await h.prisma.dish.findUniqueOrThrow({ where: { id: dd2.id } })).toMatchObject({ orderCount: 1 });
+  });
+
+  it('零可用批次盘差：响应 shortfalls 的同时落 1 条 deltaQty=0 的 ORDER_DEDUCT 盘差日志留痕', async () => {
+    const z = await ing(K, { name: '零批次-盘差' });
+    await batch(K, z.id, 3, shift(-HOUR)); // 只有已过期批次 → 有效批次 0 个
+    const dz = await dish(K, '零批次盘差菜', { ingredients: [{ id: z.id, qty: 4 }] });
+    const o = await order(diner, [{ dishId: dz.id }]);
+    const before = (await logs(K, 'ORDER_DEDUCT')).length;
+    const res = await h.prisma.$transaction((tx) => deductInventoryFifo(tx, { kitchenId: K, orderId: o.order.id, operatorId: chef.userId, items: [{ ingredientId: z.id, qty: 4 }], now: now() }));
+    expect(res.shortfalls).toEqual([{ ingredientId: z.id, plannedQty: 4, deductedQty: 0, shortfallQty: 4 }]);
+    expect(res.deductedDetails[0].batches).toEqual([]);
+    const l = (await logs(K, 'ORDER_DEDUCT')).filter((x) => x.orderId === o.order.id);
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ kitchenId: K, ingredientId: z.id, batchId: null, deltaQty: 0, reason: 'ORDER_DEDUCT', operatorId: chef.userId, note: '盘差止损：计划消耗 4，实际可扣 0，缺口 4' });
+    expect(await logs(K, 'ORDER_DEDUCT')).toHaveLength(before + 1);
+  });
+
+  it('runDailyExpiryDigest：首次投递 FAILED 不锁死当天、可补发；一旦 SENT 同日不再重发', async () => {
+    const kc = await h.prisma.kitchen.create({ data: { name: '补发厨房 C', webhookUrls: JSON.stringify(['https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=rework']) } });
+    const dg = await ing(kc.id, { name: '补发-临期' });
+    await batch(kc.id, dg.id, 2, shift(20 * HOUR));
+    const rows = () => h.prisma.notificationLog.findMany({ where: { kitchenId: kc.id, eventType: 'DAILY_EXPIRY_DIGEST' }, orderBy: { createdAt: 'asc' } });
+    // 首次：网络临时失败 → FAILED 落库
+    fw.failTimes = 1000;
+    const r1 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(), kc.id))[0];
+    expect(r1).toMatchObject({ sent: true });
+    fw.failTimes = 0;
+    expect((await rows()).map((x) => x.status)).toEqual(['FAILED']);
+    // 同日下一小时：允许补发 → SENT
+    const r2 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(Date.now() + HOUR), kc.id))[0];
+    expect(r2).toMatchObject({ sent: true });
+    expect((await rows()).map((x) => x.status)).toEqual(['FAILED', 'SENT']);
+    // 已成功：同日不再重发
+    const r3 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(Date.now() + 2 * HOUR), kc.id))[0];
+    expect(r3).toMatchObject({ sent: false, reason: 'already-sent-today' });
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('变异钉死：FIFO 按 expiresAt 而非入库先后；已下架菜绝不进急救区；盲盒避开近期已点；BATCH 食材放进调料项 400', async () => {
+    // 1) fifo.ts 去掉 expiresAt 排序必红：先入库的批次更晚过期，后入库的更早过期 → 必须先耗尽后者
+    const f = await ing(K, { name: '变异-FIFO' });
+    const earlyStored = await batch(K, f.id, 10, shift(9 * DAY), new Date(Date.now() - 10 * DAY)); // 入库早、过期晚
+    const lateStored = await batch(K, f.id, 2, shift(1 * DAY), new Date()); // 入库晚、过期早
+    const df = await dish(K, '变异FIFO菜', { ingredients: [{ id: f.id, qty: 2 }] });
+    const of = await order(diner, [{ dishId: df.id }]);
+    const res = await h.prisma.$transaction((tx) => deductInventoryFifo(tx, { kitchenId: K, orderId: of.order.id, operatorId: chef.userId, items: [{ ingredientId: f.id, qty: 2 }], now: now() }));
+    expect(res.deductedDetails[0].batches).toEqual([{ batchId: lateStored.id, deductedQty: 2 }]);
+    expect(await h.prisma.inventoryBatch.findUniqueOrThrow({ where: { id: lateStored.id } })).toMatchObject({ status: 'DEPLETED', remainingQty: 0 });
+    expect(await h.prisma.inventoryBatch.findUniqueOrThrow({ where: { id: earlyStored.id } })).toMatchObject({ status: 'ACTIVE', remainingQty: 10 });
+    // 2) rescue.ts 去掉 isActive:true 过滤必红：已下架菜哪怕含临期食材也绝不进急救区
+    const ri = await ing(K, { name: '变异-急救' });
+    await batch(K, ri.id, 5, shift(10 * HOUR));
+    const on = await dish(K, '变异在售急救菜', { ingredients: [{ id: ri.id }] });
+    const offDish = await dish(K, '变异下架急救菜', { active: false, ingredients: [{ id: ri.id }] });
+    const menu = data(await h.call('GET', '/api/v1/menu', diner.token));
+    expect(menu.rescueDishes.map((r: any) => r.dishId)).toContain(on.id);
+    expect(menu.rescueDishes.map((r: any) => r.dishId)).not.toContain(offDish.id);
+    // 3) blindbox/service.ts 去掉 avoidRecentDays 过滤必红：有足够未点菜品时避开近期已点菜
+    const cat = await h.prisma.category.create({ data: { kitchenId: K, name: '变异-主食', slotType: 'STAPLE' } });
+    const mk = (n: string) => h.prisma.dish.create({ data: { kitchenId: K, categoryId: cat.id, name: n, defaultPaymentType: 'HUG', defaultPrice: 1 } });
+    const recentDish = await mk('变异-刚点过'); const fresh1 = await mk('变异-没点过1'); const fresh2 = await mk('变异-没点过2');
+    await order(diner, [{ dishId: recentDish.id }]);
+    const draw = async (avoidRecentDays: number) => data(await h.call('POST', '/api/v1/blindbox/draw', diner.token, { mode: 'RANDOM', slots: ['STAPLE'], avoidRecentDays: 3 }));
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) seen.add((await draw(3)).dishes[0].dishId);
+    expect(seen.has(recentDish.id)).toBe(false);
+    // 槽位里还有目录菜（蛋炒饭）属正常，关键是绝不出现近期已点菜，且确实抽到了东西
+    expect(seen.size).toBeGreaterThan(0);
+    expect([...seen].every((id) => id !== recentDish.id)).toBe(true);
+    expect(seen.has(fresh1.id) || seen.has(fresh2.id)).toBe(true);
+    expect((await draw(3)).slotResults[0]).toMatchObject({ slot: 'STAPLE', relaxed: false });
+    // 4) shopping/service.ts 去掉「BATCH 食材放进 seasoningIngredientIds」校验必红：必返 400
+    expectError(await h.call('POST', '/api/v1/shopping-list/checkout', chef.token, { seasoningIngredientIds: [f.id] }), 400, 'VALIDATION_ERROR');
   });
 });

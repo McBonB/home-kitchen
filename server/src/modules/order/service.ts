@@ -44,8 +44,9 @@ export function normalizeOrderPayload(p: {
     quantity: i.quantity,
     tasteTags: [...(i.tasteTags ?? [])],
     itemNote: i.itemNote ?? '',
-    isRescueSpecial: i.isRescueSpecial ?? false,
   }));
+  // 指纹不含 isRescueSpecial：特惠是下单瞬间的实时重验结果而非请求本体，弱网同键重试时临期状态可能已变（命中 ↔ 回退），
+  // 不能因此误判「同键异体」返 409；同键重试一律回原单。
   // 同一组菜不分先后顺序（连续点两下同一道菜与一次点两份视为不同：份数不同）；按内容排序后比对
   items.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   return JSON.stringify({ mealType: p.mealType ?? 'DINNER', note: p.note ?? '', items });

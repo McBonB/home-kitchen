@@ -82,7 +82,8 @@ async function digestContent(prisma: PrismaClient, kitchenId: string, now: Date)
 
 /**
  * 每日临期/销毁播报（东八区）：只对 expiryDigestHour === 当前东八区小时 的厨房执行（传 kitchenId 为强测模式，跳过小时判断）；
- * 同一东八区自然日最多发 1 次（按 NotificationLog 的 DAILY_EXPIRY_DIGEST 记录防重）；无临期且无销毁静默不发。
+ * 同一东八区自然日最多成功发 1 次（按 NotificationLog 里 status=SENT 的 DAILY_EXPIRY_DIGEST 记录防重）：
+ * * 首次投递临时失败（FAILED）不锁死当天，下一小时允许补发；一旦 SENT 成功则同日不再重发。无临期且无销毁静默不发。
  */
 export async function runDailyExpiryDigest(prisma: PrismaClient, notifyService: NotifyService, now: Date = new Date(), kitchenId?: string): Promise<DigestResult[]> {
   const dateKey = shanghaiDateKey(now);
@@ -96,7 +97,7 @@ export async function runDailyExpiryDigest(prisma: PrismaClient, notifyService: 
   for (const k of kitchens) {
     const key = { kitchenId: k.id, eventType: 'DAILY_EXPIRY_DIGEST' } as const;
     const sentToday = await prisma.notificationLog.findFirst({
-      where: { ...key, OR: [{ createdAt: { gte: dayStart, lt: dayEnd } }, { payload: { contains: `"dateKey":"${dateKey}"` } }] },
+      where: { ...key, status: 'SENT', OR: [{ createdAt: { gte: dayStart, lt: dayEnd } }, { payload: { contains: `"dateKey":"${dateKey}"` } }] },
       select: { id: true },
     });
     if (sentToday) { results.push({ kitchenId: k.id, dateKey, sent: false, reason: 'already-sent-today' }); continue; }
