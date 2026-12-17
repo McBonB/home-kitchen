@@ -1,4 +1,5 @@
 FAC_BASE=main
+FAC_CI_WORKFLOW=ci.yml
 FAC_CHECK=./scripts/fac-check.sh
 FAC_CLOUD=off
 FAC_LOCAL_RUN=on

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install server dependencies (if present)
+        run: |
+          if [ -f server/package.json ]; then
+            if [ -f server/package-lock.json ]; then
+              npm --prefix server ci
+            else
+              npm --prefix server install
+            fi
+          fi
+
+      - name: Install miniprogram dependencies (if present)
+        run: |
+          if [ -f miniprogram/package.json ]; then
+            if [ -f miniprogram/package-lock.json ]; then
+              npm --prefix miniprogram ci
+            else
+              npm --prefix miniprogram install
+            fi
+          fi
+
+      - name: Run full check gate
+        run: ./scripts/fac-check.sh
