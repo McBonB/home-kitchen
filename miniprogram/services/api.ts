@@ -459,11 +459,59 @@ export interface CustomerBillView {
   createdAt: string;
   completedAt: string | null;
 }
+/** v2-02：某欠账人的可合成提示（仅 receivable 视角返回） */
+export interface ConvertibleDiner {
+  dinerId: string;
+  nickname: string;
+  hug: number;
+  kiss: number;
+  sleep: number;
+  base: number;
+  canMergeHugToKiss: boolean;
+  canMergeKissToSleep: boolean;
+  mergeHugToKissCount: number;
+  mergeKissToSleepCount: number;
+  equivalentText: string;
+}
+/** v2-02：热敏小票汇总（仅 receivable 视角返回；payable 恒为 null） */
+export interface ReceiptSummary {
+  kitchenName: string;
+  exportedAt: string;
+  hug: number;
+  kiss: number;
+  sleep: number;
+  base: number;
+  equivalentText: string;
+  diners: Array<{
+    dinerId: string;
+    nickname: string;
+    hug: number;
+    kiss: number;
+    sleep: number;
+    base: number;
+    equivalentText: string;
+    lines: Array<{ billId: string; paymentType: PaymentType; amount: number; remark: string | null; createdAt: string; dishSummary: string }>;
+  }>;
+}
 export interface BillsView {
   view: 'receivable' | 'payable';
   pendingSummary: Record<PaymentType, number>;
   summary: Record<PaymentType, number>;
   items: CustomerBillView[];
+  convertibleByDiner: ConvertibleDiner[] | null;
+  receiptSummary: ReceiptSummary | null;
+}
+export type ConvertBillsPayload =
+  | { action: 'MERGE_UP'; dinerId: string; fromType: 'HUG' | 'KISS'; targetCount?: number; billIds?: string[] }
+  | { action: 'SPLIT_DOWN'; billId: string; splitCount?: number }
+  | { action: 'PARTIAL_COMPLETE'; billId: string; completeAmount: number };
+export interface ConvertBillsResult {
+  action: ConvertBillsPayload['action'];
+  conversionId: string;
+  sourceBillIds: string[];
+  targetBillIds: string[];
+  base: number;
+  bills: CustomerBillView[];
 }
 export interface IngredientNeed {
   ingredientId: string;
@@ -512,6 +560,8 @@ export const v104 = {
   bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') =>
     request<BillsView & { statuses: string[] }>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
   updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
+  /** v2-02：3:1 合成升级 / 向下拆分 / 部分核销（仅收账大厨；防自销账由后端 403 兜底） */
+  convertBills: (payload: ConvertBillsPayload) => request<ConvertBillsResult>('/bills/convert', { method: 'POST', data: payload }),
 };
 
 // ============ v2-01：买菜清单 / FIFO 扣库 / 急救区 / 盲盒 / 营业牌 / 每日播报 ============

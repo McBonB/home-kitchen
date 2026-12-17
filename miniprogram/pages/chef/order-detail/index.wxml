@@ -21,7 +21,7 @@
     <view class="bill-box">
       <view class="row">
         <text class="sub-title">💳 本单账单</text>
-        <text wx:if="{{!order.cancelled}}" class="link" bindtap="onOpenBill">改判支付 ›</text>
+        <text wx:if="{{!order.cancelled && order.status !== 'SERVED'}}" class="link" bindtap="onOpenBill">改判支付 ›</text>
       </view>
       <view wx:for="{{bills}}" wx:key="id" class="bill-line {{item.status === 'VOIDED' ? 'void' : ''}}">
         <text>{{item.paymentText}}<text wx:if="{{item.by}}" class="muted"> · 收账 {{item.by}}</text></text>
