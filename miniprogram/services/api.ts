@@ -513,3 +513,95 @@ export const v104 = {
     request<BillsView & { statuses: string[] }>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
   updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
 };
+
+// ============ v2-01：买菜清单 / FIFO 扣库 / 急救区 / 盲盒 / 营业牌 / 每日播报 ============
+
+export type RescueDiscountMode = 'DOWNGRADE_ONE' | 'FREE' | 'OFF';
+export type ChefStatus = 'OPEN' | 'TIRED_QUICK_ONLY' | 'STRIKE_SWAP';
+export const CHEF_STATUS_LABEL: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·优先快手菜', STRIKE_SWAP: '今日罢工·甩锅掌勺' };
+export const RESCUE_MODE_LABEL: Record<RescueDiscountMode, string> = { DOWNGRADE_ONE: '降一档', FREE: '免单', OFF: '关闭' };
+export const BLINDBOX_MODE_LABEL: Record<string, string> = { RANDOM: '普通随机', CLEAR_FRIDGE: '清冰箱优先' };
+
+export interface RescueDish {
+  dishId: string;
+  name: string;
+  coverUrl: string | null;
+  cookMinutes: number;
+  categoryId: string;
+  slotType: string | null;
+  originalPaymentType: string;
+  originalPrice: number;
+  rescuePaymentType: PaymentType;
+  rescuePrice: number;
+  expiringIngredients: Array<{ ingredientId: string; name: string; iconKey: string | null; imageUrl: string | null; hoursLeft: number; remainingQty: number }>;
+  coverageRatio: number;
+  expiringHits: number;
+  minHoursLeft: number;
+}
+export interface MenuV2 extends Menu {
+  kitchen: Menu['kitchen'] & { rescueDiscountMode: RescueDiscountMode };
+  quickFirst: boolean;
+  now: string;
+  rescueDishes: RescueDish[];
+}
+export interface DeficitItem {
+  ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null;
+  storageZone: string; defaultShelfLifeDays: number; totalNeeded: number; availableQty: number; netMissingQty: number;
+}
+export interface SeasoningItem { ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; stockStatus: string }
+export interface ManualItem { id: string; customName: string | null; unit: string; neededQty: number; name: string; iconKey: string | null; imageUrl: string | null; ingredientId: string | null }
+export interface ShoppingList {
+  deficitItems: DeficitItem[];
+  seasoningItems: SeasoningItem[];
+  manualItems: ManualItem[];
+  summary: { deficitCount: number; seasoningCount: number; manualCount: number; totalNeededKinds: number };
+}
+export interface CheckoutResult {
+  batches: Array<{ id: string; ingredientId: string; remainingQty: number; expiresAt: string }>;
+  seasoningUpdated: number;
+  manualBought: number;
+  list: ShoppingList;
+}
+export interface PlannedConsumption { ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; plannedQty: number; availableQty: number }
+export interface Deduction {
+  deductedDetails: Array<{ ingredientId: string; plannedQty: number; deductedQty: number; shortfallQty: number; batches: Array<{ batchId: string; deductedQty: number }> }>;
+  shortfalls: Array<{ ingredientId: string; plannedQty: number; deductedQty: number; shortfallQty: number }>;
+}
+export interface ChefViewV2 extends ChefView {
+  order: ChefView['order'] & { inventoryDeducted: boolean };
+  plannedConsumptions: PlannedConsumption[];
+}
+export interface DrawnDish { dishId: string; name: string; coverUrl: string | null; cookMinutes: number; defaultPaymentType: string; defaultPrice: number; slot: string; locked: boolean; weight: number; expiringHits: number; activeHits: number }
+export interface DrawResult {
+  dishes: DrawnDish[];
+  mode: 'RANDOM' | 'CLEAR_FRIDGE';
+  slotResults: Array<{ slot: string; dishId: string | null; locked: boolean; relaxed: boolean }>;
+  fridgeMatchSummary: { expiringDishCount: number; activeDishCount: number; avgWeight: number };
+}
+export interface KitchenStatusV2 { id: string; name: string; chefStatus: string; chefStatusNote: string | null; rescueDiscountMode: RescueDiscountMode; allowCoinDebt: boolean; expiryDigestHour: number }
+
+export const v2 = {
+  // ---- 买菜清单 ----
+  shoppingList: () => request<ShoppingList>('/shopping-list'),
+  addManualItem: (data: { customName: string; unit?: string; neededQty?: number; ingredientId?: string }) => request<{ item: ManualItem }>('/shopping-list/items', { method: 'POST', data }),
+  deleteManualItem: (id: string) => request<{ id: string }>(`/shopping-list/items/${id}`, { method: 'DELETE' }),
+  checkout: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) =>
+    request<CheckoutResult>('/shopping-list/checkout', { method: 'POST', data }),
+
+  // ---- FIFO 扣库 ----
+  chefViewV2: (orderId: string) => request<ChefViewV2>(`/orders/${orderId}/chef-view`),
+  /** 推进状态并扣库：consumptions 里 qty=0 表示本次不消耗 */
+  updateOrderStatusWithDeduction: (orderId: string, status: OrderStatus, consumptions?: Array<{ ingredientId: string; qty: number }>) =>
+    request<{ order: { id: string; status: string; inventoryDeducted: boolean }; deduction?: Deduction }>(`/orders/${orderId}/status`, { method: 'PATCH', data: { status, deductInventory: true, ...(consumptions ? { consumptions } : {}) } }),
+
+  // ---- 急救区 / 盲盒 ----
+  menuV2: () => request<MenuV2>('/menu'),
+  createOrderV2: (items: Array<OrderItemInput & { isRescueSpecial?: boolean }>, extra: { mealType?: string; note?: string; paymentType?: PaymentType } = {}, idempotencyKey = newIdempotencyKey()) =>
+    request<{ order: Order; replayed: boolean; rescueFallbackDishIds: string[]; conversion: Array<{ dishId: string; from: string; to: string }> }>('/orders', { method: 'POST', data: { items, ...extra }, idempotencyKey }),
+  drawBlindbox: (data: { mode?: 'RANDOM' | 'CLEAR_FRIDGE'; slots?: string[]; avoidRecentDays?: number; lockedDishIds?: string[] }) => request<DrawResult>('/blindbox/draw', { method: 'POST', data }),
+
+  // ---- 营业牌 / v2 设置 ----
+  kitchenStatusV2: () => request<KitchenStatusV2>('/kitchen/status'),
+  setChefStatus: (data: { chefStatus: ChefStatus; chefStatusNote?: string }) => request<KitchenStatusV2>('/kitchen/chef-status', { method: 'PATCH', data }),
+  setV2Settings: (data: { rescueDiscountMode?: RescueDiscountMode; expiryDigestHour?: number }) => request<{ id: string; rescueDiscountMode: RescueDiscountMode; expiryDigestHour: number }>('/kitchen/settings/v2', { method: 'PATCH', data }),
+};

@@ -1,6 +1,6 @@
 /** 异步通知通道抽象：目前只有 Webhook 一种实现，接口留给后续通道（订阅消息等）。 */
 
-export const NOTIFICATION_EVENTS = ['ORDER_CREATED', 'ORDER_ITEMS_ADDED', 'ORDER_SERVED', 'BILL_REASSIGNED', 'WEBHOOK_TEST'] as const;
+export const NOTIFICATION_EVENTS = ['ORDER_CREATED', 'ORDER_ITEMS_ADDED', 'ORDER_SERVED', 'BILL_REASSIGNED', 'WEBHOOK_TEST', 'CHEF_STRIKE_SWAP', 'DAILY_EXPIRY_DIGEST'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export const NOTIFICATION_CHANNELS = ['WEBHOOK'] as const;

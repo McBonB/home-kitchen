@@ -1,7 +1,18 @@
 <view class="board card">
-  <text class="tag">今日营业牌</text>
-  <text>{{chefStatusText}}</text>
-  <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
+  <view class="row">
+    <view>
+      <text class="tag">🪧 今日营业牌</text>
+      <text class="board-cur">{{chefStatusText}}</text>
+      <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
+    </view>
+    <text class="muted small" wx:if="{{boardSaving}}">保存中…</text>
+  </view>
+  <view class="board-opts">
+    <view wx:for="{{boardOptions}}" wx:key="key" class="board-opt {{board === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onBoardPick">
+      <text class="emoji">{{item.emoji}}</text>{{item.label}}
+    </view>
+  </view>
+  <input class="board-note" maxlength="100" placeholder="给食客的一句话（可选），罢工时会一起推送给对方" value="{{boardNote}}" bindinput="onBoardNote" bindblur="onBoardNoteDone" />
 </view>
 
 <view class="zone-tabs">

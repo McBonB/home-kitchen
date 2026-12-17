@@ -1,8 +1,13 @@
 import { ORDER_FLOW } from '../../../shared/constants';
-import { v104, api, type CustomerBillView, type Order, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
+import { v104, v2, api, type ChefStatus, type CustomerBillView, type Order, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 import { BILL_STATUS_LABEL, fmtTime } from '../../../services/fmt';
 
-const CHEF_STATUS_TEXT: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·优先快手菜', STRIKE_SWAP: '今日罢工' };
+type BoardKey = 'OPEN' | 'TIRED_QUICK_ONLY' | 'STRIKE_SWAP';
+const BOARD_OPTIONS: Array<{ key: BoardKey; emoji: string; label: string }> = [
+  { key: 'OPEN', emoji: '🔥', label: '火力全开' },
+  { key: 'TIRED_QUICK_ONLY', emoji: '😮‍💨', label: '有点累' },
+  { key: 'STRIKE_SWAP', emoji: '🪧', label: '罢工甩锅' },
+];
 
 type Seg = 'pending' | 'active' | 'done';
 interface BillRow {
@@ -55,6 +60,11 @@ Page({
     loading: true,
     kitchen: null as { name: string } | null,
     chefStatusText: '',
+    // 🪧 今日营业牌
+    boardOptions: BOARD_OPTIONS,
+    board: 'OPEN' as BoardKey,
+    boardNote: '',
+    boardSaving: false,
   },
   onShow() {
     // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
@@ -64,12 +74,12 @@ Page({
   async refresh() {
     this.setData({ loading: true });
     try {
-      const [res, kitchen, receivable, payable] = await Promise.all([api.orders(), api.kitchenStatus(), v104.bills('receivable'), v104.bills('payable')]);
+      const [res, kitchen, receivable, payable] = await Promise.all([api.orders(), v2.kitchenStatusV2(), v104.bills('receivable'), v104.bills('payable')]);
       // 本单账单：同一订单在两个视角里只会出现一次，按 id 去重合并
       const billRows = new Map<string, BillRow>();
       for (const b of [...receivable.items, ...payable.items]) billRows.set(b.id, decorateBill(b));
       const rows = [...billRows.values()];
-      const all = res.items.map((o) => decorate(o, rows));
+      const all = (res.items as Order[]).map((o) => decorate(o, rows));
       this.setData({
         segs: [
           { key: 'pending', label: '待接单', list: all.filter((o) => o.seg === 'pending') },
@@ -77,7 +87,9 @@ Page({
           { key: 'done', label: '已完成', list: all.filter((o) => o.seg === 'done') },
         ],
         kitchen,
-        chefStatusText: CHEF_STATUS_TEXT[kitchen.chefStatus] ?? kitchen.chefStatus,
+        chefStatusText: BOARD_OPTIONS.find((b) => b.key === kitchen.chefStatus)?.label ?? kitchen.chefStatus,
+        board: (BOARD_OPTIONS.some((b) => b.key === kitchen.chefStatus) ? kitchen.chefStatus : 'OPEN') as BoardKey,
+        boardNote: kitchen.chefStatusNote ?? '',
       });
       this.applySeg();
     } catch {
@@ -98,6 +110,33 @@ Page({
     if (!seg || seg === this.data.seg) return;
     this.setData({ seg });
     this.applySeg();
+  },
+  // ---------- 🪧 今日营业牌 ----------
+  onBoardPick(e: WechatMiniprogram.TouchEvent<{ key: BoardKey }>) {
+    const key = e.currentTarget.dataset.key;
+    if (!key || this.data.boardSaving) return;
+    this.setData({ board: key });
+    void this.saveBoard();
+  },
+  onBoardNote(e: WechatMiniprogram.Input) {
+    this.setData({ boardNote: e.detail.value });
+  },
+  onBoardNoteDone() {
+    if (this.data.boardSaving) return;
+    void this.saveBoard();
+  },
+  async saveBoard() {
+    if (this.data.boardSaving) return; // 防连点
+    this.setData({ boardSaving: true });
+    try {
+      const r = await v2.setChefStatus({ chefStatus: this.data.board, chefStatusNote: this.data.boardNote.trim() });
+      this.setData({ chefStatusText: BOARD_OPTIONS.find((b) => b.key === r.chefStatus)?.label ?? r.chefStatus, boardNote: r.chefStatusNote ?? '' });
+      wx.showToast({ title: this.data.board === 'STRIKE_SWAP' ? '已甩锅，喊对方接棒啦' : '营业牌已更新', icon: 'none' });
+    } catch {
+      /* handled */
+    } finally {
+      this.setData({ boardSaving: false });
+    }
   },
   onOpenDetail(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;

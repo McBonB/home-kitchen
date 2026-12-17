@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "点菜",
   "usingComponents": {
-    "dish-cover": "/components/dish-cover/index"
+    "dish-cover": "/components/dish-cover/index",
+    "ingredient-badge": "/components/ingredient-badge/index"
   }
 }
