@@ -30,6 +30,23 @@ Page({
     pickerItems: [] as Array<Ingredient & { added: boolean }>,
     saving: false,
   },
+  /** 保存成功后延迟 navigateBack 的定时器；非空即「已在退出中」，与 saving 一起构成终态锁。 */
+  navTimer: null as ReturnType<typeof setTimeout> | null,
+
+  onUnload() {
+    if (this.navTimer) {
+      clearTimeout(this.navTimer);
+      this.navTimer = null;
+    }
+  },
+  /** 定时退回上一页；同一页面生命周期内只调度一次。 */
+  scheduleNavigateBack(delay: number) {
+    if (this.navTimer) return;
+    this.navTimer = setTimeout(() => {
+      this.navTimer = null;
+      wx.navigateBack();
+    }, delay);
+  },
 
   async onLoad(query: Record<string, string | undefined>) {
     const catPromise = api.categories();
@@ -54,7 +71,7 @@ Page({
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
           wx.showToast({ title: '这道菜不在当前厨房', icon: 'none' });
-          setTimeout(() => wx.navigateBack(), 800);
+          this.scheduleNavigateBack(800);
         }
       }
     } else {
@@ -200,7 +217,8 @@ Page({
 
   // ---------- 保存 ----------
   async onSave() {
-    if (this.data.saving) return; // 重入守卫：连点不会建出两道同名菜
+    // 重入守卫：请求进行中（saving）或保存成功后正在退出（navTimer）都拒绝再次提交
+    if (this.data.saving || this.navTimer) return;
     const f = this.data.form;
     if (!f.name.trim()) return void wx.showToast({ title: '先写菜名', icon: 'none' });
     if (!f.categoryId) return void wx.showToast({ title: '先选分类', icon: 'none' });
@@ -219,11 +237,12 @@ Page({
     try {
       await (f.id ? api.updateDish(f.id, payload) : api.createDish(payload));
       wx.showToast({ title: f.id ? '已保存' : '已创建', icon: 'success' });
-      setTimeout(() => wx.navigateBack(), 500);
+      // 成功即终态：saving 绝不复原为 false，直到 500ms 后 navigateBack 退出页面，
+      // 否则请求返回到真正退出之间的窗口里再点一下会发第 2 次请求、再退一层。
+      this.scheduleNavigateBack(500);
     } catch {
       /* Toast 已由 api 层处理 */
-    } finally {
-      this.setData({ saving: false });
+      this.setData({ saving: false }); // 只有失败才解锁，允许用户改正后重试
     }
   },
 });
