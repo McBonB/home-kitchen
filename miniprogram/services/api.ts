@@ -1,4 +1,4 @@
-import { Role, ROLES, ORDER_STATUS } from '../shared/constants';
+import { Role, ROLES, ORDER_STATUS, STORAGE_ZONES, STOCK_STATUS } from '../shared/constants';
 
 /** 默认生产域名；本地联调可在 onboarding 页改成 http://127.0.0.1:<PORT>/api/v1（持久化在本地存储） */
 export const DEFAULT_BASE_URL = 'https://xiaofan.store/api/v1';
@@ -293,7 +293,92 @@ export const api = {
   createIngredient: (data: IngredientInput) => request<Ingredient>('/ingredients', { method: 'POST', data }),
   updateIngredient: (id: string, data: Partial<IngredientInput>) => request<Ingredient>(`/ingredients/${id}`, { method: 'PATCH', data }),
   dailyCoinStatus: () => request<{ claimDate: string; claimed: boolean; amount: number; coinBalance: number }>('/coins/daily-status'),
+  getInventory: (zone?: StorageZone) => request<Inventory>(`/inventory${zone ? `?zone=${zone}` : ''}`),
+  addInventoryBatch: (payload: { ingredientId: string; qty: number; shelfLifeDays?: number; expiresAt?: string; purchasedAt?: string; note?: string }) =>
+    request<{ batch: InventoryBatch }>('/inventory/batches', { method: 'POST', data: payload }),
+  updateInventoryBatch: (id: string, payload: { remainingQty: number; discard?: boolean; expiresAt?: string; note?: string }) =>
+    request<{ batch: InventoryBatch }>(`/inventory/batches/${id}`, { method: 'PATCH', data: payload }),
+  updateIngredientStockStatus: (id: string, stockStatus: StockStatus) =>
+    request<{ ingredient: { id: string; stockStatus: StockStatus } }>(`/inventory/ingredients/${id}/status`, { method: 'PATCH', data: { stockStatus } }),
+  getInventoryLogs: (q?: { ingredientId?: string; reason?: string; limit?: number }) => {
+    const parts: string[] = [];
+    if (q?.ingredientId) parts.push(`ingredientId=${encodeURIComponent(q.ingredientId)}`);
+    if (q?.reason) parts.push(`reason=${encodeURIComponent(q.reason)}`);
+    if (q?.limit) parts.push(`limit=${q.limit}`);
+    return request<{ items: InventoryLogItem[]; now: string }>(`/inventory/logs${parts.length ? `?${parts.join('&')}` : ''}`);
+  },
 };
+
+// ---------- 仓库（保质期食材库） ----------
+export type StorageZone = (typeof STORAGE_ZONES)[number];
+export type ExpiryBadge = 'CRITICAL' | 'WARNING' | 'FRESH' | 'EMPTY';
+export type StockStatus = (typeof STOCK_STATUS)[number];
+export const STORAGE_ZONE_LABEL: Record<StorageZone, string> = { FRIDGE: '冷藏', FREEZER: '冷冻', PANTRY: '室温', SEASONING: '调料' };
+export const STOCK_STATUS_LABEL: Record<StockStatus, string> = { SUFFICIENT: '充足', LOW: '快用完', OUT: '已缺货' };
+export const INVENTORY_LOG_REASON_LABEL: Record<string, string> = {
+  PURCHASE_IN: '采购入库',
+  MANUAL_IN: '手工入库',
+  ORDER_DEDUCT: '做饭扣库',
+  MANUAL_ADJUST: '盘点调整',
+  EXPIRED_DESTROYED: '到期销毁',
+};
+export interface InventoryBatchView {
+  id: string;
+  initialQty: number;
+  remainingQty: number;
+  purchasedAt: string;
+  expiresAt: string;
+  isExpiring: boolean;
+}
+export interface InventoryItem {
+  id: string;
+  name: string;
+  unit: string;
+  iconKey: string | null;
+  imageUrl: string | null;
+  storageZone: StorageZone;
+  trackingMode: 'BATCH' | 'STATUS';
+  defaultShelfLifeDays: number;
+  expiryWarnDays: number;
+  stockStatus: StockStatus;
+  /** BATCH：有效批次可用总量；STATUS：null */
+  availableQty: number | null;
+  earliestExpiresAt: string | null;
+  hoursLeft: number | null;
+  expiryBadge: ExpiryBadge;
+  isExpiring: boolean;
+  hasLinkedDish: boolean;
+  unlinkedExpiringTip: boolean;
+  batches: InventoryBatchView[];
+}
+export interface InventoryBatch {
+  id: string;
+  kitchenId: string;
+  ingredientId: string;
+  initialQty: number;
+  remainingQty: number;
+  purchasedAt: string;
+  expiresAt: string;
+  status: 'ACTIVE' | 'DEPLETED' | 'EXPIRED_DESTROYED';
+}
+export interface InventoryLogItem {
+  id: string;
+  kitchenId: string;
+  ingredientId: string;
+  batchId: string | null;
+  deltaQty: number;
+  reason: string;
+  operatorId: string | null;
+  note: string | null;
+  createdAt: string;
+  ingredient: { name: string; iconKey: string | null; imageUrl: string | null; unit: string; storageZone: StorageZone; trackingMode: string };
+}
+export interface Inventory {
+  now: string;
+  zone: StorageZone | 'ALL';
+  summary: { total: number; expiringCount: number; outSeasoningCount: number; lowSeasoningCount: number; unlinkedExpiringCount: number };
+  zones: Array<{ zone: StorageZone; label: string; items: InventoryItem[] }>;
+}
 
 /** 带 Authorization 头的 join（预登录态 token 走 header） */
 export async function joinWithPreToken(preToken: string, passcode: string, role: Role) {
