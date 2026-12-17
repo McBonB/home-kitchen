@@ -95,8 +95,8 @@ Page({
     try {
       const inv = await api.getInventory();
       const zone = this.data.zone;
-      let items = zone === 'ALL' ? inv.zones.flatMap((z) => z.items) : inv.zones.find((z) => z.zone === zone)?.items ?? [];
-      items = items.map((it) => this.toView(it));
+      const raw = zone === 'ALL' ? inv.zones.flatMap((z) => z.items) : inv.zones.find((z) => z.zone === zone)?.items ?? [];
+      const items = raw.map((it) => this.toView(it));
       if (zone === 'ALL') items.sort((a, b) => URGENCY_RANK[a.expiryBadge] - URGENCY_RANK[b.expiryBadge] || (a.earliestExpiresAt ?? '').localeCompare(b.earliestExpiresAt ?? '') || a.name.localeCompare(b.name));
       this.setData({
         summary: inv.summary,
