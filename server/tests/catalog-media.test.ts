@@ -16,7 +16,8 @@ import { ERROR_CODES } from '../../shared/constants';
 import {
   INGREDIENT_ICONS, INGREDIENT_ICON_COUNT, getDefaultDishCover, getDefaultIngredientCover, matchIngredientIcon, normalizeIngredientName,
 } from '../../shared/ingredient-icons';
-import { sniffImageFormat } from '../src/modules/media/service';
+import { saveUpload, sniffImageFormat, UPLOAD_MAX_BYTES } from '../src/modules/media/service';
+import { buildIngredientSavePayload } from '../../miniprogram/pages/chef/ingredient-manage/payload';
 
 const PASSCODE = 'verify-local-passcode';
 let tmp: string;
@@ -157,6 +158,26 @@ describe('72 个内置食材图标字典', () => {
     expect(matchIngredientIcon('量子纠缠液')).toBeNull();
   });
 
+  it('72 个图标的 preset.name 100% 精准匹配到自身；「面包/面条/粉丝/淀粉/泡打粉」不再错配', () => {
+    for (const p of INGREDIENT_ICONS) expect(matchIngredientIcon(p.name)?.iconKey, p.name).toBe(p.iconKey);
+    expect(matchIngredientIcon('面包')?.iconKey).toBe('bread');
+    expect(matchIngredientIcon('面条')?.iconKey).toBe('noodles');
+    expect(matchIngredientIcon('西红柿')?.iconKey).toBe('tomato');
+    expect(matchIngredientIcon('粉丝')?.iconKey).toBe('vermicelli');
+    expect(matchIngredientIcon('粉条')?.iconKey).toBe('vermicelli');
+    // 「粉」「面」这类泛字绝不做包含匹配：淀粉 / 泡打粉 / 面包糠 不会落到 粉丝 / 面条
+    for (const n of ['淀粉', '泡打粉', '小麦淀粉', '玉米淀粉', '木薯淀粉', '吉士粉', '面包糠', '面筋']) {
+      expect(matchIngredientIcon(n)?.iconKey, n).not.toBe('vermicelli');
+      expect(matchIngredientIcon(n)?.iconKey, n).not.toBe('noodles');
+    }
+    expect(matchIngredientIcon('淀粉')).toBeNull();
+    expect(matchIngredientIcon('泡打粉')).toBeNull();
+    // 归一化不再剥掉构成实词的后缀
+    expect(normalizeIngredientName('面包')).toBe('面包');
+    expect(normalizeIngredientName('面条')).toBe('面条');
+    expect(normalizeIngredientName('鸡蛋 3个')).toBe('鸡蛋');
+  });
+
   it('默认占位图：按 slotType / storageZone 映射，未知值落到 other / pantry', () => {
     expect(getDefaultDishCover('MEAT')).toBe('/assets/dishes/default-meat.svg');
     expect(getDefaultDishCover('SOUP')).toBe('/assets/dishes/default-soup.svg');
@@ -242,6 +263,36 @@ describe('POST /media/upload（Sharp 自动旋正、最大宽 1200、转 WebP）
     // 不是 multipart / 没带 file 字段
     const noFile = await app.inject({ method: 'POST', url: '/api/v1/media/upload', headers: { ...auth(chef), 'content-type': 'multipart/form-data; boundary=x' }, payload: Buffer.from('--x--\r\n') });
     expect(noFile.statusCode).toBe(400);
+    expect(listUploadFiles()).toHaveLength(before);
+  });
+
+  it('超 10MB：HTTP 与直调 saveUpload 都回 400 且文案明确「不能超过 10MB」；SVG 被魔数白名单拒收；零残余', async () => {
+    const before = listUploadFiles().length;
+    // 真实 PNG 头 + 超限填充：确保走的是「体积超限」而不是「不是图片」
+    const head = await png(64, 64, { r: 9, g: 9, b: 9 });
+    const big = Buffer.concat([head, Buffer.alloc(UPLOAD_MAX_BYTES + 1 - head.length, 0)]);
+    expect(big.length).toBeGreaterThan(UPLOAD_MAX_BYTES);
+    const tooBig = await upload(chef, { name: 'huge.png', data: big, type: 'image/png' });
+    expect(tooBig.statusCode, tooBig.body).toBe(400);
+    expect(tooBig.json().error.code).toBe('VALIDATION_ERROR');
+    expect(tooBig.json().error.message).toContain('10MB');
+    expect(tooBig.json().error.message).toContain('不能超过');
+
+    await expect(saveUpload(big)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR', message: expect.stringContaining('10MB') });
+    // 正好卡在边界（= UPLOAD_MAX_BYTES）的体积检查不拦（是否真实图片由 sharp 决定）
+    await expect(saveUpload(Buffer.alloc(UPLOAD_MAX_BYTES, 0))).rejects.toMatchObject({ code: 'VALIDATION_ERROR', message: expect.not.stringContaining('10MB') });
+
+    // SVG 不是图片格式白名单成员：HTTP 与直调都拒
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    const viaHttp = await upload(chef, { name: 'x.svg', data: svg, type: 'image/svg+xml' });
+    expect(viaHttp.statusCode).toBe(400);
+    expect(viaHttp.json().error.code).toBe('VALIDATION_ERROR');
+    expect(viaHttp.json().error.message).toContain('只支持');
+    await expect(saveUpload(svg)).rejects.toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
+    // 伪装成 png 的 svg 同样拒
+    const lie = await upload(chef, { name: 'x.png', data: svg, type: 'image/png' });
+    expect(lie.statusCode).toBe(400);
+
     expect(listUploadFiles()).toHaveLength(before);
   });
 
@@ -344,8 +395,10 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     const menu = (await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(diner) })).json().data;
     expect(menu.dishes.some((d: { id: string }) => d.id === dishId)).toBe(true);
     expect(menu.dishes.every((d: { isActive: boolean }) => d.isActive)).toBe(true);
+    // 食客传 includeInactive=true 也只拿到在售菜（该参数仅对 CHEF 生效）
     const all = (await app.inject({ method: 'GET', url: '/api/v1/menu?includeInactive=true', headers: auth(diner) })).json().data;
-    expect(all.dishes.length).toBeGreaterThanOrEqual(menu.dishes.length);
+    expect(all.dishes.every((d: { isActive: boolean }) => d.isActive)).toBe(true);
+    expect(all.dishes.map((d: { id: string }) => d.id).sort()).toEqual(menu.dishes.map((d: { id: string }) => d.id).sort());
     const season = (await app.inject({ method: 'GET', url: '/api/v1/ingredients?storageZone=SEASONING', headers: auth(diner) })).json().data.items;
     expect(season.length).toBeGreaterThan(0);
     expect(season.every((i: { storageZone: string }) => i.storageZone === 'SEASONING')).toBe(true);
@@ -380,6 +433,8 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     expect(await prisma.recipeStep.count({ where: { dishId } })).toBe(1); // 菜谱保留
     const menu = (await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(diner) })).json().data;
     expect(menu.dishes.some((d: { id: string }) => d.id === dishId)).toBe(false);
+    const dinerAll = (await app.inject({ method: 'GET', url: '/api/v1/menu?includeInactive=true', headers: auth(diner) })).json().data;
+    expect(dinerAll.dishes.some((d: { id: string }) => d.id === dishId)).toBe(false);
     const all = (await app.inject({ method: 'GET', url: '/api/v1/menu?includeInactive=true', headers: auth(chef) })).json().data;
     expect(all.dishes.find((d: { id: string }) => d.id === dishId)).toMatchObject({ isActive: false });
 
@@ -389,6 +444,19 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     // 上架回来
     const back = await app.inject({ method: 'PATCH', url: `/api/v1/dishes/${dishId}`, headers: auth(chef), payload: { isActive: true } });
     expect(back.json().data.isActive).toBe(true);
+  });
+
+  it('并发 5 路新建同名分类：恰好 1 个 201 + 4 个 409，0 个 500', async () => {
+    const rs = await Promise.all(Array.from({ length: 5 }, () => app.inject({ method: 'POST', url: '/api/v1/categories', headers: auth(chef), payload: { name: '并发同名分类' } })));
+    const codes = rs.map((r) => r.statusCode).sort();
+    expect(codes).toEqual([201, 409, 409, 409, 409]);
+    for (const r of rs.filter((x) => x.statusCode === 409)) expect(r.json().error.code).toBe(ERROR_CODES.DUPLICATE_NAME);
+    expect(await prisma.category.count({ where: { kitchenId, name: '并发同名分类' } })).toBe(1);
+    // PATCH 改成已存在的名字同样 409（唯一约束兜底，而不是 500）
+    const other = await app.inject({ method: 'POST', url: '/api/v1/categories', headers: auth(chef), payload: { name: '另一个分类' } });
+    const rename = await app.inject({ method: 'PATCH', url: `/api/v1/categories/${other.json().data.id}`, headers: auth(chef), payload: { name: '并发同名分类' } });
+    expect(rename.statusCode, rename.body).toBe(409);
+    expect(rename.json().error.code).toBe(ERROR_CODES.DUPLICATE_NAME);
   });
 
   it('有菜品的分类拒删 400 VALIDATION_ERROR', async () => {
@@ -413,6 +481,29 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     const empty = await app.inject({ method: 'PATCH', url: `/api/v1/ingredients/${id}`, headers: auth(chef), payload: {} });
     expect(empty.statusCode).toBe(400);
     await prisma.ingredient.delete({ where: { id } });
+  });
+
+  it('PATCH /ingredients/:id 是 strict 的：带 id 等额外字段 400；小程序保存 payload 不含 id 且能 200', async () => {
+    const c = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: { name: '合同食材' } });
+    const id = c.json().data.id;
+    // 验收 D3 复现：整份 form（含 id）发出去 → 400 VALIDATION_ERROR (unrecognized_keys)
+    const withId = await app.inject({ method: 'PATCH', url: `/api/v1/ingredients/${id}`, headers: auth(chef), payload: { id, name: '合同食材', unit: '份' } });
+    expect(withId.statusCode).toBe(400);
+    expect(withId.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+    expect(JSON.stringify(withId.json().error)).toContain('id');
+    // 小程序 ingredient-manage 的 onSave 构造的 payload：白名单字段、没有 id
+    const form = { id, name: ' 合同食材 ', unit: '克', iconKey: 'tofu', imageUrl: null, storageZone: 'FRIDGE', trackingMode: 'BATCH', defaultShelfLifeDays: 3, expiryWarnDays: 1 };
+    const payload = buildIngredientSavePayload(form);
+    expect(Object.keys(payload).sort()).toEqual(['defaultShelfLifeDays', 'expiryWarnDays', 'iconKey', 'imageUrl', 'name', 'storageZone', 'trackingMode', 'unit']);
+    expect(payload).not.toHaveProperty('id');
+    expect(payload.name).toBe('合同食材');
+    const okR = await app.inject({ method: 'PATCH', url: `/api/v1/ingredients/${id}`, headers: auth(chef), payload });
+    expect(okR.statusCode, okR.body).toBe(200);
+    expect(okR.json().data).toMatchObject({ id, unit: '克', iconKey: 'tofu' });
+    // 新增走的也是同一份 payload 构造（无 id），同样被接受
+    const created = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: buildIngredientSavePayload({ ...form, id: '', name: '合同食材二' }) });
+    expect(created.statusCode, created.body).toBe(201);
+    await prisma.ingredient.deleteMany({ where: { id: { in: [id, created.json().data.id] } } });
   });
 });
 
