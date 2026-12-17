@@ -405,6 +405,11 @@ describe('GET /bills 扩展：convertibleByDiner + receiptSummary（既有字段
 const RECEIPT = '../../miniprogram/services/receipt-canvas';
 type Layout = { width: number; height: number; empty: boolean; blocks: Array<{ type: string; x: number; y: number; w: number; h: number }> };
 
+/** 变量路径动态 import：TS 不跟进类型，避免把 miniprogram/ 拉进 server 的 tsc 范围 */
+async function loadReceipt() {
+  const path = RECEIPT;
+  return import(path);
+}
 function payload(n: number, name = '番茄炒蛋') {
   return {
     kitchenName: '老王私家小馆',
@@ -434,7 +439,7 @@ function assertNoOverlap(l: Layout) {
 
 describe('小票纯布局 computeReceiptLayout', () => {
   it('0 条欠账 → 空态标记；1 条 / 15 条高度递增；块坐标严格单调递增不重叠', async () => {
-    const mod = await import(RECEIPT);
+    const mod = await loadReceipt();
     const empty = mod.computeReceiptLayout(payload(0)) as Layout;
     expect(empty.empty).toBe(true);
     assertNoOverlap(empty);
@@ -450,7 +455,7 @@ describe('小票纯布局 computeReceiptLayout', () => {
   });
 
   it('超长中文 + Emoji 菜名自动折行、不溢出；含 3:1 折合汇总与印章坐标', async () => {
-    const mod = await import(RECEIPT);
+    const mod = await loadReceipt();
     const long = `${'🥘超大份番茄炒蛋配溏心蛋与手工面'.repeat(8)}😊`;
     const l = mod.computeReceiptLayout({ ...payload(3, long), diners: payload(3, long).diners.map((d) => ({ ...d, nickname: '小'.repeat(40) })) }) as Layout;
     expect(l.empty).toBe(false);
@@ -468,7 +473,7 @@ describe('小票纯布局 computeReceiptLayout', () => {
   });
 
   it('可选 measure 回调参与宽度计算（真机用 ctx.measureText）', async () => {
-    const mod = await import(RECEIPT);
+    const mod = await loadReceipt();
     const p = payload(2);
     const a = mod.computeReceiptLayout(p) as Layout;
     const b = mod.computeReceiptLayout(p, () => 9999) as Layout;

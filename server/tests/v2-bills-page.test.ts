@@ -33,7 +33,8 @@ function installWx() {
 }
 async function loadPage() {
   pageOptions = undefined;
-  await import('../../miniprogram/pages/chef/bills/index');
+  const path = '../../miniprogram/pages/chef/bills/index';
+  await import(path);
   const page: any = { ...pageOptions, data: JSON.parse(JSON.stringify(pageOptions.data)), setData(this: any, p: Record<string, unknown>) { Object.assign(this.data, p); } };
   return page;
 }
