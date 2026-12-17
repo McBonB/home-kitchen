@@ -27,6 +27,22 @@ type NewBill = { paymentType?: string; amount?: number; status?: string; dinerId
 const mk = (b: NewBill = {}) => h.prisma.customerBill.create({ data: { kitchenId: b.kitchenId ?? K, dinerId: b.dinerId ?? diner.userId, creditorChefId: b.creditorChefId === undefined ? chef.userId : b.creditorChefId, paymentType: b.paymentType ?? 'HUG', amount: b.amount ?? 1, status: b.status ?? 'PENDING', orderId: b.orderId ?? null } });
 const bill = (id: string) => h.prisma.customerBill.findUniqueOrThrow({ where: { id } });
 const pendingBase = async (dinerId = diner.userId) => computeIntimateBase(await h.prisma.customerBill.findMany({ where: { kitchenId: K, dinerId, status: 'PENDING', paymentType: { in: ['HUG', 'KISS', 'SLEEP'] } } }));
+/** 下单并把订单推进到指定状态（默认由 B 接单 → 烹饪中，即「锁定」）；返回订单与其待核销账单 */
+async function orderTo(status: 'PREPARING' | 'COOKING' | 'SERVED', items: Array<{ dishId: string; quantity?: number }>, paymentType: string, who: Joined = diner, by: Joined = chef) {
+  const o = (await h.call('POST', '/api/v1/orders', who.token, { items, paymentType })).json().data.order;
+  for (const st of ['PREPARING', 'COOKING', 'SERVED'].slice(0, ['PREPARING', 'COOKING', 'SERVED'].indexOf(status) + 1)) {
+    const r = await h.call('PATCH', `/api/v1/orders/${o.id}/status`, by.token, { status: st });
+    expect(r.statusCode, r.body).toBe(200);
+  }
+  const b = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id, status: 'PENDING' } });
+  return { order: o as { id: string }, bill: b };
+}
+/** 待核销 + 已完成的亲密基数（部分核销后守恒口径） */
+const activeBase = (dinerId: string) => h.prisma.customerBill.findMany({ where: { kitchenId: K, dinerId, status: { in: ['PENDING', 'COMPLETED'] }, paymentType: { in: ['HUG', 'KISS', 'SLEEP'] } } }).then(computeIntimateBase);
+const advance = async (orderId: string, status: string, by: Joined = chef) => {
+  const r = await h.call('PATCH', `/api/v1/orders/${orderId}/status`, by.token, { status });
+  expect(r.statusCode, r.body).toBe(200);
+};
 const asRole = async (who: Joined, role: 'CHEF' | 'DINER') => {
   const r = await h.call('PATCH', '/api/v1/auth/role', who.token, { role });
   expect(r.statusCode, r.body).toBe(200);
@@ -111,8 +127,9 @@ describe('MERGE_UP 合成升级', () => {
 
   it('1 条 4 HUG → 1 KISS + 找零 1 HUG；targetCount=2 时 7 HUG → 2 KISS + 1 HUG', async () => {
     await fresh();
-    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'HUG' })).json().data.order;
-    const four = await mk({ amount: 4, orderId: o.id });
+    // 订单锁定（B 接单 → 烹饪中）后才允许换算；直接把该订单账单改成 4 HUG
+    const { order: o, bill: four0 } = await orderTo('COOKING', [{ dishId: dishKiss }], 'HUG');
+    const four = await h.prisma.customerBill.update({ where: { id: four0.id }, data: { amount: 4 } });
     const before = await pendingBase();
     const r = await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' });
     expect(r.statusCode, r.body).toBe(200);
@@ -270,6 +287,101 @@ describe('PARTIAL_COMPLETE 部分核销', () => {
   });
 });
 
+describe('换算锁：订单未锁定（PENDING / PREPARING）禁止合成 / 拆分 / 部分核销；COOKING / SERVED 后放行', () => {
+  const LOCK_MSG = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
+  const flags = async (id: string) => {
+    const rec = data(await h.call('GET', '/api/v1/bills?view=receivable', chef.token));
+    return { item: rec.items.find((b: any) => b.id === id), rec };
+  };
+
+  it('PREPARING 订单的账单：SPLIT_DOWN / PARTIAL_COMPLETE / 点名 MERGE_UP → 400 VALIDATION_ERROR，自动凑单 → 400 INSUFFICIENT_PENDING_BILLS；账单分毫不动', async () => {
+    await fresh();
+    const kiss = await h.joined(`cv-kiss-${++seq}`, 'DINER');
+    // 3 亲吻的订单（B 已接单、备菜中）→ 可拆 / 可部分核销的形状
+    const { bill: k } = await orderTo('PREPARING', [{ dishId: dishKiss, quantity: 3 }], 'KISS', kiss);
+    expect(k).toMatchObject({ paymentType: 'KISS', amount: 3, creditorChefId: chef.userId, status: 'PENDING' });
+    const { order: hugOrder, bill: hb } = await orderTo('PREPARING', [{ dishId: dishKiss, quantity: 4 }], 'HUG');
+    const base0 = await pendingBase(kiss.userId) + (await pendingBase());
+    const conv0 = await h.prisma.billConversion.count();
+    expectError(await conv(chef.token, { action: 'SPLIT_DOWN', billId: k.id }), 400, 'VALIDATION_ERROR');
+    expectError(await conv(chef.token, { action: 'PARTIAL_COMPLETE', billId: k.id, completeAmount: 1 }), 400, 'VALIDATION_ERROR');
+    expectError(await conv(chef.token, { action: 'MERGE_UP', dinerId: kiss.userId, fromType: 'KISS', billIds: [k.id, k.id, k.id].slice(0, 1) }), 400, 'VALIDATION_ERROR');
+    // 自动凑单：4 HUG 本可凑 1 KISS + 找零，但订单未烹饪 → 不从该账单凑，明确提示
+    expectError(await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' }), 400, 'INSUFFICIENT_PENDING_BILLS');
+    const r = await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' });
+    expect(r.json().error.message).toContain(LOCK_MSG);
+    expect((await bill(k.id)).status).toBe('PENDING');
+    expect((await bill(hb.id)).status).toBe('PENDING');
+    expect(await pendingBase(kiss.userId) + (await pendingBase())).toBe(base0);
+    expect(await h.prisma.billConversion.count()).toBe(conv0);
+    // GET /bills 与换算规则一致：不给拆 / 不给部分核销，给出锁定原因；不计入可合成
+    const { item, rec } = await flags(k.id);
+    expect(item).toMatchObject({ canSplit: false, canPartialComplete: false, convertLockedReason: LOCK_MSG });
+    expect(rec.convertibleByDiner.some((c: any) => c.dinerId === kiss.userId)).toBe(false);
+    void hugOrder;
+  });
+
+  it('推到 COOKING 后：拆分 / 部分核销 / 自动凑单全部成功，守恒；GET /bills 标志同步解锁', async () => {
+    await fresh();
+    const kiss = await h.joined(`cv-kiss-${++seq}`, 'DINER');
+    const { order: ko, bill: k } = await orderTo('PREPARING', [{ dishId: dishKiss, quantity: 3 }], 'KISS', kiss);
+    const { order: ho, bill: hb } = await orderTo('PREPARING', [{ dishId: dishKiss, quantity: 4 }], 'HUG');
+    await advance(ko.id, 'COOKING');
+    await advance(ho.id, 'COOKING');
+    // 刚才 PREPARING 时留下的两条 4 HUG 订单账单（仍未锁定）不能被自动凑单捡走：先把它们撤单作废，保持本用例账目干净
+    for (const ob of await h.prisma.customerBill.findMany({ where: { kitchenId: K, status: 'PENDING', paymentType: 'HUG', order: { status: 'PREPARING' } } })) {
+      await h.prisma.customerBill.update({ where: { id: ob.id }, data: { status: 'VOIDED' } });
+    }
+    const { item, rec } = await flags(k.id);
+    expect(item).toMatchObject({ canSplit: true, canPartialComplete: true, convertLockedReason: null });
+    expect(rec.convertibleByDiner.find((c: any) => c.dinerId === kiss.userId)).toMatchObject({ kiss: 3, canMergeKissToSleep: true });
+    const before = await activeBase(kiss.userId);
+    const split = await conv(chef.token, { action: 'SPLIT_DOWN', billId: k.id });
+    expect(split.statusCode, split.body).toBe(200);
+    expect(split.json().data.bills.map((b: any) => [b.paymentType, b.amount, b.orderId, b.remark])).toEqual([['HUG', 3, ko.id, null], ['KISS', 2, ko.id, null]]); // SPLIT 沿用来源备注
+    expect(await activeBase(kiss.userId)).toBe(before);
+    // 新账单继承订单（仍锁定）→ 可继续部分核销
+    const hug3 = split.json().data.bills[0];
+    const part = await conv(chef.token, { action: 'PARTIAL_COMPLETE', billId: hug3.id, completeAmount: 1 });
+    expect(part.statusCode, part.body).toBe(200);
+    expect(part.json().data.bills.map((b: any) => [b.amount, b.status])).toEqual([[1, 'COMPLETED'], [2, 'PENDING']]);
+    for (const b of part.json().data.bills) expect(b.remark).toMatch(/原单 3 拥抱，部分核销 1/);
+    expect(await activeBase(kiss.userId)).toBe(before); // 1 已完成 + 2 待核销 = 3 HUG = 原 3 KISS
+    // 自动凑单：4 HUG（已锁定）→ 1 KISS + 找零 1 HUG，新账单 remark 记录来源
+    const base1 = await pendingBase();
+    const merge = await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' });
+    expect(merge.statusCode, merge.body).toBe(200);
+    expect(merge.json().data.bills.map((b: any) => [b.paymentType, b.amount, b.orderId, b.remark])).toEqual([['KISS', 1, ho.id, '由 1 条拥抱账单合成'], ['HUG', 1, ho.id, '由 1 条拥抱账单合成，找零']]);
+    expect((await bill(hb.id)).status).toBe('CONVERTED');
+    expect(await pendingBase()).toBe(base1);
+  });
+
+  it('SERVED（已开饭）订单同样视为锁定，可部分核销', async () => {
+    await fresh();
+    const { order: o, bill: b } = await orderTo('SERVED', [{ dishId: dishKiss, quantity: 3 }], 'KISS');
+    expect(b.amount).toBe(3);
+    const before = await activeBase(diner.userId);
+    const r = await conv(chef.token, { action: 'PARTIAL_COMPLETE', billId: b.id, completeAmount: 2 });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().data.bills.map((x: any) => [x.amount, x.status])).toEqual([[2, 'COMPLETED'], [1, 'PENDING']]);
+    expect(await activeBase(diner.userId)).toBe(before);
+    void o;
+  });
+
+  it('PENDING（未接单）订单的账单债主为空 → 仍不许 B 合成（403 债主不匹配），且不计入可合成', async () => {
+    await fresh();
+    const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss, quantity: 4 }], paymentType: 'HUG' })).json().data.order;
+    const b = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id } });
+    expect(b.creditorChefId).toBeNull();
+    expectError(await conv(chef.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG', billIds: [b.id, b.id, b.id].slice(0, 1) }), 403, 'FORBIDDEN_ROLE');
+    const { rec } = await flags(b.id);
+    expect(rec.convertibleByDiner.some((c: any) => c.dinerId === diner.userId)).toBe(false);
+    const { item } = await flags(b.id);
+    // receivable 视角里根本不是我的应收 → 无锁定原因
+    expect(item).toBeUndefined();
+  });
+});
+
 describe('防自销账铁律与越权', () => {
   it('食客 A 切 CHEF 合成 / 拆分 / 部分核销自己欠 B 的账单 → 全部 403 FORBIDDEN_SELF_BILL_VERIFY，账单不动', async () => {
     await fresh();
@@ -326,6 +438,7 @@ describe('防自销账铁律与越权', () => {
       const o = (await h.call('POST', '/api/v1/orders', diner.token, { items: [{ dishId: dishKiss }], paymentType: 'HUG' })).json().data.order;
       await asRole(diner, 'CHEF');
       await h.call('PATCH', `/api/v1/orders/${o.id}/status`, diner.token, { status: 'PREPARING' }); // 自己接自己的单 → 自己是债主
+      await h.call('PATCH', `/api/v1/orders/${o.id}/status`, diner.token, { status: 'COOKING' }); // 订单锁定后才允许换算
       const b = await h.prisma.customerBill.findFirstOrThrow({ where: { orderId: o.id, status: 'PENDING' } });
       await h.prisma.customerBill.update({ where: { id: b.id }, data: { amount: 3 } });
       const r = await conv(diner.token, { action: 'MERGE_UP', dinerId: diner.userId, fromType: 'HUG' });
@@ -390,14 +503,45 @@ describe('GET /bills 扩展：convertibleByDiner + receiptSummary（既有字段
     expect(d.hug + d.kiss * 3 + d.sleep * 9).toBe(d.base);
     // COIN 账单绝不进小票
     expect(rec.receiptSummary.diners.every((x: any) => x.lines.every((l: any) => l.paymentType !== 'COIN'))).toBe(true);
-    // 总折合 = 各欠账人之和
+    // 小票总折合 = 各欠账人小票行之和；且 >= 可合成提示之和（小票含未锁定订单的欠账，可合成只算已锁定）
+    const rsum = rec.receiptSummary.diners.reduce((n: number, c: any) => n + c.base, 0);
+    expect(rec.receiptSummary.base).toBe(rsum);
     const sum = rec.convertibleByDiner.reduce((n: number, c: any) => n + c.base, 0);
-    expect(rec.receiptSummary.base).toBe(sum);
+    expect(rsum).toBeGreaterThanOrEqual(sum);
     const pay = data(await h.call('GET', '/api/v1/bills?view=payable', diner.token));
     expect(pay.view).toBe('payable');
     expect(pay.convertibleByDiner).toBeNull();
     expect(pay.receiptSummary).toBeNull();
     expect(pay.items.every((b: any) => b.canVerify === false)).toBe(true);
+  });
+});
+
+describe('GET /bills 小票汇总严格隔离债主与自欠', () => {
+  it('我欠别人的账单（我是 diner、债主是别人）绝不进我的 convertibleByDiner / receiptSummary；DEV_ALLOW_SELF_VERIFY 才放行自欠', async () => {
+    const otherChef = third; // 同厨房的另一位大厨 D（第三人 C 切大厨视角）
+    // 自欠：我（B）既是债主又是欠账人（本地单号自己接自己的单）—— 债主=我所以会进 receivable 查询，必须被过滤掉
+    await Promise.all([mk({ dinerId: chef.userId, creditorChefId: chef.userId }), mk({ dinerId: chef.userId, creditorChefId: chef.userId }), mk({ dinerId: chef.userId, creditorChefId: chef.userId })]);
+    // 我欠 D 的 2 拥抱：债主是 D，不是我的应收
+    await Promise.all([mk({ dinerId: chef.userId, creditorChefId: otherChef.userId }), mk({ dinerId: chef.userId, creditorChefId: otherChef.userId })]);
+    const rec = data(await h.call('GET', '/api/v1/bills?view=receivable', chef.token));
+    expect(rec.items.length).toBeGreaterThanOrEqual(3); // 自欠账单确实在 receivable 列表里（下面是被过滤而非不存在）
+    expect(rec.items.filter((b: any) => b.dinerId === chef.userId).every((b: any) => b.canVerify === false && b.canSplit === false && b.canPartialComplete === false)).toBe(true);
+    expect(rec.convertibleByDiner.some((c: any) => c.dinerId === chef.userId)).toBe(false);
+    expect(rec.receiptSummary.diners.some((d: any) => d.dinerId === chef.userId)).toBe(false);
+    // D 自己看得到自己收的（含我欠 D 的）
+    const d = data(await h.call('GET', '/api/v1/bills?view=receivable', otherChef.token));
+    expect(d.receiptSummary.diners.some((x: any) => x.dinerId === chef.userId)).toBe(true);
+    // 本地联调开关放行自欠：B 自欠的账单才进入 B 的汇总（证明上面是被过滤而非数据不存在）
+    process.env.DEV_ALLOW_SELF_VERIFY = 'true';
+    try {
+      const self = data(await h.call('GET', '/api/v1/bills?view=receivable', chef.token));
+      expect(self.receiptSummary.diners.some((x: any) => x.dinerId === chef.userId)).toBe(true);
+    } finally {
+      process.env.DEV_ALLOW_SELF_VERIFY = 'false';
+    }
+    const again = data(await h.call('GET', '/api/v1/bills?view=receivable', chef.token));
+    expect(again.receiptSummary.diners.some((x: any) => x.dinerId === chef.userId)).toBe(false);
+    await asRole(otherChef, 'DINER');
   });
 });
 
@@ -470,6 +614,61 @@ describe('小票纯布局 computeReceiptLayout', () => {
     expect(stamp!.y + stamp!.h).toBeLessThanOrEqual(l.height);
     const brief = mod.computeReceiptLayout(payload(3)) as Layout;
     expect(l.height).toBeGreaterThan(brief.height);
+  });
+
+  type BillBlock = { type: 'bill'; x: number; y: number; w: number; h: number; text: string; indent: number; itemLines: string[]; lineH: number; timeText: string; timeX: number; timeY: number };
+  const dishes = {
+    three: '番茄炒蛋×1、清炒时蔬×1、紫菜蛋花汤×1',
+    long: `${'🥘超大份番茄炒蛋配溏心蛋与手工面'.repeat(6)}😊`,
+    emoji: '😘情侣套餐×2、🤗拥抱套餐×1、😴晚安甜品×1',
+    pipe: '鱼香肉丝|免辣×1、宫保鸡丁|少油|多花生×2',
+  };
+  /** 每一行菜名右边缘 + 8 <= timeX（同行）或时间戳独占下一行；时间戳不越界；菜名原样完整保留 */
+  function assertBillNoOverlap(l: Layout, mod: any, expectDish: string) {
+    const bills = l.blocks.filter((b) => b.type === 'bill') as unknown as BillBlock[];
+    expect(bills.length).toBeGreaterThan(0);
+    for (const b of bills) {
+      expect(b.itemLines.join('')).toBe(expectDish);
+      expect(b.timeText).toBe('12-18 12:00');
+      expect(b.timeX + mod.estimateTextWidth(b.timeText, 10)).toBeLessThanOrEqual(b.x + b.w + 1e-6);
+      const ownLine = b.timeY >= b.y + b.itemLines.length * b.lineH;
+      for (const [i, ln] of b.itemLines.entries()) {
+        const right = b.x + b.indent + mod.estimateTextWidth(ln, 12);
+        const lineBottom = b.y + i * b.lineH + 12; // 12px 字、textBaseline=top
+        const timeTop = b.timeY;
+        if (lineBottom <= timeTop) {
+          // 该行在时间戳之上：竖直不相交（0px 重叠）
+          continue;
+        }
+        // 与时间戳同行：右边缘必须严格 < timeX - 8
+        expect(i).toBe(b.itemLines.length - 1);
+        expect(right + mod.RECEIPT_TIME_GAP).toBeLessThan(b.timeX);
+        expect(right).toBeLessThan(b.timeX - 8);
+        expect(right).toBeLessThanOrEqual(b.x + b.w + 1e-6);
+      }
+      // 时间戳左边缘必须在菜名区之内（不被挤出纸外）
+      expect(b.timeX).toBeGreaterThan(b.x);
+      expect(b.timeY + 10).toBeLessThanOrEqual(b.y + b.h);
+    }
+  }
+  it('三道菜 / 超长菜名 / 带 Emoji / 含「|」菜名：菜名行与时间戳 0px 重叠，含「|」菜名原样完整保留', async () => {
+    const mod = await loadReceipt();
+    expect(mod.RECEIPT_TIME_GAP).toBe(8);
+    for (const [name, dish] of Object.entries(dishes)) {
+      const l = mod.computeReceiptLayout({ ...payload(3), diners: [{ ...payload(3).diners[0], lines: payload(3).diners[0].lines.map((ln) => ({ ...ln, dishSummary: dish })) }] }) as Layout;
+      assertNoOverlap(l);
+      assertBillNoOverlap(l, mod, dish);
+      // 任何块的 text（抬头 / 汇总）都不再携带拼接串：只有 itemLines 里允许出现菜名自带的「|」
+      for (const b of l.blocks) expect((b as { text?: string }).text ?? '').not.toContain('|');
+    }
+    const pipe = mod.computeReceiptLayout({ ...payload(1), diners: [{ ...payload(1).diners[0], lines: [{ ...payload(1).diners[0].lines[0], dishSummary: dishes.pipe }] }] }) as Layout;
+    const head = (pipe.blocks.find((b) => b.type === 'bill') as unknown as BillBlock).text;
+    expect(head.startsWith('🤗 1 拥抱')).toBe(true);
+    expect(head.includes('|')).toBe(false);
+    // 时间戳不再是菜名的一部分：去掉 timeText 不影响 itemLines
+    const noTime = mod.computeReceiptLayout({ ...payload(2), diners: [{ ...payload(2).diners[0], lines: payload(2).diners[0].lines.map((ln) => ({ ...ln, timeText: '' })) }] }) as Layout;
+    assertNoOverlap(noTime);
+    expect((noTime.blocks.find((b) => b.type === 'bill') as unknown as BillBlock).itemLines.join('')).toBe('番茄炒蛋');
   });
 
   it('可选 measure 回调参与宽度计算（真机用 ctx.measureText）', async () => {

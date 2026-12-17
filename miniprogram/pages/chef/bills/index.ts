@@ -23,10 +23,12 @@ interface BillRow {
   showBox: boolean;
   checked: boolean;
   busy: boolean;
-  /** 向下拆分：仅 SLEEP / KISS 且 canVerify */
+  /** 向下拆分：服务端 canSplit（PENDING + 已锁定 + KISS / SLEEP） */
   canSplit: boolean;
-  /** 部分核销：amount >= 2 且 canVerify 且非 COIN */
+  /** 部分核销：服务端 canPartialComplete（PENDING + 已锁定 + amount >= 2） */
   canPartial: boolean;
+  /** 订单尚未烹饪 / 已开饭 → 服务端给出的不可换算原因（提示用） */
+  convertLockedReason: string | null;
   amount: number;
   paymentType: string;
 }
@@ -46,19 +48,24 @@ interface ConvertibleRow {
   equivalentText: string;
 }
 
-function decorate(b: CustomerBillView, view: View): BillRow {
+/** v2-02 服务端换算可用性字段（GET /bills 返回；与 POST /bills/convert 的换算锁一致，页面不再自行推导） */
+type BillWithConvertFlags = CustomerBillView & { canSplit?: boolean; canPartialComplete?: boolean; convertLockedReason?: string | null };
+
+function decorate(b: BillWithConvertFlags, view: View): BillRow {
   const pending = b.status === 'PENDING';
   const completed = b.status === 'COMPLETED';
   const showBox = view === 'receivable' && (pending || completed) && (b.canVerify || b.canUnverify);
-  const canSplit = view === 'receivable' && pending && b.canVerify && (b.paymentType === 'SLEEP' || b.paymentType === 'KISS');
-  const canPartial = view === 'receivable' && pending && b.canVerify && b.paymentType !== 'COIN' && b.amount >= 2;
+  // 以服务端为准：仅已锁定（无订单 / 订单 COOKING、SERVED）的待核销亲密账单才给「更多」菜单
+  const canSplit = view === 'receivable' && pending && b.canSplit === true;
+  const canPartial = view === 'receivable' && pending && b.canPartialComplete === true;
+  const convertLockedReason = view === 'receivable' && pending && !canSplit && !canPartial ? b.convertLockedReason ?? null : null;
   return {
     id: b.id,
     dinerId: b.dinerId,
     who: view === 'receivable' ? b.dinerNickname : b.creditorChefNickname ?? '待接单',
     dishSummary: b.dishSummary,
     paymentText: PAYMENT_LABEL[b.paymentType] ?? b.paymentType,
-    amountText: `${b.amount}`,
+    amountText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`,
     statusText: BILL_STATUS_LABEL[b.status] ?? b.status,
     status: b.status,
     remark: b.remark,
@@ -69,6 +76,7 @@ function decorate(b: CustomerBillView, view: View): BillRow {
     busy: false,
     canSplit,
     canPartial,
+    convertLockedReason,
     amount: b.amount,
     paymentType: b.paymentType,
   };

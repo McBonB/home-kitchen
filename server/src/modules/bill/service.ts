@@ -55,7 +55,23 @@ export async function listBills(prisma: PrismaClient, auth: AuthContext, q: { vi
       // COIN 账单由系统自动扣缴 / 原路退回，不提供手动核销 / 反选
       canVerify: view === 'receivable' && b.paymentType !== 'COIN' && b.creditorChefId === auth.userId && b.dinerId !== auth.userId && b.status === 'PENDING',
       canUnverify: view === 'receivable' && b.paymentType !== 'COIN' && b.creditorChefId === auth.userId && b.dinerId !== auth.userId && b.status === 'COMPLETED',
+      ...presentConvertFlags(view, b, auth.userId),
     })),
+  };
+}
+
+/**
+ * v2-02 换算可用性（与 POST /bills/convert 的换算锁完全一致）：
+ * 仅「TA 欠我的」、我是债主、非自欠、PENDING 的亲密账单；且订单已锁定（无订单 / COOKING / SERVED）。
+ * 未锁定时给 convertLockedReason 供前端提示；payable 视角一律 false / null。
+ */
+export function presentConvertFlags(view: BillView, b: { orderId: string | null; orderStatus?: string | null; order?: { status: string } | null; paymentType: string; amount: number; status: string; creditorChefId: string | null; dinerId: string }, userId: string) {
+  const eligible = view === 'receivable' && b.status === 'PENDING' && isIntimateType(b.paymentType) && b.creditorChefId === userId && b.dinerId !== userId;
+  const locked = isBillConvertLocked(b.order !== undefined ? b : { orderId: b.orderId, order: b.orderStatus == null ? null : { status: b.orderStatus } });
+  return {
+    canSplit: eligible && locked && b.paymentType !== 'HUG',
+    canPartialComplete: eligible && locked && b.amount >= 2,
+    convertLockedReason: eligible && !locked ? CONVERT_LOCKED_MSG : null,
   };
 }
 
@@ -98,11 +114,11 @@ export async function updateBillStatus(prisma: PrismaClient, auth: AuthContext, 
   return presentBill({ ...bill, ...data });
 }
 
-export function presentBill(b: { id: string; orderId: string | null; dinerId: string; creditorChefId: string | null; paymentType: string; amount: number; status: string; remark: string | null; assignedByChefId: string | null; completedByChefId: string | null; completedAt: Date | null; createdAt: Date; order?: { items: Array<{ dishNameSnapshot: string; quantity: number }> } | null }) {
+export function presentBill(b: { id: string; orderId: string | null; dinerId: string; creditorChefId: string | null; paymentType: string; amount: number; status: string; remark: string | null; assignedByChefId: string | null; completedByChefId: string | null; completedAt: Date | null; createdAt: Date; dishSummary?: string; order?: { items: Array<{ dishNameSnapshot: string; quantity: number }> } | null }) {
   return {
     id: b.id, orderId: b.orderId, dinerId: b.dinerId, creditorChefId: b.creditorChefId, paymentType: b.paymentType, amount: b.amount, status: b.status,
     remark: b.remark, assignedByChefId: b.assignedByChefId, completedByChefId: b.completedByChefId, completedAt: b.completedAt, createdAt: b.createdAt,
-    dishSummary: b.order?.items.map((i) => `${i.dishNameSnapshot}×${i.quantity}`).join('、') ?? '',
+    dishSummary: b.dishSummary ?? dishSummaryOf(b),
   };
 }
 
@@ -110,6 +126,33 @@ export type Tx = Prisma.TransactionClient;
 export type BillRow = Prisma.CustomerBillGetPayload<{}>;
 
 const billOrderInclude = { order: { select: { items: { select: { dishNameSnapshot: true, quantity: true } } } } } satisfies Prisma.CustomerBillInclude;
+/** 账单 + 订单状态（换算锁判定用） */
+const billWithOrderStatusInclude = { order: { select: { status: true, items: { select: { dishNameSnapshot: true, quantity: true } } } } } satisfies Prisma.CustomerBillInclude;
+type BillWithOrderStatus = Prisma.CustomerBillGetPayload<{ include: typeof billWithOrderStatusInclude }>;
+
+/** 订单锁定态：进入烹饪中 / 已开饭后不再允许加菜 / 撤单，账单金额从此刻起不再变化。 */
+export const LOCKED_ORDER_STATUSES = ['COOKING', 'SERVED'] as const;
+export const CONVERT_LOCKED_MSG = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
+
+/**
+ * 换算锁：只有「无订单账单」或「关联订单已锁定」的账单才能参与合成 / 拆分 / 部分核销。
+ * 根因：PENDING / PREPARING（以及 CANCELLED）订单仍可加菜 / 撤单，提前换算会让后续账目不守恒。
+ */
+export function isBillConvertLocked(b: { orderId: string | null; order?: { status: string } | null }): boolean {
+  if (b.orderId === null) return true;
+  return !!b.order && (LOCKED_ORDER_STATUSES as readonly string[]).includes(b.order.status);
+}
+
+/** 已加载订单状态的账单若未锁定 → 400 VALIDATION_ERROR（不带订单关系的一律视为未锁定）。 */
+function assertBillConvertLocked(b: BillWithOrderStatus): void {
+  if (!isBillConvertLocked(b)) throw AppError.validation(CONVERT_LOCKED_MSG);
+}
+
+async function findBillInKitchenWithOrder(prisma: PrismaClient | Tx, auth: AuthContext, billId: string): Promise<BillWithOrderStatus> {
+  const bill = await prisma.customerBill.findFirst({ where: { id: billId, kitchenId: auth.kitchenId }, include: billWithOrderStatusInclude });
+  if (!bill) throw AppError.notFound('账单不存在');
+  return bill;
+}
 
 export function dishSummaryOf(b: { order?: { items: Array<{ dishNameSnapshot: string; quantity: number }> } | null }): string {
   return b.order?.items.map((i) => `${i.dishNameSnapshot}×${i.quantity}`).join('、') ?? '';
@@ -129,19 +172,23 @@ async function receivableExtras(prisma: PrismaClient, auth: AuthContext, nick: R
   const selfOk = env.devAllowSelfVerify;
   const pending = await prisma.customerBill.findMany({
     where: { kitchenId: auth.kitchenId, creditorChefId: auth.userId, status: 'PENDING', paymentType: { in: ['HUG', 'KISS', 'SLEEP'] } },
-    include: billOrderInclude,
+    include: { ...billOrderInclude, order: { select: { status: true, items: { select: { dishNameSnapshot: true, quantity: true } } } } },
     orderBy: { createdAt: 'asc' },
   });
+  // 小票汇总：本厨房 + 我是债主 + 非自欠（DEV_ALLOW_SELF_VERIFY 时放行本地单号）的 PENDING 亲密账单
   const bills = pending.filter((b) => selfOk || b.dinerId !== auth.userId);
-  const convertible = computeConvertibleSummary(bills);
+  // 可合成提示：只算已锁定（无订单 / 订单 COOKING、SERVED）的账单，与 POST /bills/convert 的换算锁一致
+  const convertible = computeConvertibleSummary(bills.filter(isBillConvertLocked));
   const nameOf = (id: string) => (id === auth.userId ? '我' : nick.get(id) ?? '食客');
   const kitchen = await prisma.kitchen.findUnique({ where: { id: auth.kitchenId }, select: { name: true } });
   const byDiner = new Map<string, typeof bills>();
   for (const b of bills) byDiner.set(b.dinerId, [...(byDiner.get(b.dinerId) ?? []), b]);
+  // 小票按全部待核销亲密账单汇总（欠账事实不因订单是否锁定而改变）；可合成提示只看已锁定账单
+  const receiptConvertible = computeConvertibleSummary(bills);
   const diners = [...byDiner.entries()].map(([dinerId, list]) => {
     const totals = emptyTypeTotals();
     for (const b of list) totals[b.paymentType] += b.amount;
-    const conv = convertible.find((c) => c.dinerId === dinerId)!;
+    const conv = receiptConvertible.find((c) => c.dinerId === dinerId)!;
     return {
       dinerId,
       nickname: nameOf(dinerId),
@@ -159,8 +206,8 @@ async function receivableExtras(prisma: PrismaClient, auth: AuthContext, nick: R
       kitchenName: kitchen?.name ?? '私家小馆',
       exportedAt: new Date().toISOString(),
       hug: total.HUG, kiss: total.KISS, sleep: total.SLEEP,
-      base: convertible.reduce((n, c) => n + c.base, 0),
-      equivalentText: formatEquivalent(convertible.reduce((n, c) => n + c.base, 0)),
+      base: receiptConvertible.reduce((n, c) => n + c.base, 0),
+      equivalentText: formatEquivalent(receiptConvertible.reduce((n, c) => n + c.base, 0)),
       diners,
     },
   };
@@ -196,11 +243,12 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
   return prisma.$transaction(async (tx) => {
     let candidates = await tx.customerBill.findMany({
       where: { kitchenId: auth.kitchenId, dinerId: input.dinerId, creditorChefId: auth.userId, status: 'PENDING', paymentType: input.fromType },
+      include: billWithOrderStatusInclude,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     if (input.billIds) {
       const wanted = new Set(input.billIds);
-      const specified = await tx.customerBill.findMany({ where: { id: { in: [...wanted] }, kitchenId: auth.kitchenId } });
+      const specified = await tx.customerBill.findMany({ where: { id: { in: [...wanted] }, kitchenId: auth.kitchenId }, include: billWithOrderStatusInclude });
       if (specified.length !== wanted.size) throw AppError.notFound('账单不存在');
       for (const b of specified) {
         if (!isIntimateType(b.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
@@ -208,17 +256,26 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
         if (b.creditorChefId !== auth.userId || b.dinerId !== input.dinerId) throw AppError.forbiddenRole('只能合成你自己收账的账单');
         if (b.paymentType !== input.fromType) throw AppError.validation(`账单不是 ${input.fromType} 类型，不能一起凑单`);
         if (b.status !== 'PENDING') throw AppError.validation('只有待核销的账单才能合成');
+        // 换算锁：订单还没进烹饪中 / 已开饭 → 仍可加菜 / 撤单，禁止提前合成
+        assertBillConvertLocked(b);
       }
       candidates = candidates.filter((c) => wanted.has(c.id));
     }
+    // 自动凑单同样只从已锁定（无订单 / 订单 COOKING、SERVED）的账单里挑
+    const skippedUnlocked = candidates.filter((c) => !isBillConvertLocked(c)).length;
+    const lockedCandidates = candidates.filter(isBillConvertLocked);
     const selected: BillRow[] = [];
     let acc = 0;
-    for (const b of candidates) {
+    for (const b of lockedCandidates) {
       if (acc >= needed) break;
       selected.push(b);
       acc += b.amount;
     }
     if (acc < needed) {
+      if (skippedUnlocked > 0) {
+        // 有同类型待核销账单、但订单尚未烹饪 / 已开饭被换算锁拦下 → 明确告诉大厨为什么凑不够
+        throw new AppError(ERROR_CODES.INSUFFICIENT_PENDING_BILLS, `${CONVERT_LOCKED_MSG}（有 ${skippedUnlocked} 条${PAYMENT_LABEL_CN[input.fromType]}账单的订单还在待接单 / 备菜中，暂不能合成）`);
+      }
       // 这位欠账人名下有同类型的待核销账单、但债主不是我 → 第三人伸手别人的应收，403
       const others = await tx.customerBill.count({ where: { kitchenId: auth.kitchenId, dinerId: input.dinerId, status: 'PENDING', paymentType: input.fromType, creditorChefId: { not: auth.userId } } });
       if (others > 0) throw AppError.forbiddenRole('这些账单的收账大厨不是你，不能替别人合成');
@@ -230,18 +287,25 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
     const targets = [{ paymentType: toType, amount: targetCount, orderId }, ...(remainder > 0 ? [{ paymentType: input.fromType, amount: remainder, orderId: selected[selected.length - 1].orderId }] : [])];
     const base = assertBaseConserved(selected, targets);
     await claimSources(tx, auth.kitchenId, selected.map((b) => b.id));
+    const remark = `由 ${selected.length} 条${PAYMENT_LABEL_CN[input.fromType]}账单合成`;
+    // 新账单的菜名摘要沿用来源订单（按 orderId 归并）
+    const dishByOrder = new Map<string | null, string>();
+    for (const b of candidates) if (b.order) dishByOrder.set(b.orderId, [dishByOrder.get(b.orderId), dishSummaryOf(b)].filter(Boolean).join('、'));
     const created: BillRow[] = [];
-    for (const t of targets) {
-      created.push(await tx.customerBill.create({ data: { kitchenId: auth.kitchenId, orderId: t.orderId, dinerId: input.dinerId, creditorChefId: auth.userId, paymentType: t.paymentType, amount: t.amount, status: 'PENDING' } }));
+    for (const [i, t] of targets.entries()) {
+      created.push(await tx.customerBill.create({ data: { kitchenId: auth.kitchenId, orderId: t.orderId, dinerId: input.dinerId, creditorChefId: auth.userId, paymentType: t.paymentType, amount: t.amount, status: 'PENDING', remark: i === 0 ? remark : `${remark}，找零` } }));
     }
     const conv = await tx.billConversion.create({ data: { kitchenId: auth.kitchenId, operatorChefId: auth.userId, action: 'MERGE_UP', sourceBillIds: JSON.stringify(selected.map((b) => b.id)), targetBillIds: JSON.stringify(created.map((b) => b.id)) } });
-    return { action: 'MERGE_UP', conversionId: conv.id, sourceBillIds: selected.map((b) => b.id), targetBillIds: created.map((b) => b.id), base, bills: created.map(presentBill) };
+    const dishOf = (b: BillRow) => (b.orderId === null ? '' : dishByOrder.get(b.orderId) ?? '');
+    return { action: 'MERGE_UP', conversionId: conv.id, sourceBillIds: selected.map((b) => b.id), targetBillIds: created.map((b) => b.id), base, bills: created.map((b) => presentBill({ ...b, dishSummary: dishOf(b) })) };
   });
 }
 
 async function splitDown(prisma: PrismaClient, auth: AuthContext, input: Extract<ConvertBillsInput, { action: 'SPLIT_DOWN' }>): Promise<ConvertResult> {
-  const bill = await findBillInKitchen(prisma, auth, input.billId);
-  assertBillVerifyAllowed(auth.userId, bill);
+  const found = await findBillInKitchenWithOrder(prisma, auth, input.billId);
+  assertBillVerifyAllowed(auth.userId, found);
+  assertBillConvertLocked(found);
+  const bill: BillRow = found;
   if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
   if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再拆分`);
   if (bill.paymentType === 'HUG') throw AppError.validation('拥抱已经是最小单位，不能再往下拆');
@@ -255,13 +319,16 @@ async function splitDown(prisma: PrismaClient, auth: AuthContext, input: Extract
     await claimSources(tx, auth.kitchenId, [bill.id]);
     const created = await createTargets(tx, auth, bill, plan);
     const conv = await tx.billConversion.create({ data: { kitchenId: auth.kitchenId, operatorChefId: auth.userId, action: 'SPLIT_DOWN', sourceBillIds: JSON.stringify([bill.id]), targetBillIds: JSON.stringify(created.map((b) => b.id)) } });
-    return { action: 'SPLIT_DOWN', conversionId: conv.id, sourceBillIds: [bill.id], targetBillIds: created.map((b) => b.id), base, bills: created.map(presentBill) };
+    const dish = dishSummaryOf(found);
+    return { action: 'SPLIT_DOWN', conversionId: conv.id, sourceBillIds: [bill.id], targetBillIds: created.map((b) => b.id), base, bills: created.map((b) => presentBill({ ...b, order: found.order })) };
   });
 }
 
 async function partialComplete(prisma: PrismaClient, auth: AuthContext, input: Extract<ConvertBillsInput, { action: 'PARTIAL_COMPLETE' }>): Promise<ConvertResult> {
-  const bill = await findBillInKitchen(prisma, auth, input.billId);
-  assertBillVerifyAllowed(auth.userId, bill);
+  const found = await findBillInKitchenWithOrder(prisma, auth, input.billId);
+  assertBillVerifyAllowed(auth.userId, found);
+  assertBillConvertLocked(found);
+  const bill: BillRow = found;
   if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
   if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再部分核销`);
   if (bill.amount < 2) throw AppError.validation('数量为 1 的账单没有可拆分的余量，请直接核销');
@@ -272,15 +339,16 @@ async function partialComplete(prisma: PrismaClient, auth: AuthContext, input: E
     { paymentType: bill.paymentType, amount: input.completeAmount, orderId: bill.orderId, status: 'COMPLETED', completedByChefId: auth.userId, completedAt: now },
     { paymentType: bill.paymentType, amount: rest, orderId: bill.orderId, status: 'PENDING' },
   ];
+  const remark = `原单 ${bill.amount} ${PAYMENT_LABEL_CN[bill.paymentType]}，部分核销 ${input.completeAmount}`;
   const base = assertBaseConserved([bill], plan);
   return prisma.$transaction(async (tx) => {
     await claimSources(tx, auth.kitchenId, [bill.id]);
     const created: BillRow[] = [];
     for (const t of plan) {
-      created.push(await tx.customerBill.create({ data: { kitchenId: auth.kitchenId, orderId: t.orderId, dinerId: bill.dinerId, creditorChefId: auth.userId, paymentType: t.paymentType, amount: t.amount, status: t.status, ...(t.completedByChefId ? { completedByChefId: t.completedByChefId, completedAt: t.completedAt } : {}) } }));
+      created.push(await tx.customerBill.create({ data: { kitchenId: auth.kitchenId, orderId: t.orderId, dinerId: bill.dinerId, creditorChefId: auth.userId, paymentType: t.paymentType, amount: t.amount, status: t.status, remark, ...(t.completedByChefId ? { completedByChefId: t.completedByChefId, completedAt: t.completedAt } : {}) } }));
     }
     const conv = await tx.billConversion.create({ data: { kitchenId: auth.kitchenId, operatorChefId: auth.userId, action: 'PARTIAL_COMPLETE', sourceBillIds: JSON.stringify([bill.id]), targetBillIds: JSON.stringify(created.map((b) => b.id)) } });
-    return { action: 'PARTIAL_COMPLETE', conversionId: conv.id, sourceBillIds: [bill.id], targetBillIds: created.map((b) => b.id), base, bills: created.map(presentBill) };
+    return { action: 'PARTIAL_COMPLETE', conversionId: conv.id, sourceBillIds: [bill.id], targetBillIds: created.map((b) => b.id), base, bills: created.map((b) => presentBill({ ...b, order: found.order })) };
   });
 }
 

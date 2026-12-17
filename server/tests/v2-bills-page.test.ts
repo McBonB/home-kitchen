@@ -35,10 +35,30 @@ async function loadPage() {
   pageOptions = undefined;
   const path = '../../miniprogram/pages/chef/bills/index';
   await import(path);
-  const page: any = { ...pageOptions, data: JSON.parse(JSON.stringify(pageOptions.data)), setData(this: any, p: Record<string, unknown>) { Object.assign(this.data, p); } };
+  // 与微信 setData 语义一致：支持 'a.b' / 'a[0].b' 点路径（真实 setData 会按路径写入嵌套对象）
+  const setPath = (obj: any, path: string, v: unknown) => {
+    const keys = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+    let o = obj;
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (o[keys[i]] === undefined || o[keys[i]] === null) o[keys[i]] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+      o = o[keys[i]];
+    }
+    o[keys[keys.length - 1]] = v;
+  };
+  const page: any = {
+    ...pageOptions,
+    data: JSON.parse(JSON.stringify(pageOptions.data)),
+    setData(this: any, p: Record<string, unknown>) {
+      for (const [k, v] of Object.entries(p)) {
+        if (k.includes('.')) setPath(this.data, k, v);
+        else this.data[k] = v;
+      }
+    },
+  };
   return page;
 }
-const row = (p: Record<string, unknown>) => ({ id: 'b1', dinerId: 'd1', who: '小饭', dishSummary: '', paymentText: '亲吻', amountText: '2', statusText: '待核销', status: 'PENDING', remark: null, timeText: '', pending: true, showBox: true, checked: false, busy: false, canSplit: true, canPartial: true, amount: 2, paymentType: 'KISS', ...p });
+/** 服务端 GET /bills 行（含 v2-02 canSplit / canPartialComplete / convertLockedReason） */
+const row = (p: Record<string, unknown>) => ({ id: 'b1', orderId: null, dinerId: 'd1', dinerNickname: '小饭', creditorChefId: 'me', creditorChefNickname: '我', dishSummary: '', paymentType: 'KISS', amount: 2, status: 'PENDING', remark: null, createdAt: '2026-12-18T04:00:00.000Z', completedAt: null, canVerify: true, canUnverify: false, canSplit: true, canPartialComplete: true, convertLockedReason: null, ...p });
 
 beforeEach(() => { vi.resetModules(); installWx(); vi.clearAllMocks(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -75,7 +95,8 @@ describe('v2-02 账单页守卫', () => {
 
   it('「我欠 TA 的」只读：onMerge / onBillMore / onReceipt 全部不发请求', async () => {
     const page = await loadPage();
-    page.setData({ view: 'payable', items: [row({})], convertible: [{ dinerId: 'd1', canHug: true }] });
+    page.apply({ view: 'payable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [{ dinerId: 'd1', canHug: true }], receiptSummary: null });
+    page.setData({ view: 'payable' });
     showModal.mockImplementation((o: any) => o.success({ confirm: true }));
     await page.onMerge({ currentTarget: { dataset: { dinerId: 'd1', fromType: 'HUG', nickname: '小饭' } } } as never);
     page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
@@ -90,17 +111,53 @@ describe('v2-02 账单页守卫', () => {
     calls.convert.mockResolvedValue({});
     calls.bills.mockResolvedValue({ view: 'receivable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: [], receiptSummary: null });
     showModal.mockImplementation((o: any) => o.success({ confirm: true }));
-    page.setData({ view: 'receivable', items: [row({})] });
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
     page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
     expect(showActionSheet).toHaveBeenCalledWith(expect.objectContaining({ itemList: ['向下拆分（1 → 3）', '部分核销（共 2 个）'] }));
     await page.splitBill(page.data.items[0]);
     expect(calls.convert).toHaveBeenCalledWith({ action: 'SPLIT_DOWN', billId: 'b1' });
-    page.setData({ view: 'receivable', items: [row({})] });
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
     page.openPartial(page.data.items[0]);
     expect(page.data.partial).toMatchObject({ open: true, billId: 'b1', max: 1, value: 1 });
     page.onPartialChange({ detail: { value: 9 } });
+    expect(page.data.partial.value).toBe(9); // 点路径真实写入后，夹值发生在 onPartialConfirm，而非 setData 桩丢字段
     await page.onPartialConfirm();
     expect(calls.convert).toHaveBeenLastCalledWith({ action: 'PARTIAL_COMPLETE', billId: 'b1', completeAmount: 1 });
+  });
+
+  it('每条账单渲染数量 + 单位（如「4 拥抱」），且 index.wxml 实际引用 amountText', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const wxml = readFileSync(resolve(__dirname, '../../miniprogram/pages/chef/bills/index.wxml'), 'utf8');
+    const page = await loadPage();
+    const items = [
+      row({ id: 'h4', paymentType: 'HUG', amount: 4, canSplit: false, canPartialComplete: true }),
+      row({ id: 'k2', paymentType: 'KISS', amount: 2 }),
+      row({ id: 's1', paymentType: 'SLEEP', amount: 1 }),
+    ];
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items, convertibleByDiner: [], receiptSummary: null });
+    expect(page.data.items.map((r: any) => r.amountText)).toEqual(['4 拥抱', '2 亲吻', '1 睡觉']);
+    expect(page.data.items[1].paymentText).toBe('亲吻');
+    expect(page.data.items[0].canPartial).toBe(true);
+    expect(page.data.items[0].canSplit).toBe(false);
+    // 模板必须真的把数量 + 单位画出来（而不是只显示类型名）
+    expect(wxml).toMatch(/<text class="bill-pay">\{\{item\.amountText\}\}<\/text>/);
+    expect(wxml).not.toMatch(/<text class="bill-pay">\{\{item\.paymentText\}\}<\/text>/);
+  });
+
+  it('换算可用性以服务端为准：订单未锁定（convertLockedReason）→ 不给「更多」菜单并显示锁定原因；payable 视角一律只读', async () => {
+    const page = await loadPage();
+    const locked = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({ paymentType: 'SLEEP', amount: 3, canSplit: false, canPartialComplete: false, convertLockedReason: locked })], convertibleByDiner: [], receiptSummary: null });
+    expect(page.data.items[0]).toMatchObject({ canSplit: false, canPartial: false, convertLockedReason: locked, showBox: true });
+    page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
+    expect(showActionSheet).not.toHaveBeenCalled();
+    page.setData({ view: 'payable' });
+    page.apply({ view: 'payable', pendingSummary: {}, summary: {}, items: [row({ canSplit: true, canPartialComplete: true, convertLockedReason: locked })], convertibleByDiner: null, receiptSummary: null });
+    expect(page.data.items[0]).toMatchObject({ canSplit: false, canPartial: false, convertLockedReason: null });
+    // 已锁定：菜单与入口都给
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
+    expect(page.data.items[0]).toMatchObject({ canSplit: true, canPartial: true, convertLockedReason: null });
   });
 
   it('无欠账时点「生成催账小票」→ Toast「TA 目前不欠账啦」，不打开弹窗', async () => {

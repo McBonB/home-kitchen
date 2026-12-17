@@ -33,7 +33,18 @@ const PAD = 22;
 const TOOTH = 7; // 锯齿高度
 const INNER = RECEIPT_WIDTH - PAD * 2;
 
-type Block = { type: string; x: number; y: number; w: number; h: number; text?: string; fontPx?: number; indent?: number; lines?: number };
+/** bill 块：text=数量抬头（如「😘 2 亲吻」），itemLines=菜名折行，timeText/timeX/timeY=独立时间戳（绝不与菜名行共用拼接串） */
+type BillBlock = { text: string; indent: number; itemLines: string[]; lineH: number; timeText: string; timeX: number; timeY: number; timeW: number };
+type Block = { type: string; x: number; y: number; w: number; h: number; text?: string; fontPx?: number; indent?: number; lines?: number } & Partial<BillBlock>;
+
+/** 菜名行与时间戳之间的最小水平间隙（px）；竖直方向时间戳要么与最后一行同一行且右边界 <= timeX - 间隙，要么独占下一行。 */
+export const RECEIPT_TIME_GAP = 8;
+const BILL_LINE_H = 18;
+
+/** 菜名某一行的右边缘（逻辑 px） */
+export function billLineRight(b: Block, line: string, measure?: Measure): number {
+  return b.x + (b.indent ?? 0) + (measure ?? estimateTextWidth)(line, 12);
+}
 export interface ReceiptLayout {
   width: number;
   height: number;
@@ -124,11 +135,19 @@ export function computeReceiptLayout(input: ReceiptPayload, measure?: Measure): 
     text('diner', `欠账人：${d.nickname}`, 15, PAD, INNER, 24);
     for (const l of d.lines) {
       const head = `${emojiOf(l.paymentType)} ${l.amount} ${INTIMATE_TO_TEXT[l.paymentType]}`;
-      const headW = m(head, 13) + 12;
-      const lines = wrapText(l.dishSummary || '—', INNER - headW - 8, 12, m);
-      const h = Math.max(20, lines.length * 18);
       const headActual = m(head, 13);
-      blocks.push({ type: 'bill', x: PAD, y, w: INNER, h, text: `${head}|${lines.join('\n')}|${l.timeText}`, fontPx: 13, indent: headActual + 12, lines: lines.length } as Block);
+      const indent = headActual + 12;
+      const x0 = PAD + indent;
+      // 菜名逐字折行（原样保留，含 `|` 与 Emoji），可用宽度 = 整行右边界 - 抬头缩进
+      const lines = wrapText(l.dishSummary || '—', PAD + INNER - x0, 12, m);
+      // 时间戳独立：先量宽；与最后一行同行必须满足「行右边缘 + gap <= timeX」，否则独占菜名下一行 → 0px 重叠
+      const timeW = m(l.timeText, 10);
+      const timeX = PAD + INNER - timeW;
+      const lastRight = x0 + m(lines[lines.length - 1], 12);
+      const sameLine = lastRight + RECEIPT_TIME_GAP < timeX;
+      const timeY = sameLine ? y + (lines.length - 1) * BILL_LINE_H + 2 : y + lines.length * BILL_LINE_H + 2;
+      const h = Math.max(20, timeY + 12 - y);
+      blocks.push({ type: 'bill', x: PAD, y, w: INNER, h, text: head, fontPx: 13, indent, lines: lines.length, itemLines: lines, lineH: BILL_LINE_H, timeText: l.timeText, timeX, timeY, timeW });
       y += h;
     }
     const totals = `${emojiOf('HUG')} ${d.hug}  ${emojiOf('KISS')} ${d.kiss}  ${emojiOf('SLEEP')} ${d.sleep}`;
@@ -263,17 +282,15 @@ export function drawReceipt(ctx: Ctx2D, input: ReceiptPayload, dpr = 1): Receipt
         break;
       }
       case 'bill': {
-        const [head, body, time] = (b.text ?? '||').split('|');
-        const lines = body.split('\n');
+        const lines = b.itemLines ?? [];
         ctx.textAlign = 'left';
         ctx.font = fontOf(13, true);
-        ctx.fillText(head, b.x, b.y);
+        ctx.fillText(b.text ?? '', b.x, b.y);
         ctx.font = fontOf(12);
         ctx.fillStyle = RECEIPT_COLORS.inkSoft;
-        lines.forEach((ln, i) => ctx.fillText(ln, b.x + (b.indent ?? 0), b.y + i * 18));
+        lines.forEach((ln, i) => ctx.fillText(ln, b.x + (b.indent ?? 0), b.y + i * (b.lineH ?? BILL_LINE_H)));
         ctx.font = fontOf(10);
-        const tw = ctx.measureText(time ?? '').width;
-        ctx.fillText(time ?? '', b.x + b.w - tw, b.y + (lines.length - 1) * 18 + 2);
+        ctx.fillText(b.timeText ?? '', b.timeX ?? b.x, b.timeY ?? b.y);
         ctx.fillStyle = RECEIPT_COLORS.ink;
         break;
       }

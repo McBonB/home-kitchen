@@ -51,12 +51,13 @@
   <view wx:for="{{items}}" wx:key="id" class="card bill {{item.pending ? '' : 'bill-done'}}">
     <view class="bill-main">
       <view class="bill-line">
-        <text class="bill-pay">{{item.paymentText}}</text>
+        <text class="bill-pay">{{item.amountText}}</text>
         <text class="tag {{item.status === 'COMPLETED' ? 'done' : ''}} {{item.status === 'VOIDED' ? 'off' : ''}}">{{item.statusText}}</text>
       </view>
       <view class="muted">{{view === 'receivable' ? '欠你' : '收账'}}：{{item.who}} · {{item.timeText}}</view>
       <view class="muted">{{item.dishSummary || '—'}}</view>
       <view wx:if="{{item.remark}}" class="muted">备注：{{item.remark}}</view>
+      <view wx:if="{{item.convertLockedReason}}" class="muted bill-locked">🔒 {{item.convertLockedReason}}</view>
     </view>
     <view class="bill-side">
       <!-- v2-02：拆分 / 部分核销菜单（SLEEP/KISS 可向下拆；amount>=2 可部分核销） -->
