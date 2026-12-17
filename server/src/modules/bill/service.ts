@@ -62,7 +62,7 @@ export async function listBills(prisma: PrismaClient, auth: AuthContext, q: { vi
 
 /**
  * v2-02 换算可用性（与 POST /bills/convert 的换算锁完全一致）：
- * 仅「TA 欠我的」、我是债主、非自欠、PENDING 的亲密账单；且订单已锁定（无订单 / COOKING / SERVED）。
+ * 仅「TA 欠我的」、我是债主、非自欠、PENDING 的亲密账单；且订单已到绝对终态（无订单 / 已开饭 SERVED）。
  * 未锁定时给 convertLockedReason 供前端提示；payable 视角一律 false / null。
  */
 export function presentConvertFlags(view: BillView, b: { orderId: string | null; orderStatus?: string | null; order?: { status: string } | null; paymentType: string; amount: number; status: string; creditorChefId: string | null; dinerId: string }, userId: string) {
@@ -130,13 +130,13 @@ const billOrderInclude = { order: { select: { items: { select: { dishNameSnapsho
 const billWithOrderStatusInclude = { order: { select: { status: true, items: { select: { dishNameSnapshot: true, quantity: true } } } } } satisfies Prisma.CustomerBillInclude;
 type BillWithOrderStatus = Prisma.CustomerBillGetPayload<{ include: typeof billWithOrderStatusInclude }>;
 
-/** 订单锁定态：进入烹饪中 / 已开饭后不再允许加菜 / 撤单，账单金额从此刻起不再变化。 */
-export const LOCKED_ORDER_STATUSES = ['COOKING', 'SERVED'] as const;
-export const CONVERT_LOCKED_MSG = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
+/** 订单绝对终态：已开饭后大厨与食客均不可再加菜 / 撤单，账单金额从此刻起不再变化（COOKING 大厨仍可兜底取消，故不算）。 */
+export const LOCKED_ORDER_STATUSES = ['SERVED'] as const;
+export const CONVERT_LOCKED_MSG = '订单已开饭后才可合成/拆分/部分核销账单';
 
 /**
- * 换算锁：只有「无订单账单」或「关联订单已锁定」的账单才能参与合成 / 拆分 / 部分核销。
- * 根因：PENDING / PREPARING（以及 CANCELLED）订单仍可加菜 / 撤单，提前换算会让后续账目不守恒。
+ * 换算锁：只有「无订单账单」或「关联订单已开饭（SERVED）」的账单才能参与合成 / 拆分 / 部分核销。
+ * 根因：PENDING / PREPARING / COOKING（大厨仍可兜底取消）以及 CANCELLED 订单账单金额仍可能变化，提前换算会让后续账目不守恒。
  */
 export function isBillConvertLocked(b: { orderId: string | null; order?: { status: string } | null }): boolean {
   if (b.orderId === null) return true;
@@ -177,7 +177,7 @@ async function receivableExtras(prisma: PrismaClient, auth: AuthContext, nick: R
   });
   // 小票汇总：本厨房 + 我是债主 + 非自欠（DEV_ALLOW_SELF_VERIFY 时放行本地单号）的 PENDING 亲密账单
   const bills = pending.filter((b) => selfOk || b.dinerId !== auth.userId);
-  // 可合成提示：只算已锁定（无订单 / 订单 COOKING、SERVED）的账单，与 POST /bills/convert 的换算锁一致
+  // 可合成提示：只算已锁定（无订单 / 订单 SERVED）的账单，与 POST /bills/convert 的换算锁一致
   const convertible = computeConvertibleSummary(bills.filter(isBillConvertLocked));
   const nameOf = (id: string) => (id === auth.userId ? '我' : nick.get(id) ?? '食客');
   const kitchen = await prisma.kitchen.findUnique({ where: { id: auth.kitchenId }, select: { name: true } });
@@ -256,12 +256,12 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
         if (b.creditorChefId !== auth.userId || b.dinerId !== input.dinerId) throw AppError.forbiddenRole('只能合成你自己收账的账单');
         if (b.paymentType !== input.fromType) throw AppError.validation(`账单不是 ${input.fromType} 类型，不能一起凑单`);
         if (b.status !== 'PENDING') throw AppError.validation('只有待核销的账单才能合成');
-        // 换算锁：订单还没进烹饪中 / 已开饭 → 仍可加菜 / 撤单，禁止提前合成
+        // 换算锁：订单还没开饭 → 仍可加菜 / 撤单，禁止提前合成
         assertBillConvertLocked(b);
       }
       candidates = candidates.filter((c) => wanted.has(c.id));
     }
-    // 自动凑单同样只从已锁定（无订单 / 订单 COOKING、SERVED）的账单里挑
+    // 自动凑单同样只从已锁定（无订单 / 订单 SERVED）的账单里挑
     const skippedUnlocked = candidates.filter((c) => !isBillConvertLocked(c)).length;
     const lockedCandidates = candidates.filter(isBillConvertLocked);
     const selected: BillRow[] = [];
@@ -273,8 +273,8 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
     }
     if (acc < needed) {
       if (skippedUnlocked > 0) {
-        // 有同类型待核销账单、但订单尚未烹饪 / 已开饭被换算锁拦下 → 明确告诉大厨为什么凑不够
-        throw new AppError(ERROR_CODES.INSUFFICIENT_PENDING_BILLS, `${CONVERT_LOCKED_MSG}（有 ${skippedUnlocked} 条${PAYMENT_LABEL_CN[input.fromType]}账单的订单还在待接单 / 备菜中，暂不能合成）`);
+        // 有同类型待核销账单、但订单尚未开饭被换算锁拦下 → 明确告诉大厨为什么凑不够
+        throw new AppError(ERROR_CODES.INSUFFICIENT_PENDING_BILLS, `${CONVERT_LOCKED_MSG}（有 ${skippedUnlocked} 条${PAYMENT_LABEL_CN[input.fromType]}账单的订单还没开饭，暂不能合成）`);
       }
       // 这位欠账人名下有同类型的待核销账单、但债主不是我 → 第三人伸手别人的应收，403
       const others = await tx.customerBill.count({ where: { kitchenId: auth.kitchenId, dinerId: input.dinerId, status: 'PENDING', paymentType: input.fromType, creditorChefId: { not: auth.userId } } });
@@ -302,20 +302,21 @@ async function mergeUp(prisma: PrismaClient, auth: AuthContext, input: MergeUpIn
 }
 
 async function splitDown(prisma: PrismaClient, auth: AuthContext, input: Extract<ConvertBillsInput, { action: 'SPLIT_DOWN' }>): Promise<ConvertResult> {
-  const found = await findBillInKitchenWithOrder(prisma, auth, input.billId);
-  assertBillVerifyAllowed(auth.userId, found);
-  assertBillConvertLocked(found);
-  const bill: BillRow = found;
-  if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
-  if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再拆分`);
-  if (bill.paymentType === 'HUG') throw AppError.validation('拥抱已经是最小单位，不能再往下拆');
-  const toType = bill.paymentType === 'SLEEP' ? 'KISS' : 'HUG';
   const splitCount = input.splitCount ?? 1;
-  if (splitCount > bill.amount) throw AppError.validation(`最多只能拆 ${bill.amount} 个`);
-  const rest = bill.amount - splitCount;
-  const plan = [{ paymentType: toType, amount: INTIMATE_RATIO * splitCount, orderId: bill.orderId }, ...(rest > 0 ? [{ paymentType: bill.paymentType, amount: rest, orderId: bill.orderId }] : [])];
-  const base = assertBaseConserved([bill], plan);
+  // 来源账单的订单状态校验放在事务内读取，消除「事务外读状态 → 事务内换算」之间的并发窗口
   return prisma.$transaction(async (tx) => {
+    const found = await findBillInKitchenWithOrder(tx, auth, input.billId);
+    assertBillVerifyAllowed(auth.userId, found);
+    assertBillConvertLocked(found);
+    const bill: BillRow = found;
+    if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
+    if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再拆分`);
+    if (bill.paymentType === 'HUG') throw AppError.validation('拥抱已经是最小单位，不能再往下拆');
+    const toType = bill.paymentType === 'SLEEP' ? 'KISS' : 'HUG';
+    if (splitCount > bill.amount) throw AppError.validation(`最多只能拆 ${bill.amount} 个`);
+    const rest = bill.amount - splitCount;
+    const plan = [{ paymentType: toType, amount: INTIMATE_RATIO * splitCount, orderId: bill.orderId }, ...(rest > 0 ? [{ paymentType: bill.paymentType, amount: rest, orderId: bill.orderId }] : [])];
+    const base = assertBaseConserved([bill], plan);
     await claimSources(tx, auth.kitchenId, [bill.id]);
     const created = await createTargets(tx, auth, bill, plan);
     const conv = await tx.billConversion.create({ data: { kitchenId: auth.kitchenId, operatorChefId: auth.userId, action: 'SPLIT_DOWN', sourceBillIds: JSON.stringify([bill.id]), targetBillIds: JSON.stringify(created.map((b) => b.id)) } });
@@ -325,23 +326,24 @@ async function splitDown(prisma: PrismaClient, auth: AuthContext, input: Extract
 }
 
 async function partialComplete(prisma: PrismaClient, auth: AuthContext, input: Extract<ConvertBillsInput, { action: 'PARTIAL_COMPLETE' }>): Promise<ConvertResult> {
-  const found = await findBillInKitchenWithOrder(prisma, auth, input.billId);
-  assertBillVerifyAllowed(auth.userId, found);
-  assertBillConvertLocked(found);
-  const bill: BillRow = found;
-  if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
-  if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再部分核销`);
-  if (bill.amount < 2) throw AppError.validation('数量为 1 的账单没有可拆分的余量，请直接核销');
-  if (input.completeAmount >= bill.amount) throw AppError.validation(`本次核销数量必须小于 ${bill.amount}，要全部核销请直接勾选`);
-  const rest = bill.amount - input.completeAmount;
-  const now = new Date();
-  const plan = [
-    { paymentType: bill.paymentType, amount: input.completeAmount, orderId: bill.orderId, status: 'COMPLETED', completedByChefId: auth.userId, completedAt: now },
-    { paymentType: bill.paymentType, amount: rest, orderId: bill.orderId, status: 'PENDING' },
-  ];
-  const remark = `原单 ${bill.amount} ${PAYMENT_LABEL_CN[bill.paymentType]}，部分核销 ${input.completeAmount}`;
-  const base = assertBaseConserved([bill], plan);
+  // 来源账单的订单状态校验放在事务内读取，消除「事务外读状态 → 事务内换算」之间的并发窗口
   return prisma.$transaction(async (tx) => {
+    const found = await findBillInKitchenWithOrder(tx, auth, input.billId);
+    assertBillVerifyAllowed(auth.userId, found);
+    assertBillConvertLocked(found);
+    const bill: BillRow = found;
+    if (!isIntimateType(bill.paymentType)) throw AppError.validation(COIN_BILL_MANUAL_FORBIDDEN);
+    if (bill.status !== 'PENDING') throw AppError.validation(`账单已${bill.status === 'CONVERTED' ? '换算' : bill.status === 'VOIDED' ? '作废' : '完成'}，不能再部分核销`);
+    if (bill.amount < 2) throw AppError.validation('数量为 1 的账单没有可拆分的余量，请直接核销');
+    if (input.completeAmount >= bill.amount) throw AppError.validation(`本次核销数量必须小于 ${bill.amount}，要全部核销请直接勾选`);
+    const rest = bill.amount - input.completeAmount;
+    const now = new Date();
+    const plan = [
+      { paymentType: bill.paymentType, amount: input.completeAmount, orderId: bill.orderId, status: 'COMPLETED', completedByChefId: auth.userId, completedAt: now },
+      { paymentType: bill.paymentType, amount: rest, orderId: bill.orderId, status: 'PENDING' },
+    ];
+    const remark = `原单 ${bill.amount} ${PAYMENT_LABEL_CN[bill.paymentType]}，部分核销 ${input.completeAmount}`;
+    const base = assertBaseConserved([bill], plan);
     await claimSources(tx, auth.kitchenId, [bill.id]);
     const created: BillRow[] = [];
     for (const t of plan) {
