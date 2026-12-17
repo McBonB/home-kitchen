@@ -531,21 +531,85 @@ describe('返工第 2 轮钉死：零余量过滤 / 过期禁止恢复 / 入库�
     // 只动回参里的 remainingQty，其余交给原实现（类型上用 unknown 过桥，避免 PrismaPromise 泛型纠缠）
     // Prisma client 是 Proxy，先在 spy 之前抓住原实现
     const orig: (args: never) => Promise<Array<{ id: string; remainingQty: number }>> = prisma.inventoryBatch.findMany.bind(prisma.inventoryBatch) as never;
-    const spy = vi.spyOn(prisma.inventoryBatch, 'findMany');
-    spy.mockImplementation((async (args: never) => {
+    // 用手工替换而非 vi.spyOn：Prisma 6 的模型代理是 Proxy，spyOn.mockRestore 会把 findMany 还原成 undefined，污染后续用例
+    const delegate = prisma.inventoryBatch as unknown as { findMany: (args: never) => Promise<unknown> };
+    delegate.findMany = (async (args: never) => {
       const rows = (await orig(args)) as unknown as Array<{ id: string; remainingQty: number }>;
       return rows.map((x) => (x.id === b.id ? { ...x, remainingQty: 9 } : x));
-    }) as never);
+    }) as never;
     let r: Awaited<ReturnType<typeof runExpirySweep>>;
     try {
       r = await runExpirySweep(prisma, now, A);
     } finally {
-      spy.mockRestore();
+      delegate.findMany = orig as never;
     }
     expect(r.batchIds).toContain(b.id);
     expect(await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ status: 'EXPIRED_DESTROYED', remainingQty: 0 });
     const log = await prisma.inventoryLog.findFirstOrThrow({ where: { batchId: b.id, reason: 'EXPIRED_DESTROYED' } });
     expect(log.deltaQty).toBe(-3); // 不是旧快照的 -9
     expect(await expiredLogs(A, b.id)).toBe(1);
+  });
+});
+
+describe('返工第 3 轮钉死：DEPLETED 不计入可用 / 盘点日志守恒 / 排序口径', () => {
+  it('status = DEPLETED 但 remainingQty > 0 的异常批次绝不计入 getActiveInventoryMap 与 GET /inventory', async () => {
+    const ing = await ingredient(A, { name: '异常 depleted 测试山药' });
+    await batch(A, ing.id, 4, new Date(Date.now() + 3 * DAY), { status: 'DEPLETED', remainingQty: 3 }); // 直接造库：状态非 ACTIVE 却有余量
+    await batch(A, ing.id, 2, new Date(Date.now() + 3 * DAY), { status: 'EXPIRED_DESTROYED', remainingQty: 1 });
+    const rows = await prisma.inventoryBatch.findMany({ where: { ingredientId: ing.id } });
+    expect(rows.map((b) => [b.status, b.remainingQty]).sort()).toEqual([['DEPLETED', 3], ['EXPIRED_DESTROYED', 1]].sort());
+
+    const map = await getActiveInventoryMap(prisma, A, new Date());
+    expect(map.has(ing.id)).toBe(false);
+    const it = allItems(await getInventory(chefA.token, '?zone=FRIDGE')).find((x) => x.id === ing.id)!;
+    expect(it).toMatchObject({ availableQty: 0, expiryBadge: 'EMPTY', hoursLeft: null, earliestExpiresAt: null, batches: [] });
+    await prisma.inventoryBatch.deleteMany({ where: { ingredientId: ing.id } });
+  });
+
+  it('顺序盘点与并发盘点后：InventoryLog 累计 deltaQty 守恒于 remainingQty - initialQty', async () => {
+    const sum = (batchId: string) =>
+      prisma.inventoryLog.aggregate({ where: { kitchenId: A, batchId, reason: 'MANUAL_ADJUST' }, _sum: { deltaQty: true } }).then((r) => r._sum.deltaQty ?? 0);
+    const finalOf = async (batchId: string) => {
+      const b = await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: batchId } });
+      return b.remainingQty - b.initialQty;
+    };
+
+    // 顺序：5 → 2 → 7 → 0 → 4，逐步守恒
+    const seq = await batch(A, ingSolo.id, 5, new Date(Date.now() + 6 * DAY), {});
+    for (const [step, q] of [2, 7, 0, 4].entries()) {
+      const r = await call('PATCH', `/api/v1/inventory/batches/${seq.id}`, chefA.token, { remainingQty: q });
+      expect(r.statusCode, r.body).toBe(200);
+      expect((await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: seq.id } })).remainingQty).toBe(q);
+      expect(await sum(seq.id)).toBe(await finalOf(seq.id));
+      if (step === 0) expect(await sum(seq.id)).toBe(-3);
+    }
+    expect(await sum(seq.id)).toBe(-1);
+
+    // 并发：同一批次同时发 6 次互相交错的盘点，所有成功请求的日志 deltaQty 之和仍等于真实变动
+    const con = await batch(A, ingSolo.id, 10, new Date(Date.now() + 6 * DAY));
+    const targets = [7, 13, 4, 10, 1, 9];
+    const rs = await Promise.all(targets.map((q) => call('PATCH', `/api/v1/inventory/batches/${con.id}`, chefA.token, { remainingQty: q })));
+    const okCount = rs.filter((r) => r.statusCode === 200).length;
+    expect(okCount, JSON.stringify(rs.filter((r) => r.statusCode !== 200).map((r) => r.body))).toBe(targets.length); // SQLite 串行化下 6 次都应成功
+    expect(await sum(con.id)).toBe(await finalOf(con.id));
+    const logs = await prisma.inventoryLog.findMany({ where: { batchId: con.id, reason: 'MANUAL_ADJUST' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    // 每条日志的 deltaQty = 该次目标值 - 上一条日志后的余量（链式可重放，最终落到库内余量）
+    let cursor = 10;
+    for (const l of logs) {
+      expect(targets).toContain(cursor + l.deltaQty);
+      cursor += l.deltaQty;
+    }
+    expect(cursor).toBe((await prisma.inventoryBatch.findUniqueOrThrow({ where: { id: con.id } })).remainingQty);
+    // 增量为 0 的那次（目标恰等于当时余量）不写日志，属预期；成功请求数与日志数至多差 1
+    expect(okCount - logs.length).toBeLessThanOrEqual(1);
+  });
+
+  it('排序口径与小程序「全部」视图一致：CRITICAL → WARNING → EMPTY → FRESH', async () => {
+    const d = await getInventory(chefA.token, '?zone=FRIDGE');
+    const badges = d.zones[0].items.map((x) => x.expiryBadge) as string[];
+    const rank = (b: string) => ({ CRITICAL: 0, WARNING: 1, EMPTY: 2, FRESH: 3 } as Record<string, number>)[b];
+    expect(badges.map(rank)).toEqual([...badges.map(rank)].sort((a, b) => a - b));
+    expect(badges[0]).toBe('CRITICAL'); // 最临期红牌置顶
+    expect(badges.lastIndexOf('EMPTY')).toBeLessThan(badges.indexOf('FRESH') === -1 ? Infinity : badges.indexOf('FRESH'));
   });
 });

@@ -47,8 +47,8 @@ function fmtLeft(hours: number | null): string {
   return `${Math.round(hours / 24)} 天`;
 }
 
-/** 「全部」视图全局排序：按临期紧急度 CRITICAL → WARNING → FRESH → EMPTY，同级越早到期越靠前 */
-const URGENCY_RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1, FRESH: 2, EMPTY: 3 };
+/** 「全部」视图全局排序：红牌 → 黄牌 → 没货 → 新鲜，同级越早到期越靠前。与 server `GET /inventory` 各分区的 rank 口径完全一致，切换分区不乱跳位。 */
+const URGENCY_RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1, EMPTY: 2, FRESH: 3 };
 /** 盘点余量输入为空时的提示（不再静默当成 0 清空批次） */
 const ADJUST_EMPTY_TIP = '请输入有效余量（清零请填 0 或点报废）';
 
@@ -219,7 +219,11 @@ Page({
       return;
     }
     const qty = Number(qtyText);
-    if (!discard && !(qty >= 0 && Number.isFinite(qty))) {
+    if (!discard && !Number.isFinite(qty)) {
+      wx.showToast({ title: '请输入合法数字', icon: 'none' });
+      return;
+    }
+    if (!discard && qty < 0) {
       wx.showToast({ title: '余量不能是负数', icon: 'none' });
       return;
     }

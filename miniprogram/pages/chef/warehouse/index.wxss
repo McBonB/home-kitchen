@@ -48,7 +48,7 @@
 .stock-opt.on-low { background: #fef3c7; color: #b45309; font-weight: 600; }
 .stock-opt.on-out { background: #fee2e2; color: #b91c1c; font-weight: 600; }
 
-.mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 50; }
+.mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 200; }
 .sheet { width: 100%; background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .sheet-tall { height: 70vh; display: flex; flex-direction: column; }
 .sheet-title { font-size: 32rpx; font-weight: 600; margin-bottom: 20rpx; }

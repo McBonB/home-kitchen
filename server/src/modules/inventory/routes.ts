@@ -24,6 +24,9 @@ export function expiryBadge(earliest: Date | null, now: Date, warnDays: number):
   return 'FRESH';
 }
 
+/** 列表排序口径（与小程序「全部」视图 URGENCY_RANK 一致）：红牌 → 黄牌 → 没货 → 新鲜 */
+export const URGENCY_RANK: Record<ExpiryBadge, number> = { CRITICAL: 0, WARNING: 1, EMPTY: 2, FRESH: 3 };
+
 function roundQty(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
@@ -84,9 +87,8 @@ export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClie
       };
     });
 
-    // 排序：临期最置顶（越早到期越靠前）→ 缺货/快用完调料与已耗尽食材 → 其余按名称
-    const rank = (it: (typeof items)[number]) =>
-      it.isExpiring ? 0 : it.expiryBadge === 'EMPTY' ? 1 : it.expiryBadge === 'WARNING' ? 2 : 3;
+    // 排序：红牌（最临期）→ 黄牌（临期）→ 没货 → 新鲜，同级越早到期越靠前。口径与小程序「全部」视图 URGENCY_RANK 一致，切换分区不乱跳位
+    const rank = (it: (typeof items)[number]) => URGENCY_RANK[it.expiryBadge];
     items.sort((a, b) => rank(a) - rank(b) || (a.earliestExpiresAt ?? '').localeCompare(b.earliestExpiresAt ?? '') || a.name.localeCompare(b.name));
 
     const zones = ZONES.filter((z) => !zone || z === zone).map((z) => ({ zone: z, label: ZONE_LABEL[z], items: items.filter((it) => it.storageZone === z) }));
@@ -151,16 +153,20 @@ export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClie
     const status = newQty > 0 ? 'ACTIVE' : 'DEPLETED';
     // 已过期批次盘点回 > 0 不能复活成可用（保质期双保险：可用必须未过期）
     if (status === 'ACTIVE' && expiresAt.getTime() <= now.getTime()) throw AppError.validation('该批次已过期，不能恢复为可用；请重新入库或填 0 清空');
-    const deltaQty = newQty - batch.remainingQty;
 
+    // 读旧余量、算 deltaQty、更新、写日志全部在同一事务内：并发盘点同一批次时各条日志的 deltaQty 之和始终等于真实变动
     const updated = await prisma.$transaction(async (tx) => {
-      const saved = await tx.inventoryBatch.update({ where: { id: batch.id }, data: { remainingQty: newQty, status, expiresAt } });
+      const current = await tx.inventoryBatch.findFirst({ where: { id, kitchenId } });
+      if (!current) throw AppError.notFound('批次不存在');
+      if (current.status === 'EXPIRED_DESTROYED') throw AppError.validation('该批次已到期销毁，不能再修改');
+      const deltaQty = newQty - current.remainingQty;
+      const saved = await tx.inventoryBatch.update({ where: { id: current.id }, data: { remainingQty: newQty, status, expiresAt } });
       if (deltaQty !== 0) {
         await tx.inventoryLog.create({
           data: {
             kitchenId,
-            ingredientId: batch.ingredientId,
-            batchId: batch.id,
+            ingredientId: current.ingredientId,
+            batchId: current.id,
             deltaQty,
             reason: 'MANUAL_ADJUST',
             operatorId: req.auth!.userId,
