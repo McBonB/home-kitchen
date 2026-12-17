@@ -25,7 +25,7 @@ COPY server/prisma ./prisma
 COPY server/src ./src
 COPY server/scripts ./scripts
 COPY shared /app/shared
-COPY data /app/data
+COPY data/catalog.json data/catalog.db /app/data/
 RUN mkdir -p /data/uploads && chown -R app:app /app /data
 USER app
 ENV DATABASE_URL="file:/data/kitchen.db" UPLOAD_DIR=/data/uploads TZ=Asia/Shanghai
