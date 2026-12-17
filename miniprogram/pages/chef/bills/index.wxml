@@ -21,6 +21,29 @@
     <view class="muted small">{{pendingTotal > 0 ? (view === 'receivable' ? '收到后点右侧勾选核销' : '等收账的大厨勾选核销，这里只能看') : '没有未完成的欠账，轻松～'}}</view>
   </view>
 
+  <!-- v2-02：一键 3:1 合成区 + 🧾 催账小票（只在「TA 欠我的」出现；「我欠 TA 的」严格只读） -->
+  <block wx:if="{{view === 'receivable'}}">
+    <view wx:if="{{convertible.length > 0}}" class="card convert">
+      <view class="row">
+        <view class="title">🔁 换个零钱（3 : 1，总额不变）</view>
+        <text class="muted small">3 拥抱 = 1 亲吻 · 3 亲吻 = 1 睡觉</text>
+      </view>
+      <view wx:for="{{convertible}}" wx:key="dinerId" class="convert-row">
+        <view class="convert-main">
+          <view class="convert-name">{{item.nickname}}</view>
+          <view class="muted small">🤗 {{item.hugCount}} · 😘 {{item.kissCount}} · {{item.equivalentText}}</view>
+        </view>
+        <view class="convert-btns">
+          <view wx:if="{{item.canHug}}" class="chip {{converting === item.dinerId + ':HUG' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="HUG" data-nickname="{{item.nickname}}" bindtap="onMerge">🤗3 → 😘1</view>
+          <view wx:if="{{item.canKiss}}" class="chip chip-kiss {{converting === item.dinerId + ':KISS' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="KISS" data-nickname="{{item.nickname}}" bindtap="onMerge">😘3 → 😴1</view>
+        </view>
+      </view>
+    </view>
+    <view class="card receipt-cta">
+      <button class="btn-ghost btn" disabled="{{receiptBusy}}" bindtap="onReceipt">🧾 {{receiptBusy ? '正在打印小票…' : '生成催账小票'}}</button>
+    </view>
+  </block>
+
   <view wx:if="{{loading}}" class="empty">加载中…</view>
   <view wx:elif="{{items.length === 0}}" class="card empty">{{view === 'receivable' ? '没有人欠你' : '你不欠任何人'}}</view>
 
@@ -35,13 +58,51 @@
       <view class="muted">{{item.dishSummary || '—'}}</view>
       <view wx:if="{{item.remark}}" class="muted">备注：{{item.remark}}</view>
     </view>
-    <!-- 核销勾选：只在「TA 欠我的」且后端允许时渲染；「我欠 TA 的」严格只读，没有任何按钮 -->
-    <view wx:if="{{item.showBox}}" class="verify {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" data-checked="{{item.checked}}" bindtap="onToggle">
-      <view class="box {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
-      <text class="verify-text">{{item.busy ? '处理中…' : item.checked ? '已核销' : '核销'}}</text>
+    <view class="bill-side">
+      <!-- v2-02：拆分 / 部分核销菜单（SLEEP/KISS 可向下拆；amount>=2 可部分核销） -->
+      <view wx:if="{{item.canSplit || item.canPartial}}" class="more {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" bindtap="onBillMore">⋯<text class="more-text">更多</text></view>
+      <!-- 核销勾选：只在「TA 欠我的」且后端允许时渲染；「我欠 TA 的」严格只读，没有任何按钮 -->
+      <view wx:if="{{item.showBox}}" class="verify {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" data-checked="{{item.checked}}" bindtap="onToggle">
+        <view class="box {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+        <text class="verify-text">{{item.busy ? '处理中…' : item.checked ? '已核销' : '核销'}}</text>
+      </view>
     </view>
   </view>
 
   <view class="card"><button class="btn-ghost btn" disabled="{{switching}}" bindtap="onBackDiner">😋 切回食客视角</button></view>
+
+  <!-- 部分核销：选择本次核销数量 -->
+  <view wx:if="{{partial.open}}" class="mask" bindtap="onPartialClose">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">部分核销</view>
+      <view class="muted small">{{partial.label}}</view>
+      <view class="slider-row">
+        <text class="slider-num">{{partial.value}}</text>
+        <slider class="slider" min="1" max="{{partial.max}}" step="1" value="{{partial.value}}" show-value bindchange="onPartialChange" />
+      </view>
+      <view class="sheet-btns">
+        <button class="btn-ghost btn" disabled="{{partial.busy}}" bindtap="onPartialClose">取消</button>
+        <button class="btn" disabled="{{partial.busy}}" bindtap="onPartialConfirm">{{partial.busy ? '处理中…' : '核销 ' + partial.value + ' 个'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 🧾 小票预览弹窗：遮罩 z-index 200 压住内嵌底部栏 -->
+  <view wx:if="{{receiptOpen}}" class="mask" bindtap="onReceiptClose">
+    <view class="sheet receipt-sheet" catchtap="noop">
+      <view class="sheet-title">🧾 催账小票</view>
+      <scroll-view scroll-y class="receipt-scroll">
+        <view wx:if="{{receiptBusy}}" class="empty">正在打印…</view>
+        <image wx:else class="receipt-img" src="{{receiptImg}}" mode="widthFix" bindtap="onPreviewReceipt" />
+      </scroll-view>
+      <view class="sheet-btns">
+        <button class="btn-ghost btn" disabled="{{receiptSaving || !receiptImg}}" bindtap="onSaveReceipt">{{receiptSaving ? '保存中…' : '保存到相册'}}</button>
+        <button class="btn" disabled="{{receiptSharing || !receiptImg}}" bindtap="onShareReceipt">发微信催账</button>
+      </view>
+      <view class="muted small sheet-tip">长按图片也可直接发送给 TA</view>
+    </view>
+  </view>
+  <!-- 离屏渲染用的 Canvas 2D 节点（不参与布局） -->
+  <canvas type="2d" id="receiptCanvas" class="receipt-canvas" />
 </view>
 <hk-tab-bar id="tabbar" />
