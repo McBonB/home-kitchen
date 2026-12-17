@@ -23,7 +23,8 @@ fi
 if [ -f "miniprogram/package.json" ]; then
   if [ -f "scripts/sync-shared.mjs" ]; then
     echo "[fac-check] checking shared/ ↔ miniprogram/shared/ sync and miniprogram import boundaries..."
-    node scripts/sync-shared.mjs --check --bundle
+    node scripts/sync-shared.mjs --check --bundle   # shared/*.ts 全量字节一致 + 72 图标资产完整性 + .ts/.js 零越界 import
+    node scripts/gen-ingredient-icons.mjs --check    # 图标 SVG 与统一风格生成结果一致（有效 SVG、无手改漂移）
   fi
   echo "[fac-check] running miniprogram typecheck..."
   npm --prefix miniprogram run typecheck

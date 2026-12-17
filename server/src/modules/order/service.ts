@@ -3,7 +3,7 @@ import { ERROR_CODES, ORDER_FLOW, type OrderStatus } from '../../../../shared/co
 import { AppError } from '../../lib/errors';
 import type { AuthContext } from '../../plugins/auth';
 import type { createOrderSchema } from './schema';
-import { safeJson } from '../menu/routes';
+import { safeJson } from '../menu/view';
 
 type CreateOrderInput = ReturnType<typeof createOrderSchema.parse>;
 const itemInclude: Prisma.OrderInclude = { items: true };

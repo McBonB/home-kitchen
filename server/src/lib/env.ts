@@ -40,6 +40,10 @@ export const env = {
   get wxAppsecret(): string {
     return process.env.WX_APPSECRET ?? '';
   },
+  /** 图片上传落盘目录；默认仓库根 uploads/（不进 Git）。测试与验收必须设成临时目录。 */
+  get uploadDir(): string | undefined {
+    return process.env.UPLOAD_DIR;
+  },
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   },

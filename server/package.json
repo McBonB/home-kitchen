@@ -16,12 +16,17 @@
     "db:export-catalog": "node --import tsx src/scripts/catalog-sync.ts export",
     "postinstall": "prisma generate"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
     "@prisma/client": "^6",
     "dotenv": "^16",
     "fastify": "^5",
     "jsonwebtoken": "^9",
+    "sharp": "^0.35.6",
     "zod": "^3"
   },
   "devDependencies": {

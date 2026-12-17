@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
 import type { PrismaClient } from '@prisma/client';
 import './lib/env';
 import { errorHandlerPlugin } from './plugins/error-handler';
@@ -6,6 +8,9 @@ import { authPlugin } from './plugins/auth';
 import { healthRoutes } from './modules/health/routes';
 import { authRoutes } from './modules/auth/routes';
 import { menuRoutes } from './modules/menu/routes';
+import { ingredientRoutes } from './modules/ingredient/routes';
+import { mediaRoutes } from './modules/media/routes';
+import { uploadDir } from './modules/media/service';
 import { orderRoutes } from './modules/order/routes';
 import { billRoutes } from './modules/bill/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
@@ -22,11 +27,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   errorHandlerPlugin(app);
   authPlugin(app, { prisma: opts.prisma });
 
+  // 上传目录以 /uploads/ 只读暴露（不开目录遍历）。目录已存在才挂 @fastify/static（它要求 root 真实存在）；
+  // 不在 buildApp 里建目录，单测/验收不设 UPLOAD_DIR 也不会在工作树里长出 uploads/（主服务启动时由 server.ts 建）
+  const uploads = uploadDir();
+  if (fs.existsSync(uploads)) {
+    await app.register(fastifyStatic, { root: uploads, prefix: '/uploads/', list: false, index: false, decorateReply: false });
+  } else {
+    app.get('/uploads/*', async (_req, reply) => reply.status(404).send({ ok: false, error: { code: 'NOT_FOUND', message: '图片不存在' } }));
+  }
   await app.register(
     async (v1) => {
       v1.register(healthRoutes, { prisma: opts.prisma });
       v1.register(authRoutes, { prisma: opts.prisma });
       v1.register(menuRoutes, { prisma: opts.prisma });
+      v1.register(ingredientRoutes, { prisma: opts.prisma });
+      await v1.register(mediaRoutes);
       v1.register(orderRoutes, { prisma: opts.prisma });
       v1.register(billRoutes, { prisma: opts.prisma });
       v1.register(kitchenRoutes, { prisma: opts.prisma });

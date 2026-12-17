@@ -155,7 +155,7 @@
       "id": "ing-oil",
       "name": "食用油",
       "unit": "毫升",
-      "iconKey": "oil",
+      "iconKey": "cooking-oil",
       "imageUrl": null,
       "storageZone": "SEASONING",
       "trackingMode": "STATUS",
