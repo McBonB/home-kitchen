@@ -1,0 +1,54 @@
+# 点菜 → 接单 → 仓库 → 账单（v1 主流程）
+
+对应规格 §2.1「点菜」、§2.2「接单 / 账单 / 仓库」、§3 支付规则、§5.3「订单与三联动 / 顾客账单 / 仓库」。
+**现状（P5 开工时）：`server/` 与 `miniprogram/` 还没合进来。** 下表的「接口」行在真服务形态（`server/package.json` 出现后）由 `verify-ctl.sh start` + `drive` 走；「小程序」行在微信开发者工具/真机里走。哪行走不通就照实记进 verdict 的「跳过的地图行」，不许改松标准。
+
+## 子功能
+
+| # | 形态 × 入口 | 怎么判断成了 |
+|---|---|---|
+| 1 | 后端起得来：`verify-ctl.sh start` → `GET /api/v1/health` | 200，`{ ok: true, … }`，临时库 `journal_mode = wal` |
+| 2 | 登录墙：无 token 打 `GET /menu`、`/bills`、`/orders`、`/kitchen/status`、`/coins/daily-status` | 都不是 200，回包 `{ ok:false, error:{ code:'UNAUTHORIZED', … } }` |
+| 3 | 入驻门：`POST /auth/join` 带错口令 | 不是 200，回包里没有 token |
+| 4 | 食客点菜：小程序「点菜」Tab 选菜 → `POST /orders`（带 `Idempotency-Key`） | 订单 `待接单`；同一幂等键重发不产生第二单（重复 → `409 IDEMPOTENCY_CONFLICT` 或原单）；按允许支付方式生成初始账单 |
+| 5 | 烹饪前加菜：`POST /orders/:id/items` | 只在进入「烹饪中」前成功；之后被拒 |
+| 6 | 大厨接单台：小程序「接单」Tab 点订单 → `GET /orders/:id/chef-view` | 一屏有：备注 + 菜谱步骤 + 「✅ 仓库已有 / 🛒 缺口需买」+ 本单账单；食客视角调它 → `403 FORBIDDEN_ROLE` |
+| 7 | 推进状态：`PATCH /orders/:id/status`（接单 → 备菜中 → 烹饪中 → 已开饭） | 接单时绑定 `creditorChefId`；仓库可用库存只算 `status='ACTIVE' AND remainingQty>0 AND expiresAt>NOW()`；盘差时扣到 0 止损并写 `InventoryLog`，不阻断 |
+| 8 | 仓库：小程序「仓库」Tab 手工入库 `POST /inventory/batches` | 四个分区卡片；临期置顶；过期批次立刻不显示 |
+| 9 | 支付方式配额：小程序「厨房」Tab 给成员分配 → `PATCH /chef/members/:userId/payment-methods` | 食客下单只能用被开放的 `COIN/HUG/KISS/SLEEP` |
+| 10 | 大厨改判本单账单：`PATCH /orders/:id/bill` | 金币自动退补；余额不够 → `400 INSUFFICIENT_COINS` |
+| 11 | 顾客账单：小程序「账单」Tab → `GET /bills?view=receivable` / `view=payable` | 「TA 欠我的」可勾选，「我欠 TA 的」只读；换算基数 `1 HUG=1、1 KISS=3、1 SLEEP=9` |
+| 12 | 核销：`PATCH /bills/:id/status` `PENDING ↔ COMPLETED` | 只有 `operatorId === bill.creditorChefId && operatorId !== bill.dinerId` 能勾；自己勾自己欠的 → `403 FORBIDDEN_SELF_BILL_VERIFY` |
+| 13 | 跨厨房：另一个 `kitchenId` 的 token 打上面任何带 id 的接口 | `403/404`，读不到也写不进 |
+| 14 | 小程序双视角：首页/个人页切到「大厨」 | 底部 `custom-tab-bar` 从 4 Tab 实时变 5 Tab（真机/开发者工具，替身盖不住，见 SKILL.md） |
+
+## 怎么到这里
+
+- 后端：在工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，然后 `drive`。端口在 `_tmp/evidence/server.env` 的 `PORT=`。
+- 小程序：微信开发者工具导入 `miniprogram/`，把 `services/api.ts` 的 baseURL 指到 `http://127.0.0.1:<PORT>/api/v1`；首页「家庭口令」输入 `verify-local-passcode`（`start` 写进环境的 `FAMILY_JOIN_PASSCODE`；微信登录走 `DEV_MOCK_WX_LOGIN=true`，不连真微信）。
+
+## 怎么操作
+
+```bash
+S=./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh
+$S start            # 等 health 200；PORT 在 _tmp/evidence/server.env
+$S doctor           # 体检；退出码写进 _tmp/evidence/doctor.verdict
+$S drive            # 第 1~3 行：health、登录墙、错口令；回包在 _tmp/evidence/runs/<时间>-drive/
+$S stop
+```
+
+第 4~13 行现在只能靠两样东西，走一行记一行：
+
+- `npm --prefix server run check` 里的 Vitest 真 SQLite 集成测试（`./scripts/fac-check.sh` 会跑，日志在 `_tmp/evidence/runs/<时间>-doctor/fac-check.log`）。测试没覆盖的行**不算走到**，写进「跳过的地图行」。
+- 手打接口：拿 token 的办法只有开发态 `POST /auth/wx-login`（`code` 映射固定测试 openid）→ `POST /auth/join`（对口令）。拿到 token 后照规格 §5.3 逐行打，回包存进 `_tmp/evidence/runs/`。
+
+## 容易看错的地方
+
+- 进程在 ≠ 能用。`start` 轮询到 `health` 200 才算；60 秒没到就退出非 0。
+- `doctor` 退出 0 只说明：跑的是这个工作树的代码、没连真服务、门禁过。**不等于功能验过**。
+- 跑的是别的目录的代码：`doctor` 查 pid 的工作目录和启动时的 HEAD；用了别的工作树或启动后又提交过，都会红。
+- 工作树里有 `server/.env` 或 `.env`：dotenv 会把它读进「隔离」进程，可能连真库。`doctor` 见到就红；挪走，别打开看。
+- `DEV_ALLOW_SELF_VERIFY=true` 时第 12 行的自销账会被放行——那是本地联调开关，验收环境里 `doctor` 见到就红。
+- 库存「有」≠ 可用：过期或 `remainingQty=0` 的批次在接单台必须出现在「缺口」而不是「已有」。
+- 金币账单不参与 3:1 换算；别拿金币单去合成。
+- `GET /bills` 是双视角同一个接口，靠 `view` 区分；只看一个 `view` 不算第 11 行走完。
