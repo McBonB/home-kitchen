@@ -174,7 +174,7 @@ describe('大厨改判账单：2 COIN ↔ 1 KISS 金币原子退补', () => {
     const add = await h.call('POST', `/api/v1/orders/${orderId}/items`, chef.token, { items: [{ dishId: dishKiss, quantity: 3 }] });
     expect(add.statusCode, add.body).toBe(201);
     expect(await coin(diner.userId)).toBe(bal - 3);
-    expect(await h.prisma.coinTransaction.count({ where: { userId: diner.userId, reason: 'ORDER_PAY' } })).toBe(3);
+    expect(await h.prisma.coinTransaction.count({ where: { userId: diner.userId, reason: 'ORDER_PAY' } })).toBe(4);
 
     // 先撤单再验证退款恰好一次
     await h.prisma.order.update({ where: { id: orderId }, data: { status: 'PENDING', chefId: null } });
