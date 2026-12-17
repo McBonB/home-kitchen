@@ -1,0 +1,35 @@
+{
+  "name": "home-kitchen-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "私家小馆 home-kitchen 后端：Fastify 5 + TypeScript + Prisma 6 + SQLite WAL",
+  "main": "src/server.ts",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "verify": "tsx src/server.ts",
+    "check": "prisma generate && tsc --noEmit && vitest run",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "prisma migrate deploy",
+    "db:import-catalog": "tsx src/scripts/catalog-sync.ts import",
+    "db:export-catalog": "tsx src/scripts/catalog-sync.ts export",
+    "postinstall": "prisma generate"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@prisma/client": "^6",
+    "dotenv": "^16",
+    "fastify": "^5",
+    "jsonwebtoken": "^9",
+    "zod": "^3"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9",
+    "@types/node": "^20",
+    "prisma": "^6",
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}

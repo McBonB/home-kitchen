@@ -1,0 +1,416 @@
+// 私家小馆（home-kitchen）数据模型 —— 设计规格书 §4，共 22 张 SQLite 实体表。
+// 所有业务表统一带 kitchenId 外键做多家庭隔离（User 自身不带厨房）。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 多家庭底座与成员 ============
+model Kitchen {
+  id                String               @id @default(cuid())
+  name              String
+  inviteCode        String?              @unique // 预留二期裂变
+  isDefault         Boolean              @default(false)
+  chefStatus        String               @default("OPEN") // OPEN | TIRED_QUICK_ONLY | STRIKE_SWAP
+  chefStatusNote    String?
+  rescueDiscountMode String              @default("DOWNGRADE_ONE") // DOWNGRADE_ONE | FREE | OFF
+  allowCoinDebt     Boolean              @default(true)
+  expiryDigestHour  Int                  @default(9)
+  webhookUrls       String               @default("[]") // JSON 数组
+  createdAt         DateTime             @default(now())
+
+  members            KitchenMember[]
+  categories         Category[]
+  dishes             Dish[]
+  wishes             DishWish[]
+  ingredients        Ingredient[]
+  inventoryBatches   InventoryBatch[]
+  inventoryLogs      InventoryLog[]
+  orders             Order[]
+  shoppingItems      ShoppingItem[]
+  dailyCoinClaims    DailyCoinClaim[]
+  bills              CustomerBill[]
+  billConversions    BillConversion[]
+  coinTransactions   CoinTransaction[]
+  reviews            Review[]
+  rewardItems        RewardItem[]
+  rewardRedemptions  RewardRedemption[]
+  notificationLogs   NotificationLog[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  openid    String   @unique
+  nickname  String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+
+  memberships KitchenMember[]
+}
+
+model KitchenMember {
+  id                  String   @id @default(cuid())
+  kitchenId           String
+  userId              String
+  currentRole         String   @default("DINER") // CHEF | DINER
+  coinBalance         Int      @default(0)
+  allowedPaymentTypes String   // JSON 数组，默认 ["COIN","HUG","KISS","SLEEP"]（应用层写入）
+  joinedAt            DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([kitchenId, userId])
+  @@index([kitchenId, currentRole])
+}
+
+// ============ 菜单、菜谱与许愿 ============
+model Category {
+  id        String   @id @default(cuid())
+  kitchenId String
+  name      String
+  slotType  String   @default("OTHER") // MEAT | VEGGIE | SOUP | STAPLE | DRINK | OTHER
+  sortOrder Int      @default(0)
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  dishes  Dish[]
+
+  @@unique([kitchenId, name])
+  @@index([kitchenId, sortOrder])
+}
+
+model Dish {
+  id                 String   @id @default(cuid())
+  kitchenId          String
+  categoryId          String
+  name               String
+  coverUrl           String?
+  cookMinutes        Int      @default(20)
+  defaultPaymentType String   @default("HUG") // COIN | HUG | KISS | SLEEP
+  defaultPrice       Int      @default(1)
+  tasteOptions       String   @default("[]") // JSON
+  orderCount         Int      @default(0)
+  avgRating          Float    @default(0)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  kitchen     Kitchen          @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  category    Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  ingredients DishIngredient[]
+  steps       RecipeStep[]
+  orderItems  OrderItem[]
+  wishes      DishWish[]
+  reviews     Review[]
+
+  @@index([kitchenId, categoryId, isActive])
+}
+
+model DishIngredient {
+  id           String  @id @default(cuid())
+  dishId       String
+  ingredientId String
+  quantity     Float   @default(1)
+  isOptional   Boolean @default(false)
+
+  dish       Dish       @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@unique([dishId, ingredientId])
+  @@index([ingredientId])
+}
+
+model RecipeStep {
+  id          String  @id @default(cuid())
+  dishId      String
+  stepOrder   Int
+  instruction String
+  imageUrl    String?
+
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@unique([dishId, stepOrder])
+}
+
+model DishWish {
+  id                 String    @id @default(cuid())
+  kitchenId          String
+  dinerId            String
+  dishName           String
+  referenceImageUrl  String?
+  bountyPaymentType  String    @default("HUG")
+  bountyAmount       Int       @default(1)
+  note               String?
+  status             String    @default("OPEN") // OPEN | ACCEPTED | DECLINED
+  chefReply          String?
+  convertedDishId    String?
+  createdAt          DateTime  @default(now())
+
+  kitchen        Kitchen       @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  convertedDish  Dish?         @relation(fields: [convertedDishId], references: [id])
+
+  @@index([kitchenId, status])
+  @@index([kitchenId, dinerId])
+}
+
+// ============ 食材图示与仓库 ============
+model Ingredient {
+  id                  String   @id @default(cuid())
+  kitchenId           String
+  name                String
+  unit                String   @default("份")
+  iconKey             String?
+  imageUrl            String?
+  storageZone         String   @default("FRIDGE") // FRIDGE | FREEZER | PANTRY | SEASONING
+  trackingMode        String   @default("BATCH") // BATCH | STATUS
+  defaultShelfLifeDays Int     @default(7)
+  expiryWarnDays      Int      @default(2)
+  stockStatus         String   @default("SUFFICIENT") // SUFFICIENT | LOW | OUT
+
+  kitchen         Kitchen           @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  dishIngredients DishIngredient[]
+  inventoryBatches InventoryBatch[]
+  inventoryLogs   InventoryLog[]
+  shoppingItems   ShoppingItem[]
+
+  @@unique([kitchenId, name])
+  @@index([kitchenId, storageZone])
+}
+
+model InventoryBatch {
+  id           String   @id @default(cuid())
+  kitchenId    String
+  ingredientId String
+  initialQty   Float    @default(0)
+  remainingQty Float    @default(0)
+  purchasedAt  DateTime @default(now())
+  expiresAt    DateTime
+  status       String   @default("ACTIVE") // ACTIVE | DEPLETED | EXPIRED_DESTROYED
+  createdAt    DateTime @default(now())
+
+  kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([kitchenId, ingredientId, status, expiresAt])
+}
+
+model InventoryLog {
+  id           String    @id @default(cuid())
+  kitchenId    String
+  ingredientId String
+  batchId      String?
+  deltaQty     Float     @default(0)
+  reason       String    @default("MANUAL_ADJUST") // PURCHASE_IN | MANUAL_IN | ORDER_DEDUCT | MANUAL_ADJUST | EXPIRED_DESTROYED
+  orderId      String?
+  operatorId   String?
+  note         String?
+  createdAt    DateTime  @default(now())
+
+  kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([kitchenId, ingredientId, createdAt])
+}
+
+// ============ 订单 ============
+model Order {
+  id                String    @id @default(cuid())
+  kitchenId         String
+  dinerId           String
+  chefId            String? // 接单大厨即收账大厨
+  mealType          String    @default("DINNER") // BREAKFAST | LUNCH | DINNER | SUPPER
+  status            String    @default("PENDING") // PENDING | PREPARING | COOKING | SERVED | CANCELLED
+  note              String?
+  inventoryDeducted Boolean   @default(false)
+  idempotencyKey    String?   @unique
+  createdAt         DateTime  @default(now())
+  servedAt          DateTime?
+
+  kitchen Kitchen      @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  items   OrderItem[]
+  bills   CustomerBill[]
+  reviews Review[]
+
+  @@index([kitchenId, status, createdAt])
+  @@index([kitchenId, dinerId])
+  @@index([kitchenId, chefId])
+}
+
+model OrderItem {
+  id                   String  @id @default(cuid())
+  orderId              String
+  dishId               String
+  dishNameSnapshot     String
+  paymentTypeSnapshot  String
+  unitPriceSnapshot    Int     @default(0)
+  isRescueSpecial      Boolean @default(false)
+  quantity             Int     @default(1)
+  tasteTags            String  @default("[]") // JSON
+  itemNote             String?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish  Dish  @relation(fields: [dishId], references: [id])
+
+  @@index([orderId])
+}
+
+// ============ 采购清单 ============
+model ShoppingItem {
+  id             String    @id @default(cuid())
+  kitchenId      String
+  ingredientId   String?
+  customName     String?
+  unit           String    @default("份")
+  neededQty      Float     @default(0)
+  actualBoughtQty Float?
+  shelfLifeDays  Int?
+  status         String    @default("PENDING") // PENDING | BOUGHT
+  source         String    @default("MANUAL") // AUTO_DEFICIT | SEASONING_LOW | MANUAL
+  createdAt      DateTime  @default(now())
+  boughtAt       DateTime?
+
+  kitchen    Kitchen     @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  ingredient Ingredient? @relation(fields: [ingredientId], references: [id])
+
+  @@index([kitchenId, status])
+}
+
+// ============ 四维支付与顾客账单 ============
+model DailyCoinClaim {
+  id        String   @id @default(cuid())
+  kitchenId String
+  userId    String
+  claimDate String // YYYY-MM-DD（东八区自然日）
+  amount    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@unique([kitchenId, userId, claimDate])
+}
+
+model CustomerBill {
+  id                 String    @id @default(cuid())
+  kitchenId          String
+  orderId            String?
+  dinerId            String // 欠账人
+  creditorChefId     String? // 收账大厨（待接单前为空）
+  paymentType        String    @default("HUG") // COIN | HUG | KISS | SLEEP
+  amount             Int       @default(1)
+  status             String    @default("PENDING") // PENDING | COMPLETED | CONVERTED | VOIDED
+  remark             String?
+  assignedByChefId   String?
+  completedByChefId  String?
+  completedAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  order   Order?  @relation(fields: [orderId], references: [id])
+
+  @@index([kitchenId, dinerId, creditorChefId, status])
+  @@index([kitchenId, orderId])
+}
+
+model BillConversion {
+  id             String   @id @default(cuid())
+  kitchenId      String
+  operatorChefId String
+  action         String // MERGE_UP | SPLIT_DOWN | PARTIAL_COMPLETE
+  sourceBillIds  String   @default("[]") // JSON
+  targetBillIds  String   @default("[]") // JSON
+  createdAt      DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, operatorChefId, createdAt])
+}
+
+model CoinTransaction {
+  id           String   @id @default(cuid())
+  kitchenId    String
+  userId       String
+  delta        Int      @default(0)
+  balanceAfter Int      @default(0)
+  reason       String   @default("DAILY_CLAIM") // DAILY_CLAIM | ORDER_PAY | ORDER_REFUND | REWARD_REDEEM | CHEF_ADJUST
+  refId        String?
+  createdAt    DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, userId, createdAt])
+}
+
+// ============ 打卡、奖励与通知 ============
+model Review {
+  id            String   @id @default(cuid())
+  kitchenId     String
+  orderId       String
+  dishId        String
+  dinerId       String
+  chefId        String?
+  rating        Int      @default(5) // 1~5
+  praiseTags    String   @default("[]") // JSON
+  comment       String?
+  photoUrl      String?
+  syncedToCover Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish    Dish    @relation(fields: [dishId], references: [id])
+
+  @@index([kitchenId, orderId])
+  @@index([kitchenId, dinerId, createdAt])
+  @@index([kitchenId, chefId])
+}
+
+model RewardItem {
+  id          String  @id @default(cuid())
+  kitchenId   String
+  title       String
+  description String?
+  coinCost    Int     @default(1)
+  isActive    Boolean @default(true)
+
+  kitchen     Kitchen           @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  redemptions RewardRedemption[]
+
+  @@index([kitchenId, isActive])
+}
+
+model RewardRedemption {
+  id              String    @id @default(cuid())
+  kitchenId       String
+  rewardItemId    String
+  dinerId         String
+  status          String    @default("PENDING") // PENDING | USED
+  verifiedByChefId String?
+  createdAt       DateTime  @default(now())
+  usedAt          DateTime?
+
+  kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  rewardItem RewardItem @relation(fields: [rewardItemId], references: [id])
+
+  @@index([kitchenId, dinerId, status])
+}
+
+model NotificationLog {
+  id           String   @id @default(cuid())
+  kitchenId    String
+  eventType    String
+  targetUserId String?
+  channel      String   @default("WEBHOOK")
+  payload      String   @default("{}") // JSON
+  status       String   @default("SENT") // SENT | FAILED
+  retryCount   Int      @default(0)
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, eventType, createdAt])
+}
