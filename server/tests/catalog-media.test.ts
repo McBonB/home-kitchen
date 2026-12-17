@@ -156,6 +156,15 @@ describe('72 个内置食材图标字典', () => {
     expect(normalizeIngredientName(' 有机 西红柿 ')).toBe('西红柿');
     expect(matchIngredientIcon('')).toBeNull();
     expect(matchIngredientIcon('量子纠缠液')).toBeNull();
+    // 归一化剥掉结尾数字后只剩单个拉丁字母的关键词（牛奶的「A2」→「a」）不做包含匹配
+    expect(normalizeIngredientName('A2')).toBe('a');
+    expect(matchIngredientIcon('维生素A')).toBeNull();
+    expect(matchIngredientIcon('bacon')?.iconKey).not.toBe('milk');
+    expect(matchIngredientIcon('A2牛奶')?.iconKey).toBe('milk');
+    expect(matchIngredientIcon('A2')?.iconKey).toBe('milk');
+    // 单个汉字关键词兜底不受影响
+    expect(matchIngredientIcon('鲷鱼')?.iconKey).toBe('fish');
+    expect(matchIngredientIcon('基围虾')?.iconKey).toBe('shrimp');
   });
 
   it('72 个图标的 preset.name 100% 精准匹配到自身；「面包/面条/粉丝/淀粉/泡打粉」不再错配', () => {

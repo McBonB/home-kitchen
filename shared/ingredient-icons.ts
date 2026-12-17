@@ -148,12 +148,19 @@ export function normalizeIngredientName(name: string): string {
 /** 归一化后只含单个汉字「面」「粉」这类泛字时不做包含匹配：它们既不是具体食材，也最容易造成错配（淀粉→粉丝、面包→面条）。 */
 const AMBIGUOUS_SINGLE_CHAR_KEYWORDS = new Set(['面', '粉']);
 
+/** 归一化后只剩单个拉丁字母的关键词（如牛奶的「A2」剥掉结尾数字后成了「a」）绝不参与包含匹配：
+ *  「维生素A」「bacon」都含字母 a，否则会被错配成牛奶。单个汉字（鱼 / 虾 / 蛋）仍是合法兜底词。 */
+function isGenericKeyword(kw: string): boolean {
+  return kw.length < 2 && !/[\u4e00-\u9fff]/.test(kw);
+}
+
 /**
  * 按名称自动匹配内置图标（严格单向、越来越宽松）：
  * 1) 归一化后与图标中文名完全相同 → 直接命中；
  * 2) 与某个关键词完全相同 → 命中（如「西红柿」→ tomato）；
  * 3) 名称包含的最长关键词（长度 ≥ 2，越长越具体，如「五花肉」>「猪肉」）；
- * 4) 最后才允许单字关键词兜底（如「鲷鱼」→ 鱼），但「面」「粉」这类泛字永不参与。
+ * 4) 最后才允许单个汉字关键词兜底（如「鲷鱼」→ 鱼），但「面」「粉」这类泛字与归一化后只剩单个拉丁字母的
+ *    关键词（「A2」→「a」）永不参与。
  * 命中不了返回 null（调用方应走分区默认图，绝不留白）。
  */
 export function matchIngredientIcon(name: string): IngredientIconPreset | null {
@@ -168,7 +175,7 @@ export function matchIngredientIcon(name: string): IngredientIconPreset | null {
   for (const icon of INGREDIENT_ICONS) {
     for (const k of icon.keywords) {
       const kw = normalizeIngredientName(k);
-      if (!kw || !n.includes(kw)) continue;
+      if (!kw || !n.includes(kw) || isGenericKeyword(kw)) continue;
       if (kw.length >= 2) {
         if (!best || kw.length > best.len) best = { icon, len: kw.length };
       } else if (!AMBIGUOUS_SINGLE_CHAR_KEYWORDS.has(kw) && !bestSingle) {
