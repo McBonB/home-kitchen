@@ -22,6 +22,7 @@ Page({
     activeCount: 0,
     inactiveCount: 0,
     addingCategory: false,
+    savingCategory: false,
     newCatName: '',
     slotLabels: SLOT_LABELS,
     slotIndex: SLOT_TYPES.length - 1,
@@ -101,14 +102,19 @@ Page({
     this.setData({ slotIndex: Number(e.detail.value) });
   },
   async onSaveCategory() {
+    // 重入守卫：连点两下只发一次 POST /categories，不会让用户先看到一个假的「分类已存在」
+    if (this.data.savingCategory) return;
     const name = this.data.newCatName.trim();
     if (!name) return void wx.showToast({ title: '先写分类名', icon: 'none' });
+    this.setData({ savingCategory: true });
     try {
       await api.createCategory({ name, slotType: SLOT_TYPES[this.data.slotIndex] });
       this.setData({ addingCategory: false, newCatName: '' });
       await this.refresh();
     } catch {
       /* Toast 已由 api 层处理 */
+    } finally {
+      this.setData({ savingCategory: false });
     }
   },
   onRenameCategory(e: WechatMiniprogram.TouchEvent<{ id: string }>) {

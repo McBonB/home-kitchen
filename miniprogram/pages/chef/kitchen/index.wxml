@@ -19,7 +19,7 @@
     <view wx:if="{{addingCategory}}" class="add-cat">
       <input class="inp" placeholder="分类名（如：快手菜）" value="{{newCatName}}" maxlength="20" bindinput="onNewCatName" />
       <picker range="{{slotLabels}}" value="{{slotIndex}}" bindchange="onPickSlot"><view class="inp picker">{{slotLabels[slotIndex]}}</view></picker>
-      <button class="btn sm" size="mini" bindtap="onSaveCategory">保存</button>
+      <button class="btn sm" size="mini" disabled="{{savingCategory}}" bindtap="onSaveCategory">保存</button>
     </view>
     <view class="cats">
       <view wx:for="{{categories}}" wx:key="id" class="cat">
