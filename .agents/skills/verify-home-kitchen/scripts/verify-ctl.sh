@@ -236,7 +236,7 @@ cmd_doctor() {
 
   # 5) 禁区文件没入库
   local forbidden
-  forbidden="$(git -C "$ROOT" ls-files | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/|(^|/)_tmp/' || true)"
+  forbidden="$(git -C "$ROOT" ls-files | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/|(^|/)_tmp/' || true)"
   [ -z "$forbidden" ] && ok "禁区文件（.env / kitchen.db / *.db-wal|shm / uploads/ / _tmp/）都没入库" || bad "这些禁区文件被 git 跟踪了：$forbidden"
 
   # 6) 设计规格里的硬词还在（防止顺手把红线删了）

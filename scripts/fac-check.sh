@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 echo "[fac-check] checking forbidden tracked files..."
-bad_files="$(git ls-files | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/' || true)"
+bad_files="$(git ls-files | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/' || true)"
 if [ -n "$bad_files" ]; then
   echo "[fac-check] ERROR: forbidden private/runtime files tracked in git:" >&2
   echo "$bad_files" >&2
