@@ -9,7 +9,9 @@
     "pages/chef/bills/index",
     "pages/chef/warehouse/index",
     "pages/chef/shopping/index",
-    "pages/chef/kitchen/index"
+    "pages/chef/kitchen/index",
+    "pages/chef/ingredient-manage/index",
+    "pages/chef/dish-edit/index"
   ],
   "window": {
     "navigationBarTitleText": "私家小馆",

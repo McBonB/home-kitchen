@@ -1,0 +1,1 @@
+.cover { display: block; flex-shrink: 0; background: #ffedd5; }

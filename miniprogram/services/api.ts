@@ -151,13 +151,28 @@ function unwrap<T>(res: WechatMiniprogram.RequestSuccessCallbackResult, opts: Re
   throw new ApiError(res.statusCode, payload);
 }
 
-function safeParse(s: string): { ok?: boolean; data?: unknown; error?: ApiErrorPayload } | null {
+function safeParse<T = unknown>(s: string): { ok?: boolean; data?: T; error?: ApiErrorPayload } | null {
   try {
-    return JSON.parse(s);
+    return JSON.parse(s) as { ok?: boolean; data?: T; error?: ApiErrorPayload } | null;
   } catch {
     return null;
   }
 }
+
+/** 把后端返回的站内图片地址（/uploads/…）拼成可访问的绝对地址；已是 http(s) 的原样返回 */
+export function resolveMediaUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  if (/^https?:\/\//.test(url)) return url;
+  if (url.startsWith('/uploads/')) {
+    const base = getBaseUrl().replace(/\/api\/v1\/?$/, '');
+    return `${base}${url}`;
+  }
+  if (url.startsWith('/assets/')) return url;
+  return url;
+}
+
+/** 服务端上传目录的站内路径前缀（后端 POST /media/upload 的 url 都以它开头） */
+export const UPLOAD_URL_PREFIX = '/uploads/';
 
 // ---------- 类型（与后端 /api/v1 契约对应，本件只用到最薄闭环的部分） ----------
 export interface Me {
@@ -182,9 +197,37 @@ export interface MenuDish {
 }
 export interface Menu {
   kitchen: { id: string; name: string; chefStatus: string; chefStatusNote: string | null };
-  categories: Array<{ id: string; name: string; slotType: string; sortOrder: number }>;
+  categories: MenuCategory[];
   dishes: MenuDish[];
 }
+export interface MenuCategory { id: string; name: string; slotType: string; sortOrder: number }
+export interface Ingredient {
+  id: string;
+  name: string;
+  unit: string;
+  iconKey: string | null;
+  imageUrl: string | null;
+  storageZone: string;
+  trackingMode: string;
+  defaultShelfLifeDays: number;
+  expiryWarnDays: number;
+  stockStatus: string;
+  dishCount: number;
+}
+export type IngredientInput = Omit<Ingredient, 'id' | 'stockStatus' | 'dishCount'>;
+export interface DishIngredient { id: string; ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; quantity: number; isOptional: boolean }
+export interface RecipeStep { id: string; stepOrder: number; instruction: string; imageUrl: string | null }
+export interface DishDetail {
+  id: string; kitchenId: string; categoryId: string; categoryName: string | null; slotType: string | null; name: string; coverUrl: string | null;
+  cookMinutes: number; defaultPaymentType: string; defaultPrice: number; tasteOptions: string[]; isActive: boolean; createdAt: string;
+  ingredients: DishIngredient[]; steps: RecipeStep[];
+}
+export interface DishIngredientInput { ingredientId: string; quantity: number; isOptional: boolean }
+export interface RecipeStepInput { instruction: string; imageUrl: string | null }
+export type DishInput = Omit<DishDetail, 'id' | 'kitchenId' | 'categoryName' | 'slotType' | 'createdAt' | 'ingredients' | 'steps'> & {
+  ingredients: DishIngredientInput[]; steps: RecipeStepInput[];
+};
+export interface UploadedMedia { url: string; width: number; height: number; size: number }
 export interface OrderItem {
   id: string;
   dishId: string;
@@ -235,6 +278,20 @@ export const api = {
   updateOrderStatus: (id: string, status: string) =>
     request<{ order: Order }>(`/orders/${id}/status`, { method: 'PATCH', data: { status } }),
   kitchenStatus: () => request<{ id: string; name: string; chefStatus: string; chefStatusNote: string | null }>('/kitchen/status'),
+  // ---------- 菜单 / 分类 / 菜品 / 原材料 ----------
+  menuWithInactive: () => request<Menu>('/menu?includeInactive=true'),
+  categories: () => request<{ items: MenuCategory[] }>('/categories'),
+  createCategory: (data: { name: string; slotType?: string; sortOrder?: number }) => request<MenuCategory>('/categories', { method: 'POST', data }),
+  updateCategory: (id: string, data: Partial<{ name: string; slotType: string; sortOrder: number }>) => request<MenuCategory>(`/categories/${id}`, { method: 'PATCH', data }),
+  deleteCategory: (id: string) => request<{ id: string }>(`/categories/${id}`, { method: 'DELETE' }),
+  dish: (id: string) => request<DishDetail>(`/dishes/${id}`),
+  createDish: (data: DishInput) => request<DishDetail>('/dishes', { method: 'POST', data }),
+  updateDish: (id: string, data: Partial<DishInput>) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
+  deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
+  ingredients: (q: { storageZone?: string; trackingMode?: string; q?: string } = {}) =>
+    request<{ items: Ingredient[] }>(`/ingredients?${Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&')}`),
+  createIngredient: (data: IngredientInput) => request<Ingredient>('/ingredients', { method: 'POST', data }),
+  updateIngredient: (id: string, data: Partial<IngredientInput>) => request<Ingredient>(`/ingredients/${id}`, { method: 'PATCH', data }),
   dailyCoinStatus: () => request<{ claimDate: string; claimed: boolean; amount: number; coinBalance: number }>('/coins/daily-status'),
 };
 
@@ -254,6 +311,36 @@ export async function joinWithPreToken(preToken: string, passcode: string, role:
   const body = res.data as { ok?: boolean; data?: { token: string; kitchenId: string; currentRole: Role; user: { id: string } }; error?: ApiErrorPayload };
   if (res.statusCode === 200 && body?.ok && body.data?.token) return body.data;
   throw new ApiError(res.statusCode, body?.error ?? { code: 'HTTP_ERROR', message: `入驻失败（${res.statusCode}）` });
+}
+
+/**
+ * 图片上传：POST /media/upload（multipart 字段 file）。自动带 JWT；401 先静默续登再重试一次；
+ * 后端统一压缩成 WebP，返回 { url: "/uploads/YYYY-MM/<uuid>.webp", width, height, size }。
+ */
+export async function uploadMedia(filePath: string): Promise<UploadedMedia> {
+  const doUpload = (token: string) =>
+    new Promise<WechatMiniprogram.UploadFileSuccessCallbackResult>((resolve, reject) =>
+      wx.uploadFile({ url: `${getBaseUrl()}/media/upload`, filePath, name: 'file', header: { authorization: `Bearer ${token}` }, success: resolve, fail: reject }),
+    );
+  let res: WechatMiniprogram.UploadFileSuccessCallbackResult;
+  try {
+    res = await doUpload(getToken());
+  } catch {
+    wx.showToast({ title: '网络不给力，稍后再试', icon: 'none' });
+    throw new ApiError(0, { code: 'NETWORK_ERROR', message: '网络不给力，稍后再试' });
+  }
+  if (res.statusCode === 401) {
+    if (await silentRelogin()) res = await doUpload(getToken());
+    else {
+      setToken('');
+      throw new ApiError(401, { code: 'UNAUTHORIZED', message: '请先入驻小馆' });
+    }
+  }
+  const body = typeof res.data === 'string' ? safeParse<UploadedMedia>(res.data) : (res.data as { ok?: boolean; data?: UploadedMedia; error?: ApiErrorPayload } | null);
+  if (res.statusCode >= 200 && res.statusCode < 300 && body?.ok && body.data) return body.data;
+  const payload: ApiErrorPayload = body?.error ?? { code: 'HTTP_ERROR', message: `上传失败（${res.statusCode}）` };
+  wx.showToast({ title: payload.message, icon: 'none' });
+  throw new ApiError(res.statusCode, payload);
 }
 
 /** 视角切换后落到对应首页 */

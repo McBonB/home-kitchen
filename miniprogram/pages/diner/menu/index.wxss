@@ -5,6 +5,8 @@
 .cat.on { color: #c2410c; background: #fff7ed; font-weight: 600; }
 .dishes { flex: 1; }
 .dish { margin: 12rpx; padding: 20rpx; }
+.dish .row { gap: 16rpx; }
+.dish-main { flex: 1; min-width: 0; }
 .stepper { display: flex; align-items: center; }
 .step { color: #c2410c; background: #ffedd5; line-height: 2; }
 .num { min-width: 48rpx; text-align: center; }
