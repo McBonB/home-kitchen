@@ -1,9 +1,11 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { ERROR_CODES, ORDER_FLOW, PAYMENT_TYPES, type OrderStatus, type PaymentType } from '../../../../shared/constants';
+import { ERROR_CODES, INTIMATE_BASE, ORDER_FLOW, PAYMENT_TYPES, type OrderStatus, type PaymentType } from '../../../../shared/constants';
 import { AppError } from '../../lib/errors';
 import type { AuthContext } from '../../plugins/auth';
 import type { NotifyService } from '../notify/service';
 import { getActiveInventoryMap } from '../inventory/service';
+import { deductInventoryFifo, type DeductResult } from '../inventory/fifo';
+import { isDishRescueEligibleNow, rescuePriceFor } from '../menu/rescue';
 import { allowCoinDebtOf, chargeCoins, parseAllowedTypes, refundCoins } from '../coin/service';
 import { assertBillVerifyAllowed } from '../bill/service';
 import { safeJson } from '../menu/view';
@@ -35,13 +37,14 @@ export function assertDishesBelongToKitchen<T extends { id: string; kitchenId: s
 export function normalizeOrderPayload(p: {
   mealType?: string;
   note?: string | null;
-  items: Array<{ dishId: string; quantity: number; tasteTags?: string[]; itemNote?: string | null }>;
+  items: Array<{ dishId: string; quantity: number; tasteTags?: string[]; itemNote?: string | null; isRescueSpecial?: boolean }>;
 }): string {
   const items = p.items.map((i) => ({
     dishId: i.dishId,
     quantity: i.quantity,
     tasteTags: [...(i.tasteTags ?? [])],
     itemNote: i.itemNote ?? '',
+    isRescueSpecial: i.isRescueSpecial ?? false,
   }));
   // 同一组菜不分先后顺序（连续点两下同一道菜与一次点两份视为不同：份数不同）；按内容排序后比对
   items.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
@@ -50,7 +53,7 @@ export function normalizeOrderPayload(p: {
 
 type PayloadShape = {
   mealType: string; note: string | null;
-  items: Array<{ dishId: string; quantity: number; tasteTags: string; itemNote: string | null }>;
+  items: Array<{ dishId: string; quantity: number; tasteTags: string; itemNote: string | null; isRescueSpecial?: boolean }>;
 };
 
 /** 已落库订单的规范化载荷（与 normalizeOrderPayload 同一口径）。 */
@@ -96,19 +99,87 @@ async function loadDishes(tx: Tx, auth: AuthContext, items: ItemInput[]) {
 }
 
 type ItemCreate = Omit<Prisma.OrderItemCreateWithoutOrderInput, 'dish'> & { dishId: string };
-function itemCreateData(byId: Awaited<ReturnType<typeof loadDishes>>, items: ItemInput[], paymentType: string): ItemCreate[] {
-  return items.map((i) => {
+
+const isIntimate = (t: string) => t === 'HUG' || t === 'KISS' || t === 'SLEEP';
+
+/** 亲密货币下单折算：把 base 基数按目标单位 greedy 拆成若干张账单（不够一个目标单位的向下一级兜底），总基数 100% 守恒。 */
+export function splitIntimateBase(target: PaymentType, base: number): Array<{ paymentType: PaymentType; amount: number }> {
+  const ladder: PaymentType[] = target === 'SLEEP' ? ['SLEEP', 'KISS', 'HUG'] : target === 'KISS' ? ['KISS', 'HUG'] : ['HUG'];
+  const parts: Array<{ paymentType: PaymentType; amount: number }> = [];
+  let left = base;
+  for (const t of ladder) {
+    const unit = (INTIMATE_BASE as Record<string, number>)[t];
+    const n = Math.floor(left / unit);
+    if (n > 0) { parts.push({ paymentType: t, amount: n }); left -= n * unit; }
+  }
+  return parts;
+}
+
+type BillPart = { paymentType: PaymentType; amount: number };
+/** 一行菜品的计价结果：快照（type/单价/是否特惠）+ 落到哪些账单 + 备注 */
+interface PricedItem { snapshotType: PaymentType; snapshotPrice: number; isRescueSpecial: boolean; parts: BillPart[]; remark: string | null }
+
+/**
+ * 计价规则（按行）：
+ * 1. 命中急救区特惠（下单瞬间实时重验通过）→ 按特惠支付方式 / 价格快照；
+ * 2. 非特惠，菜品默认是亲密货币、食客选的也是亲密货币且不同 → 按 INTIMATE_BASE 折算（如 1 KISS 选 HUG 记 3 HUG；4 HUG 选 KISS 记 1 KISS + 1 HUG）；
+ * 3. 其余：按本单支付方式 × 菜品默认价（与 v1 一致）。
+ */
+function priceItem(d: { defaultPaymentType: string; defaultPrice: number }, quantity: number, paymentType: PaymentType, rescue: { paymentType: PaymentType; price: number } | null): PricedItem {
+  if (rescue) return { snapshotType: rescue.paymentType, snapshotPrice: rescue.price, isRescueSpecial: true, parts: [{ paymentType: rescue.paymentType, amount: rescue.price * quantity }], remark: null };
+  const dishType = d.defaultPaymentType as PaymentType;
+  const BASE = INTIMATE_BASE as Record<string, number>;
+  // 向下换（目标单位更小）总能整拆；向上换至少能凑出 1 个目标单位时折算（4 HUG 选 KISS → 1 KISS + 1 HUG）。
+  // 向上却连 1 个目标单位都不够（1 KISS 选 SLEEP）保持 v1 口径（按本单支付方式 × 默认价），不做半张账单。
+  const convertible = dishType in INTIMATE_BASE && isIntimate(paymentType) && dishType !== paymentType
+    && (BASE[paymentType] < BASE[dishType] || d.defaultPrice * quantity * BASE[dishType] >= BASE[paymentType]);
+  if (convertible) {
+    const base = d.defaultPrice * quantity * BASE[dishType];
+    const parts = splitIntimateBase(paymentType, base);
+    const first = parts[0]!;
+    return {
+      snapshotType: first.paymentType,
+      snapshotPrice: Math.round((base / quantity / (INTIMATE_BASE as Record<string, number>)[first.paymentType]) * 100) / 100,
+      isRescueSpecial: false,
+      parts,
+      remark: `下单折算：${d.defaultPrice} ${dishType} × ${quantity} → ${parts.map((p) => `${p.amount} ${p.paymentType}`).join(' + ')}`,
+    };
+  }
+  return { snapshotType: paymentType, snapshotPrice: d.defaultPrice, isRescueSpecial: false, parts: [{ paymentType, amount: d.defaultPrice * quantity }], remark: null };
+}
+
+function itemCreateData(byId: Awaited<ReturnType<typeof loadDishes>>, items: ItemInput[], priced: PricedItem[]): ItemCreate[] {
+  return items.map((i, idx) => {
     const d = byId.get(i.dishId)!;
+    const p = priced[idx];
     return {
       dishId: d.id,
       dishNameSnapshot: d.name,
-      paymentTypeSnapshot: paymentType,
-      unitPriceSnapshot: d.defaultPrice,
+      paymentTypeSnapshot: p.snapshotType,
+      unitPriceSnapshot: p.snapshotPrice,
+      isRescueSpecial: p.isRescueSpecial,
       quantity: i.quantity,
       tasteTags: JSON.stringify(i.tasteTags),
       itemNote: i.itemNote,
     };
   });
+}
+
+/** 把每行菜的账单碎片按支付方式聚合 → 每种一张账单（同一方式只建一张，备注保留折算说明）。 */
+async function createBillsForPricedItems(tx: Tx, p: { kitchenId: string; dinerId: string; orderId: string; allowCoinDebt: boolean }, priced: PricedItem[]): Promise<string[]> {
+  const agg = new Map<PaymentType, { amount: number; remarks: string[] }>();
+  for (const pr of priced) for (const part of pr.parts) {
+    const cur = agg.get(part.paymentType) ?? { amount: 0, remarks: [] };
+    cur.amount += part.amount;
+    if (pr.remark && !cur.remarks.includes(pr.remark)) cur.remarks.push(pr.remark);
+    agg.set(part.paymentType, cur);
+  }
+  const ids: string[] = [];
+  for (const [paymentType, v] of agg) {
+    if (v.amount <= 0 && paymentType !== 'COIN') continue;
+    ids.push(await createBillInTx(tx, { ...p, paymentType, amount: v.amount, remark: v.remarks.length ? v.remarks.join('；') : null }));
+  }
+  return ids;
 }
 
 /** 在事务内建本单账单：COIN 先查赊账规则再扣币并直落 COMPLETED；其余落 PENDING；creditorChefId 待接单回填。 */
@@ -165,11 +236,13 @@ async function findOrder(prisma: PrismaClient | Tx, auth: AuthContext, orderId: 
   return order;
 }
 
+export interface CreateOrderResult { order: PayloadShape & { id: string; kitchenId: string; dinerId: string }; replayed: boolean; rescueFallbackDishIds: string[]; conversion: Array<{ dishId: string; from: string; to: string }> }
+
 /** 下单：强带 kitchenId 校验菜品；Idempotency-Key 防重单（同键同体返原单，同键异体 409）；订单、快照与初始账单在同一事务落下。 */
-export async function createOrder(prisma: PrismaClient, auth: AuthContext, input: CreateOrderInput, idempotencyKey?: string, notify?: NotifyService) {
+export async function createOrder(prisma: PrismaClient, auth: AuthContext, input: CreateOrderInput, idempotencyKey?: string, notify?: NotifyService): Promise<CreateOrderResult> {
   if (idempotencyKey) {
     const existing = await prisma.order.findUnique({ where: { idempotencyKey }, include: itemInclude });
-    if (existing) return replayOrConflict(auth, input, existing);
+    if (existing) return { ...replayOrConflict(auth, input, existing), rescueFallbackDishIds: [], conversion: [] };
   }
   // 解析本单支付方式：请求明确指定 > 首道菜默认
   const byId = await loadDishes(prisma, auth, input.items);
@@ -178,7 +251,24 @@ export async function createOrder(prisma: PrismaClient, auth: AuthContext, input
     input.paymentType ?? ((PAYMENT_TYPES as readonly string[]).includes(firstDish.defaultPaymentType) ? (firstDish.defaultPaymentType as PaymentType) : null);
   if (!paymentType) throw AppError.validation('菜品未配置合法的默认支付方式');
   await assertPaymentTypeAllowed(prisma, auth, paymentType);
-  const amount = input.items.reduce((s, i) => s + byId.get(i.dishId)!.defaultPrice * i.quantity, 0);
+
+  // 🔥 急救区：下单瞬间实时重验（模式没关 + 该菜此刻仍命中未过期的临期批次）；重验不过自动回退原价，绝不做幽灵特惠
+  const kitchen = await prisma.kitchen.findUnique({ where: { id: auth.kitchenId }, select: { rescueDiscountMode: true } });
+  const mode = kitchen?.rescueDiscountMode ?? 'OFF';
+  const rescueFallbackDishIds: string[] = [];
+  const priced: PricedItem[] = [];
+  const conversion: CreateOrderResult['conversion'] = [];
+  for (const i of input.items) {
+    const d = byId.get(i.dishId)!;
+    let rescue: { paymentType: PaymentType; price: number } | null = null;
+    if (i.isRescueSpecial) {
+      if (await isDishRescueEligibleNow(prisma, auth.kitchenId, d.id, mode)) rescue = rescuePriceFor(mode, d);
+      else rescueFallbackDishIds.push(d.id);
+    }
+    const p = priceItem(d, i.quantity, paymentType, rescue);
+    if (p.remark) conversion.push({ dishId: d.id, from: `${d.defaultPrice} ${d.defaultPaymentType}×${i.quantity}`, to: p.parts.map((x) => `${x.amount} ${x.paymentType}`).join(' + ') });
+    priced.push(p);
+  }
 
   try {
     const order = await prisma.$transaction(async (tx) => {
@@ -190,25 +280,23 @@ export async function createOrder(prisma: PrismaClient, auth: AuthContext, input
           note: input.note,
           idempotencyKey: idempotencyKey ?? null,
           status: 'PENDING',
-          items: { create: itemCreateData(byId, input.items, paymentType).map(({ dishId, ...rest }) => ({ ...rest, dish: { connect: { id: dishId } } })) },
+          items: { create: itemCreateData(byId, input.items, priced).map(({ dishId, ...rest }) => ({ ...rest, dish: { connect: { id: dishId } } })) },
         },
         include: itemInclude,
       });
       for (const i of input.items) {
         await tx.dish.update({ where: { id: i.dishId }, data: { orderCount: { increment: i.quantity } } });
       }
-      await createBillInTx(tx, {
-        kitchenId: auth.kitchenId, dinerId: auth.userId, orderId: created.id, paymentType, amount, allowCoinDebt: await allowCoinDebtOf(tx, auth.kitchenId),
-      });
+      await createBillsForPricedItems(tx, { kitchenId: auth.kitchenId, dinerId: auth.userId, orderId: created.id, allowCoinDebt: await allowCoinDebtOf(tx, auth.kitchenId) }, priced);
       return created;
     });
     void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_CREATED', auth.userId);
-    return { order, replayed: false };
+    return { order, replayed: false, rescueFallbackDishIds, conversion };
   } catch (e) {
     // 并发同键：唯一约束兜底，回读原单
     if (idempotencyKey && (e as { code?: string }).code === 'P2002') {
       const existing = await prisma.order.findUnique({ where: { idempotencyKey }, include: itemInclude });
-      if (existing) return replayOrConflict(auth, input, existing);
+      if (existing) return { ...replayOrConflict(auth, input, existing), rescueFallbackDishIds: [], conversion: [] };
       throw AppError.conflict(ERROR_CODES.IDEMPOTENCY_CONFLICT, '幂等键已被使用');
     }
     throw e;
@@ -272,19 +360,22 @@ export async function addOrderItems(prisma: PrismaClient, auth: AuthContext, ord
       const { count } = await tx.order.updateMany({ where: { id: order.id, kitchenId: auth.kitchenId, status: order.status }, data: { status: order.status } });
       if (count !== 1) throw AppError.validation('订单状态已变化，请刷新后重试');
       const byId = await loadDishes(tx, auth, input.items);
-      const paymentType = order.items[0]?.paymentTypeSnapshot ?? 'HUG';
-      await tx.orderItem.createMany({ data: itemCreateData(byId, input.items, paymentType).map((d) => ({ ...d, orderId: order.id })) });
+      const paymentType = (order.items[0]?.paymentTypeSnapshot ?? 'HUG') as PaymentType;
+      // 加菜沿用 v1 口径：按本单支付方式 × 菜品默认价（折算只在下单时做一次）
+      const priced = input.items.map((i) => ({ ...priceItem(byId.get(i.dishId)!, i.quantity, paymentType, null), parts: [{ paymentType, amount: byId.get(i.dishId)!.defaultPrice * i.quantity }] }));
+      await tx.orderItem.createMany({ data: itemCreateData(byId, input.items, priced).map((d) => ({ ...d, orderId: order.id })) });
       for (const i of input.items) await tx.dish.update({ where: { id: i.dishId }, data: { orderCount: { increment: i.quantity } } });
-      const added = input.items.reduce((s, i) => s + byId.get(i.dishId)!.defaultPrice * i.quantity, 0);
+      const allowCoinDebt = await allowCoinDebtOf(tx, auth.kitchenId);
       const bills = await tx.customerBill.findMany({ where: { orderId: order.id, kitchenId: auth.kitchenId, status: { in: ['PENDING', 'COMPLETED'] } } });
-      if (bills.length === 0) {
-        await createBillInTx(tx, { kitchenId: auth.kitchenId, dinerId: order.dinerId, orderId: order.id, paymentType, amount: added, allowCoinDebt: await allowCoinDebtOf(tx, auth.kitchenId) });
-        return;
+      const parts: BillPart[] = [];
+      for (const pr of priced) for (const part of pr.parts) {
+        const b = bills.find((x) => x.paymentType === part.paymentType);
+        if (b) {
+          await tx.customerBill.update({ where: { id: b.id }, data: { amount: { increment: part.amount } } });
+          if (b.paymentType === 'COIN') await chargeCoins(tx, { kitchenId: auth.kitchenId, userId: order.dinerId, amount: part.amount, refId: b.id, allowCoinDebt });
+        } else parts.push(part);
       }
-      for (const b of bills) {
-        await tx.customerBill.update({ where: { id: b.id }, data: { amount: { increment: added } } });
-        if (b.paymentType === 'COIN') await chargeCoins(tx, { kitchenId: auth.kitchenId, userId: order.dinerId, amount: added, refId: b.id, allowCoinDebt: await allowCoinDebtOf(tx, auth.kitchenId) });
-      }
+      if (parts.length) await createBillsForPricedItems(tx, { kitchenId: auth.kitchenId, dinerId: order.dinerId, orderId: order.id, allowCoinDebt }, [{ parts, remark: null } as PricedItem]);
   });
   void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_ITEMS_ADDED', order.dinerId);
   const fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: itemInclude });
@@ -324,17 +415,45 @@ export function presentOrder(o: PayloadShape & { id: string }) {
   return { ...o, items: o.items.map((it) => ({ ...it, tasteTags: safeJson<string[]>(it.tasteTags, []) })) };
 }
 
+export interface PlannedConsumption { ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; plannedQty: number; availableQty: number }
+
+/** 本单计划实耗（只算 BATCH 食材；常备调料不扣批次），对照仓库有效可用量。 */
+async function plannedConsumptions(db: PrismaClient | Tx, auth: { kitchenId: string }, order: { id: string; items: Array<{ quantity: number; dish: { ingredients: Array<{ ingredientId: string; quantity: number }> } }> }): Promise<PlannedConsumption[]> {
+  const required = new Map<string, number>();
+  for (const it of order.items) for (const di of it.dish.ingredients) required.set(di.ingredientId, round((required.get(di.ingredientId) ?? 0) + Number(di.quantity) * it.quantity));
+  if (required.size === 0) return [];
+  const ingredients = await db.ingredient.findMany({ where: { id: { in: [...required.keys()] }, kitchenId: auth.kitchenId, trackingMode: 'BATCH' } });
+  const inventory = await getActiveInventoryMap(db as PrismaClient, auth.kitchenId, new Date());
+  return ingredients.map((ing) => ({
+    ingredientId: ing.id, name: ing.name, unit: ing.unit, iconKey: ing.iconKey, imageUrl: ing.imageUrl,
+    plannedQty: round(required.get(ing.id) ?? 0), availableQty: round(inventory.get(ing.id)?.totalQty ?? 0),
+  }));
+}
+
+export interface DeductOption { deductInventory?: boolean; consumptions?: Array<{ ingredientId: string; qty: number }> }
+
 /**
  * 大厨推进状态：PENDING → PREPARING → COOKING → SERVED，首次接单绑定 chefId 并回填 creditorChefId，SERVED 记 servedAt。
  * 用条件更新（where 带「当前状态」）保证两个大厨并发推进同一单只有一个成功；落空的那一个说明状态已被别人推进 → 400。
+ * FIFO 扣库：推到 COOKING / SERVED 且显式 deductInventory=true（或传了 consumptions）时，在同一事务内按 expiresAt ASC 扣库；
+ * 已扣过库再扣 → 409 INVENTORY_ALREADY_DEDUCTED；不传 deductInventory 的调用完全不碰库存（兼容 v1）。
  */
-export async function updateOrderStatus(prisma: PrismaClient, auth: AuthContext, orderId: string, next: OrderStatus, notify?: NotifyService) {
+export async function updateOrderStatus(prisma: PrismaClient, auth: AuthContext, orderId: string, next: OrderStatus, notify?: NotifyService, deduct: DeductOption = {}) {
   const order = await findOrder(prisma, auth, orderId);
   const idx = ORDER_FLOW.indexOf(order.status as OrderStatus);
   const expected = idx >= 0 && idx + 1 < ORDER_FLOW.length ? ORDER_FLOW[idx + 1] : null;
   if (!expected || next !== expected) {
     throw AppError.validation(`订单当前为 ${STATUS_LABEL[order.status] ?? order.status}，只能推进到 ${expected ? STATUS_LABEL[expected] : '（已完结，不可推进）'}`);
   }
+  const wantsDeduct = deduct.deductInventory === true || (deduct.consumptions?.length ?? 0) > 0;
+  if (wantsDeduct && next !== 'COOKING' && next !== 'SERVED') throw AppError.validation('只有推进到「烹饪中 / 已开饭」时才能扣库');
+  // 已扣过库再要求扣库：绝不重扣（状态推进本身也别做，让大厨刷新后用不带扣库的调用）
+  if (wantsDeduct && order.inventoryDeducted) throw AppError.conflict(ERROR_CODES.INVENTORY_ALREADY_DEDUCTED, '这单已经扣过库了，不能重复扣');
+
+  const items = deduct.consumptions
+    ? deduct.consumptions.filter((c) => c.qty > 0).map((c) => ({ ingredientId: c.ingredientId, qty: c.qty }))
+    : null;
+  let deduction: DeductResult | null = null;
   await prisma.$transaction(async (tx) => {
     const data: Prisma.OrderUpdateInput = { status: next };
     if (next === 'PREPARING' && !order.chefId) data.chefId = auth.userId;
@@ -345,9 +464,25 @@ export async function updateOrderStatus(prisma: PrismaClient, auth: AuthContext,
     if (next === 'PREPARING') {
       await tx.customerBill.updateMany({ where: { orderId: order.id, kitchenId: auth.kitchenId, creditorChefId: null }, data: { creditorChefId: auth.userId } });
     }
+    if (wantsDeduct) {
+      let deductItems = items;
+      if (!deductItems) {
+        // 未传 consumptions：按本单配料总需求汇总（只算 BATCH 食材）
+        const full = await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: { include: { dish: { include: { ingredients: true } } } } } });
+        deductItems = (await plannedConsumptions(tx, auth, full)).map((p) => ({ ingredientId: p.ingredientId, qty: p.plannedQty }));
+      } else if (deductItems.length) {
+        // 微调明细里的 ingredientId 必须是本单的 BATCH 配料（防越权扣别的食材）
+        const full = await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: { items: { include: { dish: { include: { ingredients: true } } } } } });
+        const planned = new Set((await plannedConsumptions(tx, auth, full)).map((p) => p.ingredientId));
+        const bad = deductItems.find((c) => !planned.has(c.ingredientId));
+        if (bad) throw AppError.validation('实耗明细里有不属于本单配料的食材', { ingredientId: bad.ingredientId });
+      }
+      if (deductItems.length) deduction = await deductInventoryFifo(tx, { kitchenId: auth.kitchenId, orderId: order.id, operatorId: auth.userId, items: deductItems, now: new Date() });
+      else await tx.order.update({ where: { id: order.id }, data: { inventoryDeducted: true } });
+    }
   });
   if (next === 'SERVED') void pushOrderEvent(prisma, notify, auth.kitchenId, order.id, 'ORDER_SERVED', order.dinerId);
-  return prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: itemInclude });
+  return { order: await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: itemInclude }), deduction };
 }
 
 /** 一页三联动：订单 + 逐菜菜谱/配料图示 + 仓库已有/缺口（只算有效可用批次）+ 本单账单。跨厨房 404。 */
@@ -369,6 +504,7 @@ export async function chefView(prisma: PrismaClient, auth: AuthContext, orderId:
 
   const now = new Date();
   const inventory = await getActiveInventoryMap(prisma, auth.kitchenId, now);
+  const plannedConsumptionsView = order.inventoryDeducted ? [] : await plannedConsumptions(prisma, auth, order);
   const required = new Map<string, number>();
   for (const it of order.items) for (const di of it.dish.ingredients) required.set(di.ingredientId, (required.get(di.ingredientId) ?? 0) + di.quantity * it.quantity);
   const ingredients = required.size ? await prisma.ingredient.findMany({ where: { id: { in: [...required.keys()] }, kitchenId: auth.kitchenId } }) : [];
@@ -399,6 +535,8 @@ export async function chefView(prisma: PrismaClient, auth: AuthContext, orderId:
       })),
     })),
     ingredientSummary: { availableIngredients, missingIngredients, checkedAt: now },
+    /** FIFO 扣库确认弹窗用：已扣过库则为空数组 */
+    plannedConsumptions: plannedConsumptionsView,
     bills: bills.map((b) => ({ ...b, dinerNickname: diner?.nickname ?? '食客', creditorChefNickname: b.creditorChefId ? nick.get(b.creditorChefId) ?? '大厨' : null })),
   };
 }

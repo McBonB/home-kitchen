@@ -5,6 +5,7 @@ import { AppError, ok } from '../../lib/errors';
 import { requireAuth, requireRole } from '../../plugins/auth';
 import type { NotifyService } from '../notify/service';
 import { addOrderItemsSchema, createOrderSchema, reassignBillSchema, updateOrderStatusSchema } from './schema';
+import type { DeductOption } from './service';
 import { addOrderItems, cancelOrder, chefView, createOrder, listOrders, presentOrder, reassignBill, updateOrderStatus } from './service';
 import type { OrderStatus } from '../../../../shared/constants';
 
@@ -27,9 +28,9 @@ export function orderRoutes(app: FastifyInstance, opts: OrderRouteOptions): void
   app.post('/orders', { preHandler: requireAuth }, async (req, reply) => {
     const body = createOrderSchema.parse(req.body ?? {});
     const key = idempotencyKey(req);
-    const { order, replayed } = await createOrder(opts.prisma, req.auth!, body, key, notify);
+    const { order, replayed, rescueFallbackDishIds, conversion } = await createOrder(opts.prisma, req.auth!, body, key, notify);
     reply.status(replayed ? 200 : 201);
-    return ok({ order: presentOrder(order), replayed });
+    return ok({ order: presentOrder(order), replayed, rescueFallbackDishIds, conversion });
   });
 
   /** 登录（本人或同厨房大厨）：烹饪前加菜 */
@@ -58,8 +59,9 @@ export function orderRoutes(app: FastifyInstance, opts: OrderRouteOptions): void
   app.patch('/orders/:id/status', { preHandler: requireRole('CHEF') }, async (req) => {
     const { id } = req.params as { id: string };
     const body = updateOrderStatusSchema.parse(req.body ?? {});
-    const order = await updateOrderStatus(opts.prisma, req.auth!, id, body.status as OrderStatus, notify);
-    return ok({ order: presentOrder(order) });
+    const deduct: DeductOption = { deductInventory: body.deductInventory, consumptions: body.consumptions };
+    const r = await updateOrderStatus(opts.prisma, req.auth!, id, body.status as OrderStatus, notify, deduct);
+    return ok({ order: presentOrder(r.order), ...(r.deduction ? { deduction: r.deduction } : {}) });
   });
 
   /** 大厨：接单时临时改判本单支付方式与数量 */

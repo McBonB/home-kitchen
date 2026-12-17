@@ -16,6 +16,8 @@ import { billRoutes } from './modules/bill/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { coinRoutes } from './modules/coin/routes';
 import { inventoryRoutes } from './modules/inventory/routes';
+import { shoppingRoutes } from './modules/shopping/routes';
+import { blindboxRoutes } from './modules/blindbox/routes';
 import { notifyRoutes } from './modules/notify/routes';
 import { createNotifyService, type NotifyServiceOptions, type NotifyService } from './modules/notify/service';
 
@@ -57,9 +59,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       v1.register(orderRoutes, { prisma: opts.prisma, notify });
       v1.register(notifyRoutes, { prisma: opts.prisma, notify });
       v1.register(billRoutes, { prisma: opts.prisma });
-      v1.register(kitchenRoutes, { prisma: opts.prisma });
+      v1.register(kitchenRoutes, { prisma: opts.prisma, notify });
       v1.register(coinRoutes, { prisma: opts.prisma });
       v1.register(inventoryRoutes, { prisma: opts.prisma });
+      v1.register(shoppingRoutes, { prisma: opts.prisma });
+      v1.register(blindboxRoutes, { prisma: opts.prisma });
     },
     { prefix: '/api/v1' },
   );
