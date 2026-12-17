@@ -26,7 +26,8 @@ Component({
   data: { src: '', stage: STAGE_CUSTOM, broken: false },
   observers: {
     'imageUrl, iconKey, storageZone'() {
-      this.enterStage(this.firstStage());
+      // 换图 / 换图标 / 换分区：整条阶梯显式归零后重新尝试，不受上一轮已跌到的级位拖累
+      this.enterStage(this.firstStage(), true);
     },
   },
   methods: {
@@ -43,9 +44,12 @@ Component({
       if (stage === STAGE_ICON && iconKey) return ingredientIconAssetPath(iconKey);
       return getDefaultIngredientCover(storageZone);
     },
-    /** 进入指定级（只在比当前更靠后时才允许，保证单向） */
-    enterStage(stage: number) {
-      const cur = this.data.stage;
+    /**
+     * 进入指定级：默认只在比当前更靠后时才允许（单次加载失败序列严格单向递增到 broken(3)，不循环）；
+     * `reset=true` 仅在 properties 变化时使用，先把阶梯归零再进入。
+     */
+    enterStage(stage: number, reset = false) {
+      const cur = reset ? STAGE_CUSTOM : this.data.stage;
       const next = stage < cur ? cur : stage;
       if (next >= STAGE_BROKEN) {
         this.setData({ src: '', stage: STAGE_BROKEN, broken: true });
