@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// 共享常量层的单一真相源在仓库根 shared/。小程序打包只能带 miniprogramRoot（miniprogram/）内的文件，
+// 所以 miniprogram/shared/ 是 shared/*.ts 的字节级镜像（纳入 Git），本脚本负责同步与校验。
+//
+// 用法：
+//   node scripts/sync-shared.mjs            同步 shared/*.ts → miniprogram/shared/*.ts（逐文件覆盖）
+//   node scripts/sync-shared.mjs --check    只校验：镜像必须与源字节一致，否则退出 1
+//   node scripts/sync-shared.mjs --bundle   校验小程序打包边界：miniprogram/ 下 .ts 的相对 import/require
+//                                           解析后必须落在 miniprogram/ 内且文件存在，否则退出 1
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SRC_DIR = path.join(ROOT, 'shared');
+const MP_DIR = path.join(ROOT, 'miniprogram');
+const DST_DIR = path.join(MP_DIR, 'shared');
+
+function listTs(dir) {
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).sort() : [];
+}
+
+function sync() {
+  const files = listTs(SRC_DIR);
+  if (!files.length) throw new Error(`${SRC_DIR} 下没有 .ts`);
+  fs.mkdirSync(DST_DIR, { recursive: true });
+  for (const f of files) fs.copyFileSync(path.join(SRC_DIR, f), path.join(DST_DIR, f));
+  console.log(`[sync-shared] 已同步 ${files.length} 个文件到 miniprogram/shared/：${files.join(', ')}`);
+}
+
+/** 源与镜像必须逐文件字节一致（多出的镜像文件也算不一致，避免残留旧文件被打进包里）。 */
+function checkSync() {
+  const src = listTs(SRC_DIR);
+  const dst = listTs(DST_DIR);
+  let bad = 0;
+  for (const f of new Set([...src, ...dst])) {
+    const a = path.join(SRC_DIR, f);
+    const b = path.join(DST_DIR, f);
+    if (!fs.existsSync(a)) { console.error(`[sync-shared] miniprogram/shared/${f} 在 shared/ 里没有对应源文件`); bad++; continue; }
+    if (!fs.existsSync(b)) { console.error(`[sync-shared] miniprogram/shared/${f} 缺失`); bad++; continue; }
+    if (!fs.readFileSync(a).equals(fs.readFileSync(b))) { console.error(`[sync-shared] miniprogram/shared/${f} 与 shared/${f} 字节不一致`); bad++; }
+  }
+  if (bad) {
+    console.error(`[sync-shared] ${bad} 处不一致。先跑 node scripts/sync-shared.mjs（或 npm --prefix miniprogram run sync-shared）再提交。`);
+    return 1;
+  }
+  console.log(`[sync-shared] shared/ 与 miniprogram/shared/ 字节一致（${src.length} 个文件）`);
+  return 0;
+}
+
+function walk(dir, out = []) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === 'node_modules') continue;
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) walk(p, out);
+    else if (ent.isFile() && p.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
+
+/** 相对路径 import/require 的目标解析（补 .ts / .js / /index.ts / /index.json）。 */
+function resolveRelative(fromFile, spec) {
+  const base = path.resolve(path.dirname(fromFile), spec);
+  const candidates = [base, `${base}.ts`, `${base}.js`, `${base}.d.ts`, path.join(base, 'index.ts'), path.join(base, 'index.js'), path.join(base, 'index.json')];
+  return candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null;
+}
+
+const IMPORT_RE = /(?:^|[^\w$])(?:import|export)\s+(?:type\s+)?(?:[^'"()]*?\s+from\s+)?['"]([^'"]+)['"]|(?:^|[^\w$])import\s*\(\s*['"]([^'"]+)['"]\s*\)|(?:^|[^\w$])require\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+function checkBundle() {
+  const files = walk(MP_DIR);
+  let bad = 0;
+  const inMp = (p) => p === MP_DIR || p.startsWith(MP_DIR + path.sep);
+  for (const f of files) {
+    const code = fs.readFileSync(f, 'utf8');
+    for (const m of code.matchAll(IMPORT_RE)) {
+      const spec = m[1] ?? m[2] ?? m[3];
+      if (!spec) continue;
+      if (spec.startsWith('.')) {
+        const target = resolveRelative(f, spec);
+        if (!target) { console.error(`[check-bundle] ${path.relative(ROOT, f)} 引用的 ${spec} 不存在`); bad++; continue; }
+        if (!inMp(target)) { console.error(`[check-bundle] ${path.relative(ROOT, f)} 的 ${spec} 跳出了 miniprogram/（→ ${path.relative(ROOT, target)}），小程序包里不会有这个文件`); bad++; continue; }
+      } else if (!spec.startsWith('/') && !spec.startsWith('node:')) {
+        // 裸包名：只能解析到 miniprogram/ 内的 node_modules（通常只有 @types / typings 这类纯类型包）
+        const at = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+        if (!fs.existsSync(path.join(MP_DIR, 'node_modules', at))) { console.error(`[check-bundle] ${path.relative(ROOT, f)} 引用的包 ${at} 不在 miniprogram/node_modules 里`); bad++; }
+      }
+    }
+  }
+  if (bad) {
+    console.error(`[check-bundle] ${bad} 处越界/缺失引用。小程序只能引用 miniprogram/ 目录内且真实存在的文件。`);
+    return 1;
+  }
+  console.log(`[check-bundle] miniprogram/ 下 ${files.length} 个 .ts 的 import/require 全部落在 miniprogram/ 内且文件存在`);
+  return 0;
+}
+
+const args = new Set(process.argv.slice(2));
+if (args.size === 0) {
+  sync();
+} else {
+  let rc = 0;
+  if (args.has('--check')) rc |= checkSync();
+  if (args.has('--bundle')) rc |= checkBundle();
+  if (rc) process.exit(rc);
+  if (!args.has('--check') && !args.has('--bundle')) { console.error('用法：sync-shared.mjs [--check] [--bundle]'); process.exit(64); }
+}

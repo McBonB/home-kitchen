@@ -1,0 +1,11 @@
+.board { margin-top: 16rpx; }
+.layout { display: flex; height: calc(100vh - 300rpx); }
+.cats { width: 180rpx; background: #fff; }
+.cat { padding: 28rpx 16rpx; text-align: center; color: #78716c; font-size: 26rpx; }
+.cat.on { color: #c2410c; background: #fff7ed; font-weight: 600; }
+.dishes { flex: 1; }
+.dish { margin: 12rpx; padding: 20rpx; }
+.stepper { display: flex; align-items: center; }
+.step { color: #c2410c; background: #ffedd5; line-height: 2; }
+.num { min-width: 48rpx; text-align: center; }
+.cart-bar { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(130rpx + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: center; background: #1c1917; color: #fff; border-radius: 999rpx; padding: 16rpx 32rpx; }

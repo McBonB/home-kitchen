@@ -19,7 +19,12 @@ else
   echo "[fac-check] server/package.json not created yet; skipping server checks."
 fi
 
+# 共享常量镜像与小程序打包边界（硬门禁：小程序只能引用 miniprogram/ 内、真实存在的文件）
 if [ -f "miniprogram/package.json" ]; then
+  if [ -f "scripts/sync-shared.mjs" ]; then
+    echo "[fac-check] checking shared/ ↔ miniprogram/shared/ sync and miniprogram import boundaries..."
+    node scripts/sync-shared.mjs --check --bundle
+  fi
   echo "[fac-check] running miniprogram typecheck..."
   npm --prefix miniprogram run typecheck
 else

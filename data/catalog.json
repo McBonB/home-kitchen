@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "exportedAt": "2026-12-17T06:28:29.118Z",
+  "kitchen": {
+    "name": "私家小馆"
+  },
+  "categories": [
+    {
+      "id": "cat-meat",
+      "name": "荤菜",
+      "slotType": "MEAT",
+      "sortOrder": 1
+    },
+    {
+      "id": "cat-veggie",
+      "name": "素菜",
+      "slotType": "VEGGIE",
+      "sortOrder": 2
+    },
+    {
+      "id": "cat-soup",
+      "name": "汤羹",
+      "slotType": "SOUP",
+      "sortOrder": 3
+    },
+    {
+      "id": "cat-staple",
+      "name": "主食",
+      "slotType": "STAPLE",
+      "sortOrder": 4
+    },
+    {
+      "id": "cat-drink",
+      "name": "饮品",
+      "slotType": "DRINK",
+      "sortOrder": 5
+    },
+    {
+      "id": "cat-other",
+      "name": "其他",
+      "slotType": "OTHER",
+      "sortOrder": 6
+    }
+  ],
+  "ingredients": [
+    {
+      "id": "ing-pork-belly",
+      "name": "五花肉",
+      "unit": "克",
+      "iconKey": "pork",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-cola",
+      "name": "可乐",
+      "unit": "毫升",
+      "iconKey": "cola",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 270,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-rice",
+      "name": "大米",
+      "unit": "克",
+      "iconKey": "rice",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 180,
+      "expiryWarnDays": 15,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-soy-sauce",
+      "name": "生抽",
+      "unit": "毫升",
+      "iconKey": "soy-sauce",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 540,
+      "expiryWarnDays": 60,
+      "stockStatus": "LOW"
+    },
+    {
+      "id": "ing-tomato",
+      "name": "番茄",
+      "unit": "个",
+      "iconKey": "tomato",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 7,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-salt",
+      "name": "盐",
+      "unit": "克",
+      "iconKey": "salt",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 1825,
+      "expiryWarnDays": 180,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-nori",
+      "name": "紫菜",
+      "unit": "克",
+      "iconKey": "seaweed",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-garlic",
+      "name": "蒜",
+      "unit": "瓣",
+      "iconKey": "garlic",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-broccoli",
+      "name": "西兰花",
+      "unit": "朵",
+      "iconKey": "broccoli",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 5,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-oil",
+      "name": "食用油",
+      "unit": "毫升",
+      "iconKey": "oil",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 540,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-chicken-wing",
+      "name": "鸡翅",
+      "unit": "只",
+      "iconKey": "chicken",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-egg",
+      "name": "鸡蛋",
+      "unit": "枚",
+      "iconKey": "egg",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 20,
+      "expiryWarnDays": 3,
+      "stockStatus": "SUFFICIENT"
+    }
+  ],
+  "dishes": [
+    {
+      "id": "dish-cola-chicken-wings",
+      "categoryId": "cat-meat",
+      "name": "可乐鸡翅",
+      "coverUrl": null,
+      "cookMinutes": 25,
+      "defaultPaymentType": "SLEEP",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "偏甜"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-chicken-wing",
+          "quantity": 6,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cola",
+          "quantity": 200,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 2,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "鸡翅两面划刀，煎至金黄。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "倒入可乐与生抽，中火收汁。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-tomato-egg",
+      "categoryId": "cat-veggie",
+      "name": "番茄炒蛋",
+      "coverUrl": null,
+      "cookMinutes": 10,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "少盐",
+        "加糖",
+        "多点汤汁"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tomato",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "番茄切块，鸡蛋打散加少许盐。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油下蛋液，凝固后盛出。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "下番茄炒出汁，倒回鸡蛋翻炒 1 分钟调味。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-egg-drop-soup",
+      "categoryId": "cat-soup",
+      "name": "紫菜蛋花汤",
+      "coverUrl": null,
+      "cookMinutes": 10,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-nori",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "水烧开下紫菜。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "蛋液画圈淋入，成型即关火。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-braised-pork",
+      "categoryId": "cat-meat",
+      "name": "红烧肉",
+      "coverUrl": null,
+      "cookMinutes": 60,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "偏甜",
+        "偏咸",
+        "软烂"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 3,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pork-belly",
+          "quantity": 500,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 30,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "五花肉切块，冷水下锅焯水。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "少油炒糖色，下肉块翻炒上色。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "加生抽与热水，小火焖 45 分钟收汁。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-garlic-broccoli",
+      "categoryId": "cat-veggie",
+      "name": "蒜蓉西兰花",
+      "coverUrl": null,
+      "cookMinutes": 10,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "脆口",
+        "软口"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-broccoli",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "西兰花掰小朵，焯水 1 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "蒜蓉爆香，下西兰花大火翻炒调味。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-egg-fried-rice",
+      "categoryId": "cat-staple",
+      "name": "蛋炒饭",
+      "coverUrl": null,
+      "cookMinutes": 15,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "加葱",
+        "辣味"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-rice",
+          "quantity": 200,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "隔夜饭抓散，鸡蛋打散。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油炒蛋，下米饭炒散加盐。",
+          "imageUrl": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,9 @@
 # 点菜 → 接单 → 仓库 → 账单（v1 主流程）
 
 对应规格 §2.1「点菜」、§2.2「接单 / 账单 / 仓库」、§3 支付规则、§5.3「订单与三联动 / 顾客账单 / 仓库」。
-**现状（P5 开工时）：`server/` 与 `miniprogram/` 还没合进来。** 下表的「接口」行在真服务形态（`server/package.json` 出现后）由 `verify-ctl.sh start` + `drive` 走；「小程序」行在微信开发者工具/真机里走。哪行走不通就照实记进 verdict 的「跳过的地图行」，不许改松标准。
+**现状（v1-01 合入后）：`server/` 与 `miniprogram/` 已在。** 下表的「接口」行由 `verify-ctl.sh start` + `drive` 走（第 1~3 行）与 `server/tests/auth-tenant.test.ts` 真 SQLite 集成测试走；「小程序」行在微信开发者工具/真机里走。哪行走不通就照实记进 verdict 的「跳过的地图行」，不许改松标准。
+
+v1-01（底座件）已经盖住的：第 1、2、3 行（drive）；第 4 行的 `POST /orders` + `Idempotency-Key`（原单重放 / 他人复用 `409`）——**但初始账单未生成**，第 4 行整行不算走完；第 7 行的状态机 `PENDING → PREPARING（绑 chefId）→ COOKING → SERVED`——**FIFO 扣库与 `InventoryLog` 未做**，整行不算走完；第 13 行（跨厨房读 404、写 404）；`PATCH /auth/role` 来回切换。其余行（5、6、8~12）全部要等后续件。
 
 ## 子功能
 
@@ -25,7 +27,8 @@
 ## 怎么到这里
 
 - 后端：在工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，然后 `drive`。端口在 `_tmp/evidence/server.env` 的 `PORT=`。
-- 小程序：微信开发者工具导入 `miniprogram/`，把 `services/api.ts` 的 baseURL 指到 `http://127.0.0.1:<PORT>/api/v1`；首页「家庭口令」输入 `verify-local-passcode`（`start` 写进环境的 `FAMILY_JOIN_PASSCODE`；微信登录走 `DEV_MOCK_WX_LOGIN=true`，不连真微信）。
+- 小程序：微信开发者工具导入 `miniprogram/`（`project.config.json` 在 `miniprogram/`，TypeScript 由开发者工具编译），在「入驻」页最下方把接口地址改成 `http://127.0.0.1:<PORT>/api/v1` 并保存（存在本地存储，覆盖 `services/api.ts` 的默认 `https://xiaofan.store/api/v1`）；「家庭口令」输入 `verify-local-passcode`，选食客/大厨身份进馆（`start` 写进环境的 `FAMILY_JOIN_PASSCODE`；微信登录走 `DEV_MOCK_WX_LOGIN=true`，不连真微信）。
+- 拿 token 手打：`POST /auth/wx-login {"code":"任意串"}` → 未入驻回 `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。已入驻用户再打 `wx-login` 直接回 `token`。
 
 ## 怎么操作
 
@@ -37,7 +40,7 @@ $S drive            # 第 1~3 行：health、登录墙、错口令；回包在 _
 $S stop
 ```
 
-第 4~13 行现在只能靠两样东西，走一行记一行：
+第 4~13 行现在只能靠两样东西，走一行记一行（v1-01 的 `auth-tenant.test.ts` 已覆盖的见上文「已经盖住的」）：
 
 - `npm --prefix server run check` 里的 Vitest 真 SQLite 集成测试（`./scripts/fac-check.sh` 会跑，日志在 `_tmp/evidence/runs/<时间>-doctor/fac-check.log`）。测试没覆盖的行**不算走到**，写进「跳过的地图行」。
 - 手打接口：拿 token 的办法只有开发态 `POST /auth/wx-login`（`code` 映射固定测试 openid）→ `POST /auth/join`（对口令）。拿到 token 后照规格 §5.3 逐行打，回包存进 `_tmp/evidence/runs/`。

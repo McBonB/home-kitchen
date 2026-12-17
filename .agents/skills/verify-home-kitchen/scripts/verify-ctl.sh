@@ -32,6 +32,23 @@ free_port() {
   node -e "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()});"
 }
 
+# 装依赖（全新工作树）：server/ 缺 node_modules 或 miniprogram/ 缺 tsc 时自动装。有 lock 就 npm ci，否则 npm install。
+# 只装依赖，不放宽任何检查；不联网之外的事一概不做。
+ensure_deps() {
+  if [ -f "$ROOT/server/package.json" ] && [ ! -d "$ROOT/server/node_modules" ]; then
+    say "[deps] server/node_modules 不在，npm install …"
+    if [ -f "$ROOT/server/package-lock.json" ]; then npm --prefix "$ROOT/server" ci --no-audit --no-fund >>"$LOGS/npm-install.log" 2>&1
+    else npm --prefix "$ROOT/server" install --no-audit --no-fund >>"$LOGS/npm-install.log" 2>&1; fi
+    [ -d "$ROOT/server/node_modules" ] || { say "[deps] server 依赖没装上，看 $LOGS/npm-install.log"; return 1; }
+  fi
+  if [ -f "$ROOT/miniprogram/package.json" ] && [ ! -x "$ROOT/miniprogram/node_modules/.bin/tsc" ]; then
+    say "[deps] miniprogram 缺 tsc（fac-check 要跑小程序类型检查），npm install …"
+    if [ -f "$ROOT/miniprogram/package-lock.json" ]; then npm --prefix "$ROOT/miniprogram" ci --no-audit --no-fund >>"$LOGS/npm-install.log" 2>&1
+    else npm --prefix "$ROOT/miniprogram" install --no-audit --no-fund >>"$LOGS/npm-install.log" 2>&1; fi
+    [ -x "$ROOT/miniprogram/node_modules/.bin/tsc" ] || { say "[deps] miniprogram 依赖没装上，看 $LOGS/npm-install.log"; return 1; }
+  fi
+}
+
 # 进程的工作目录（用来确认跑的是哪个工作树的代码）
 proc_cwd() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1; }
 proc_cmd() { ps -o command= -p "$1" 2>/dev/null; }
@@ -82,11 +99,8 @@ cmd_start() {
   dbfile="$EV/kitchen-verify.db"
   rm -f "$dbfile" "$dbfile-wal" "$dbfile-shm"
 
-  # 装依赖（全新工作树）
-  if [ ! -d "$ROOT/server/node_modules" ]; then
-    say "[start] server/node_modules 不在，npm install …"
-    npm --prefix "$ROOT/server" install >>"$LOGS/npm-install.log" 2>&1 || { say "[start] npm install 失败，看 $LOGS/npm-install.log"; return 1; }
-  fi
+  # 装依赖（全新工作树）：server + miniprogram（doctor 的 fac-check 要跑小程序 tsc）
+  ensure_deps || return 1
 
   local script
   script="$(node -e 'const s=require(process.argv[1]).scripts||{};console.log(s.verify?"verify":s.start?"start":s.dev?"dev":"")' "$ROOT/server/package.json")"
@@ -226,7 +240,8 @@ cmd_doctor() {
     ok "预备模式：没有服务可查，跳过进程身份 / health / wal"
   fi
 
-  # 4) fac-check
+  # 4) fac-check（全新工作树先补依赖；检查本身一项不减）
+  ensure_deps || bad "依赖没装全，fac-check 没法跑全（看 $LOGS/npm-install.log）"
   say "[doctor] 跑 ./scripts/fac-check.sh …"
   if (cd "$ROOT" && ./scripts/fac-check.sh) >"$dr/fac-check.log" 2>&1; then
     ok "fac-check 退出 0"

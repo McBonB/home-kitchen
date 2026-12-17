@@ -1,0 +1,37 @@
+{
+  "pages": [
+    "pages/onboarding/index",
+    "pages/diner/menu/index",
+    "pages/diner/order/index",
+    "pages/diner/review/index",
+    "pages/diner/mine/index",
+    "pages/chef/orders/index",
+    "pages/chef/bills/index",
+    "pages/chef/warehouse/index",
+    "pages/chef/shopping/index",
+    "pages/chef/kitchen/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "私家小馆",
+    "navigationBarBackgroundColor": "#fff7ed",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#fff7ed",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#a8a29e",
+    "selectedColor": "#c2410c",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/diner/menu/index", "text": "点菜" },
+      { "pagePath": "pages/diner/order/index", "text": "订单" },
+      { "pagePath": "pages/diner/review/index", "text": "打卡" },
+      { "pagePath": "pages/diner/mine/index", "text": "我的" },
+      { "pagePath": "pages/chef/orders/index", "text": "接单" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

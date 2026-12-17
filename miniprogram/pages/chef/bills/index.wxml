@@ -1,0 +1,8 @@
+<view class="page-with-tabbar">
+  <view class="card">
+    <view class="title">💰 账单</view>
+    <view class="muted"></view>
+  </view>
+  <view class="card"><button class="btn-ghost btn" bindtap="onBackDiner">😋 切回食客视角</button></view>
+</view>
+<hk-tab-bar id="tabbar" />

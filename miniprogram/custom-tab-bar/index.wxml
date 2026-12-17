@@ -1,0 +1,14 @@
+<view class="tabbar" role="tablist">
+  <view
+    wx:for="{{tabs}}"
+    wx:key="key"
+    class="tab {{item.key === active ? 'active' : ''}}"
+    data-index="{{index}}"
+    bindtap="onTap"
+    role="tab"
+    aria-label="{{item.text}}"
+  >
+    <text class="icon">{{item.icon}}</text>
+    <text class="text">{{item.text}}</text>
+  </view>
+</view>
