@@ -1,8 +1,149 @@
-<view class="page-with-tabbar">
-  <view class="card">
-    <view class="title">🧊 仓库</view>
-    <view class="muted"></view>
+<view class="page-with-tabbar wh">
+  <!-- 顶部汇总 -->
+  <view class="card summary">
+    <view class="summary-title">🧊 仓库</view>
+    <view class="summary-row">
+      <view class="stat {{summary.expiringCount ? 'stat-warn' : ''}}"><text class="stat-num">{{summary.expiringCount}}</text><text class="stat-label">临期</text></view>
+      <view class="stat {{summary.outSeasoningCount ? 'stat-warn' : ''}}"><text class="stat-num">{{summary.outSeasoningCount}}</text><text class="stat-label">缺货调料</text></view>
+      <view class="stat"><text class="stat-num">{{summary.total}}</text><text class="stat-label">食材</text></view>
+    </view>
+    <view class="summary-actions">
+      <button class="btn btn-sm" bindtap="onOpenStock">＋ 手工入库</button>
+      <button class="btn-ghost btn btn-sm" bindtap="onOpenLogs">出入库日志</button>
+    </view>
   </view>
-  <view class="card"><button class="btn-ghost btn" bindtap="onBackDiner">😋 切回食客视角</button></view>
+
+  <!-- 4 分区 Tab -->
+  <view class="zone-tabs">
+    <view class="zone-tab {{zone === 'ALL' ? 'active' : ''}}" data-zone="ALL" bindtap="onZoneTap">全部</view>
+    <view wx:for="{{zones}}" wx:key="key" class="zone-tab {{zone === item.key ? 'active' : ''}}" data-zone="{{item.key}}" bindtap="onZoneTap">{{item.label}}</view>
+  </view>
+
+  <view wx:if="{{errorMsg}}" class="card muted">{{errorMsg}}</view>
+  <view wx:elif="{{loading && !loaded}}" class="card muted">加载中…</view>
+  <view wx:elif="{{loaded && items.length === 0}}" class="card empty">这个区还空着，点「手工入库」放点东西进来吧</view>
+
+  <!-- 食材卡片 -->
+  <view wx:for="{{items}}" wx:key="id" wx:for-item="it" wx:for-index="ii" class="card item {{it.isExpiring ? 'item-expiring' : ''}}">
+    <view class="item-head">
+      <view class="thumb">
+        <image wx:if="{{it.imageUrl}}" class="thumb-img" src="{{it.imageUrl}}" mode="aspectFill" />
+        <view wx:else class="thumb-ph">{{it.initial}}</view>
+      </view>
+      <view class="item-main">
+        <view class="item-name-row">
+          <text class="item-name">{{it.name}}</text>
+          <text class="badge {{it.badgeClass}}">{{it.badgeText}}</text>
+        </view>
+        <view class="muted">
+          <text wx:if="{{it.isBatch}}">可用 {{it.qtyText}}<text wx:if="{{it.leftText}}"> · {{it.leftText}}</text></text>
+          <text wx:else>常备调料 · 按状态管理</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 临期且无在售菜品关联：温柔提醒 -->
+    <view wx:if="{{it.unlinkedExpiringTip}}" class="tip-soft" bindtap="onAddDish">
+      这份食材快到期了，暂无关联菜品，去录一道新菜？<text class="tip-arrow">›</text>
+    </view>
+
+    <!-- BATCH：批次明细 + 盘点 / 报废 -->
+    <view wx:if="{{it.isBatch}}">
+      <view wx:for="{{it.batchViews}}" wx:key="id" wx:for-item="b" wx:for-index="bi" class="batch {{b.badgeClass}}">
+        <view class="batch-main">
+          <text class="batch-qty">{{b.qtyText}}</text>
+          <text class="batch-expire">{{b.expireText}}</text>
+        </view>
+        <view class="batch-ops">
+          <text class="link" data-item="{{ii}}" data-batch="{{bi}}" bindtap="onOpenAdjust">盘点</text>
+          <text class="link danger" data-item="{{ii}}" data-batch="{{bi}}" data-discard="1" bindtap="onOpenAdjust">报废</text>
+        </view>
+      </view>
+      <view wx:if="{{it.batchViews.length === 0}}" class="muted small">暂无有效批次（过期批次已实时屏蔽）</view>
+    </view>
+
+    <!-- STATUS：三态一键切换 -->
+    <view wx:else class="stock-switch">
+      <view class="stock-opt {{it.stockStatus === 'SUFFICIENT' ? 'on' : ''}}" data-item="{{ii}}" data-status="SUFFICIENT" bindtap="onStockStatus">充足</view>
+      <view class="stock-opt {{it.stockStatus === 'LOW' ? 'on-low' : ''}}" data-item="{{ii}}" data-status="LOW" bindtap="onStockStatus">快用完</view>
+      <view class="stock-opt {{it.stockStatus === 'OUT' ? 'on-out' : ''}}" data-item="{{ii}}" data-status="OUT" bindtap="onStockStatus">已缺货</view>
+    </view>
+  </view>
+
+  <!-- 入库弹窗 -->
+  <view wx:if="{{stockOpen}}" class="mask" bindtap="onCloseStock">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">手工入库</view>
+      <view class="field">
+        <text class="field-label">食材（按批次保质期管理）</text>
+        <picker mode="selector" range="{{batchOptions}}" range-key="name" value="{{stockIndex}}" bindchange="onStockPick" disabled="{{batchOptions.length === 0}}">
+          <view class="field-input picker">{{stockIndex >= 0 ? batchOptions[stockIndex].name + '（' + batchOptions[stockIndex].unit + '）' : '请选择食材'}}</view>
+        </picker>
+      </view>
+      <view class="field-row">
+        <view class="field grow">
+          <text class="field-label">数量</text>
+          <input class="field-input" type="digit" placeholder="大于 0" value="{{stockQty}}" bindinput="onStockQty" />
+        </view>
+        <view class="field grow">
+          <text class="field-label">保质天数</text>
+          <input class="field-input" type="number" placeholder="默认按食材" value="{{stockDays}}" bindinput="onStockDays" />
+        </view>
+      </view>
+      <view class="field">
+        <text class="field-label">备注（可选）</text>
+        <input class="field-input" maxlength="200" placeholder="比如：早上买的" value="{{stockNote}}" bindinput="onStockNote" />
+      </view>
+      <view class="sheet-actions">
+        <button class="btn-ghost btn" bindtap="onCloseStock" disabled="{{submitting}}">取消</button>
+        <button class="btn" bindtap="onSubmitStock" disabled="{{submitting}}">{{submitting ? '提交中…' : '入库'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 盘点 / 报废弹窗 -->
+  <view wx:if="{{adjustOpen}}" class="mask" bindtap="onCloseAdjust">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">盘点 · {{adjustTarget.name}}</view>
+      <view class="muted small">这批 {{adjustTarget.expireText}}，当前余量 {{adjustTarget.remainingQty}} {{adjustTarget.unit}}</view>
+      <view class="field">
+        <text class="field-label">实际余量（{{adjustTarget.unit}}，填 0 即清空）</text>
+        <input class="field-input" type="digit" value="{{adjustQty}}" bindinput="onAdjustQty" disabled="{{adjustDiscard}}" />
+      </view>
+      <view class="field-row switch-row">
+        <text class="field-label">提前报废整批</text>
+        <switch checked="{{adjustDiscard}}" bindchange="onAdjustDiscard" />
+      </view>
+      <view class="field">
+        <text class="field-label">备注（可选）</text>
+        <input class="field-input" maxlength="200" value="{{adjustNote}}" bindinput="onAdjustNote" />
+      </view>
+      <view class="sheet-actions">
+        <button class="btn-ghost btn" bindtap="onCloseAdjust" disabled="{{submitting}}">取消</button>
+        <button class="btn {{adjustDiscard ? 'btn-danger' : ''}}" bindtap="onSubmitAdjust" disabled="{{submitting}}">{{submitting ? '提交中…' : adjustDiscard ? '确认报废' : '保存'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 日志弹窗 -->
+  <view wx:if="{{logsOpen}}" class="mask" bindtap="onCloseLogs">
+    <view class="sheet sheet-tall" catchtap="noop">
+      <view class="sheet-title">出入库日志</view>
+      <scroll-view scroll-y class="log-scroll">
+        <view wx:if="{{logs.length === 0}}" class="muted small pad">还没有记录</view>
+        <view wx:for="{{logs}}" wx:key="id" class="log">
+          <view class="thumb sm"><view class="thumb-ph">{{item.initial}}</view></view>
+          <view class="log-main">
+            <view class="log-line"><text class="log-name">{{item.ingredient.name}}</text><text class="log-delta {{item.deltaQty > 0 ? 'pos' : 'neg'}}">{{item.deltaText}}</text></view>
+            <view class="muted small">{{item.reasonText}}<text wx:if="{{item.note}}"> · {{item.note}}</text> · {{item.timeText}}</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="sheet-actions">
+        <button class="btn-ghost btn" bindtap="onCloseLogs">关闭</button>
+      </view>
+    </view>
+  </view>
+
+  <hk-tab-bar id="tabbar" />
 </view>
-<hk-tab-bar id="tabbar" />
