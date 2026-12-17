@@ -4,8 +4,21 @@ import type { PrismaClient } from '@prisma/client';
 import { AppError, ok } from '../../lib/errors';
 import { requireRole } from '../../plugins/auth';
 import { parseWebhookUrls, type NotifyService } from './service';
+import { isSafeWebhookUrl, UNSAFE_WEBHOOK_REASON } from './webhook-channel';
 
-const webhookUrl = z.string().trim().max(500).refine((v) => /^https?:\/\/\S+$/.test(v), { message: 'Webhook 地址必须是合法的 http/https URL' });
+const webhookUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && /^https?:\/\/\S+$/.test(v);
+    } catch {
+      return false;
+    }
+  }, { message: 'Webhook 地址必须是合法的 http/https URL' })
+  .refine(isSafeWebhookUrl, { message: UNSAFE_WEBHOOK_REASON });
 const patchSchema = z.object({ webhookUrls: z.array(webhookUrl).max(5) }).strict();
 
 /** 大厨：本厨房 Webhook 配置查看 / 更新 / 一键测通（全部 CHEF，强带 kitchenId）。 */

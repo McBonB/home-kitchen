@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Ingredient } from '@prisma/client';
 import { data, expectError, fakeWebhook, setupHarness, type Harness, type Joined } from './helpers';
+import { createWebhookChannel, isSafeWebhookUrl } from '../src/modules/notify/webhook-channel';
 
 let h: Harness;
 let fw: ReturnType<typeof fakeWebhook>;
@@ -266,6 +267,74 @@ describe('Webhook 通知引擎', () => {
     await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify([webhookId]) } });
   });
 
+  it('盲 SSRF 防护：默认拒绝回环 / 私网 / 链路本地 Webhook（400 VALIDATION_ERROR），仅 DEV_ALLOW_LOCAL_WEBHOOK=true 放行；投递不跟随重定向', async () => {
+    expect(process.env.DEV_ALLOW_LOCAL_WEBHOOK).not.toBe('true');
+    const bad = [
+      'http://127.0.0.1:8080/hook',
+      'http://169.254.169.254/latest',
+      'http://localhost/x',
+      'http://localhost:3000/hook',
+      'http://0.0.0.0:3100/hook',
+      'http://127.1/x', // 规范化后 127.0.0.1
+      'http://2130706433/x', // 十进制变体
+      'http://10.0.0.5/hook',
+      'http://172.16.0.9/hook',
+      'http://172.31.255.1/hook',
+      'http://192.168.1.1/hook',
+      'http://[::1]:8080/hook',
+      'http://[fc00::1]/hook',
+      'http://[fd12::1]/hook',
+      'http://[fe80::1]/hook',
+      'http://[::ffff:127.0.0.1]/hook',
+      'https://example.com@127.0.0.1/hook',
+    ];
+    for (const url of bad) {
+      expect(isSafeWebhookUrl(url), url).toBe(false);
+      const r = await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: [url] });
+      expectError(r, 400, 'VALIDATION_ERROR');
+    }
+    // 公网地址照常放行
+    for (const url of ['https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x', 'https://open.feishu.cn/open-apis/bot/v2/hook/x', 'http://8.8.8.8/hook', 'http://172.32.0.1/hook', 'http://172.15.0.1/hook']) {
+      expect(isSafeWebhookUrl(url), url).toBe(true);
+    }
+    expect(isSafeWebhookUrl('ftp://x')).toBe(false);
+    expect(isSafeWebhookUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeWebhookUrl('not a url')).toBe(false);
+    // 混在合法地址里也整单拒绝
+    expectError(await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['https://8.8.8.8/hook', 'http://192.168.0.2/hook'] }), 400, 'VALIDATION_ERROR');
+    expect((await h.prisma.kitchen.findUniqueOrThrow({ where: { id: K } })).webhookUrls).toBe(JSON.stringify([webhookId]));
+
+    // 库里若已有内网地址（绕过接口写入）：投递层再守一道，不发起任何请求
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify(['http://169.254.169.254/latest']) } });
+    const callsBefore = fw.calls.length;
+    const t = data(await h.call('POST', '/api/v1/kitchen/webhooks/test', chef.token));
+    expect(t.sent).toBe(false);
+    expect(t.results[0]).toMatchObject({ status: 'FAILED' });
+    expect(t.results[0].errorMessage).toContain('回环');
+    expect(fw.calls.length).toBe(callsBefore);
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify([webhookId]) } });
+
+    // 显式联调开关才放行本地回环
+    process.env.DEV_ALLOW_LOCAL_WEBHOOK = 'true';
+    try {
+      expect(isSafeWebhookUrl('http://127.0.0.1:8080/hook')).toBe(true);
+      const ok = await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['http://127.0.0.1:8080/hook'] });
+      expect(ok.statusCode, ok.body).toBe(200);
+    } finally {
+      process.env.DEV_ALLOW_LOCAL_WEBHOOK = 'false';
+      await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: [webhookId] });
+    }
+    expectError(await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['http://127.0.0.1:8080/hook'] }), 400, 'VALIDATION_ERROR');
+
+    // fetch 选项固定 redirect: 'manual'，不自动跟随重定向
+    const inits: Array<Record<string, unknown> | undefined> = [];
+    const ch = createWebhookChannel({ fetch: async (_url, init) => { inits.push(init); return { status: 302 }; }, maxRetries: 1, sleep: async () => undefined });
+    const r = await ch.deliver('https://8.8.8.8/hook', { event: 'WEBHOOK_TEST', title: 't', text: 'x', payload: {} });
+    expect(r.status).toBe('FAILED');
+    expect(inits.length).toBeGreaterThan(0);
+    expect(inits.every((i) => i?.redirect === 'manual')).toBe(true);
+  });
+
   it('配置：食客 403；非法 URL 400；GET 返回配置与最近 20 条日志；平台识别飞书/Bark/Server酱', async () => {
     expectError(await h.call('GET', '/api/v1/kitchen/webhooks', diner.token), 403, 'FORBIDDEN_ROLE');
     expectError(await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['ftp://x'] }), 400, 'VALIDATION_ERROR');
@@ -286,6 +355,74 @@ describe('Webhook 通知引擎', () => {
     expect(bodies[2]).toMatchObject({ title: expect.any(String), desp: expect.any(String) });
     expect(bodies[3]).toMatchObject({ event: 'WEBHOOK_TEST', payload: expect.anything() });
     await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify([webhookId]) } });
+  });
+
+  it('盲 SSRF 防护：默认拒绝回环 / 私网 / 链路本地 Webhook（400 VALIDATION_ERROR），仅 DEV_ALLOW_LOCAL_WEBHOOK=true 放行；投递不跟随重定向', async () => {
+    expect(process.env.DEV_ALLOW_LOCAL_WEBHOOK).not.toBe('true');
+    const bad = [
+      'http://127.0.0.1:8080/hook',
+      'http://169.254.169.254/latest',
+      'http://localhost/x',
+      'http://localhost:3000/hook',
+      'http://0.0.0.0:3100/hook',
+      'http://127.1/x', // 规范化后 127.0.0.1
+      'http://2130706433/x', // 十进制变体
+      'http://10.0.0.5/hook',
+      'http://172.16.0.9/hook',
+      'http://172.31.255.1/hook',
+      'http://192.168.1.1/hook',
+      'http://[::1]:8080/hook',
+      'http://[fc00::1]/hook',
+      'http://[fd12::1]/hook',
+      'http://[fe80::1]/hook',
+      'http://[::ffff:127.0.0.1]/hook',
+      'https://example.com@127.0.0.1/hook',
+    ];
+    for (const url of bad) {
+      expect(isSafeWebhookUrl(url), url).toBe(false);
+      const r = await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: [url] });
+      expectError(r, 400, 'VALIDATION_ERROR');
+    }
+    // 公网地址照常放行
+    for (const url of ['https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x', 'https://open.feishu.cn/open-apis/bot/v2/hook/x', 'http://8.8.8.8/hook', 'http://172.32.0.1/hook', 'http://172.15.0.1/hook']) {
+      expect(isSafeWebhookUrl(url), url).toBe(true);
+    }
+    expect(isSafeWebhookUrl('ftp://x')).toBe(false);
+    expect(isSafeWebhookUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeWebhookUrl('not a url')).toBe(false);
+    // 混在合法地址里也整单拒绝
+    expectError(await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['https://8.8.8.8/hook', 'http://192.168.0.2/hook'] }), 400, 'VALIDATION_ERROR');
+    expect((await h.prisma.kitchen.findUniqueOrThrow({ where: { id: K } })).webhookUrls).toBe(JSON.stringify([webhookId]));
+
+    // 库里若已有内网地址（绕过接口写入）：投递层再守一道，不发起任何请求
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify(['http://169.254.169.254/latest']) } });
+    const callsBefore = fw.calls.length;
+    const t = data(await h.call('POST', '/api/v1/kitchen/webhooks/test', chef.token));
+    expect(t.sent).toBe(false);
+    expect(t.results[0]).toMatchObject({ status: 'FAILED' });
+    expect(t.results[0].errorMessage).toContain('回环');
+    expect(fw.calls.length).toBe(callsBefore);
+    await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: JSON.stringify([webhookId]) } });
+
+    // 显式联调开关才放行本地回环
+    process.env.DEV_ALLOW_LOCAL_WEBHOOK = 'true';
+    try {
+      expect(isSafeWebhookUrl('http://127.0.0.1:8080/hook')).toBe(true);
+      const ok = await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['http://127.0.0.1:8080/hook'] });
+      expect(ok.statusCode, ok.body).toBe(200);
+    } finally {
+      process.env.DEV_ALLOW_LOCAL_WEBHOOK = 'false';
+      await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: [webhookId] });
+    }
+    expectError(await h.call('PATCH', '/api/v1/kitchen/webhooks', chef.token, { webhookUrls: ['http://127.0.0.1:8080/hook'] }), 400, 'VALIDATION_ERROR');
+
+    // fetch 选项固定 redirect: 'manual'，不自动跟随重定向
+    const inits: Array<Record<string, unknown> | undefined> = [];
+    const ch = createWebhookChannel({ fetch: async (_url, init) => { inits.push(init); return { status: 302 }; }, maxRetries: 1, sleep: async () => undefined });
+    const r = await ch.deliver('https://8.8.8.8/hook', { event: 'WEBHOOK_TEST', title: 't', text: 'x', payload: {} });
+    expect(r.status).toBe('FAILED');
+    expect(inits.length).toBeGreaterThan(0);
+    expect(inits.every((i) => i?.redirect === 'manual')).toBe(true);
   });
 });
 

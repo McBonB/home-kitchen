@@ -34,6 +34,10 @@ export const env = {
   get devAllowSelfVerify(): boolean {
     return flag('DEV_ALLOW_SELF_VERIFY');
   },
+  /** 本地联调开关：为 true 时允许 Webhook 指向回环 / 私网地址（默认关闭，防盲 SSRF）。 */
+  get devAllowLocalWebhook(): boolean {
+    return flag('DEV_ALLOW_LOCAL_WEBHOOK');
+  },
   get wxAppid(): string {
     return process.env.WX_APPID ?? '';
   },

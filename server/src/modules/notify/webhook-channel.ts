@@ -1,4 +1,70 @@
+import { env } from '../../lib/env';
 import { backoffMs, WEBHOOK_MAX_RETRIES, WEBHOOK_TIMEOUT_MS, type DeliveryResult, type NotifyMessage } from './channel';
+
+const PRIVATE_IPV4: Array<(a: number, b: number, c: number, d: number) => boolean> = [
+  (a) => a === 0, // 0.0.0.0/8（含未指定地址）
+  (a) => a === 10, // 10.0.0.0/8
+  (a, b) => a === 127, // 127.0.0.0/8 回环
+  (a, b) => a === 172 && b >= 16 && b <= 31, // 172.16.0.0/12
+  (a, b) => a === 192 && b === 168, // 192.168.0.0/16
+  (a, b) => a === 169 && b === 254, // 169.254.0.0/16 链路本地（云元数据）
+];
+
+function isPrivateIPv4(host: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  return PRIVATE_IPV4.some((rule) => rule(a, b, c, d));
+}
+
+/** IPv6 文本（已去掉方括号、小写）：回环 / 未指定 / fc00::/7 / fe80::/10 / IPv4 映射地址。 */
+function isPrivateIPv6(host: string): boolean {
+  if (host === '::' || host === '::1') return true;
+  // IPv4 映射（::ffff:7f00:1 / ::ffff:127.0.0.1）按内嵌 IPv4 判定
+  // 前缀必须是纯零组（::ffff:7f00:1 / 0:0:0:0:0:ffff:7f00:1），按内嵌 IPv4 判定
+  const mapped = /^(?:::|(?:0{1,4}:)+)ffff:(.+)$/.exec(host);
+  if (mapped) {
+    const tail = mapped[1];
+    if (isPrivateIPv4(tail)) return true;
+    const h = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
+    if (!h) return false;
+    const a = parseInt(h[1], 16);
+    const b = parseInt(h[2], 16);
+    return isPrivateIPv4(`${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`);
+  }
+  const first = parseInt(host.split(':')[0] || '0', 16);
+  if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 唯一本地
+  if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 链路本地
+  return false;
+}
+
+/**
+ * Webhook 盲 SSRF 防护：只允许 http:/https:，默认拒绝回环、私网、链路本地（含云元数据 169.254.169.254）与 localhost；
+ * 仅 DEV_ALLOW_LOCAL_WEBHOOK=true 时放行。URL 解析用 WHATWG 规范化（127.1、十进制 IP 等变体都会被归一成点分 IPv4）。
+ */
+export function isSafeWebhookUrl(raw: string): boolean {
+  if (env.devAllowLocalWebhook) return true;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  if (u.username || u.password) return false;
+  let host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  while (host.endsWith('.')) host = host.slice(0, -1); // localhost. 变体
+  if (!host) return false;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false;
+  if (host.includes(':')) return !isPrivateIPv6(host);
+  if (host.includes('.')) {
+    const labels = host.split('.');
+    if (labels.every((x) => /^\d+$/.test(x))) return !isPrivateIPv4(host);
+  }
+  return true;
+}
+
+export const UNSAFE_WEBHOOK_REASON = 'Webhook 地址不允许指向回环 / 私网 / 链路本地地址（本地联调请设 DEV_ALLOW_LOCAL_WEBHOOK=true）';
 
 export type WebhookProvider = 'WECOM_BOT' | 'FEISHU_BOT' | 'BARK' | 'SERVERCHAN' | 'GENERIC';
 
@@ -33,7 +99,7 @@ export function buildWebhookBody(provider: WebhookProvider, msg: NotifyMessage):
   }
 }
 
-export type FetchLike = (input: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok?: boolean; status: number }>;
+export type FetchLike = (input: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: 'manual' | 'follow' | 'error' }) => Promise<{ ok?: boolean; status: number }>;
 
 export interface WebhookChannelOptions {
   fetch?: FetchLike;
@@ -65,6 +131,8 @@ async function postOnce(url: string, body: Record<string, unknown>, fetchImpl: F
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal: ac.signal,
+      // 不自动跟随重定向：防止公网地址 302 跳到内网
+      redirect: 'manual',
     });
     if (!(res.ok ?? (res.status >= 200 && res.status < 300))) throw new Error(`HTTP ${res.status}`);
   } finally {
@@ -81,6 +149,8 @@ export function createWebhookChannel(opts: WebhookChannelOptions = {}): WebhookC
 
   return {
     async deliver(url, msg) {
+      // 投递前再守一道（库里可能存有旧数据 / 绕过接口写入的地址）
+      if (!isSafeWebhookUrl(url)) return { channel: 'WEBHOOK', url, status: 'FAILED', retryCount: 0, errorMessage: UNSAFE_WEBHOOK_REASON };
       const provider = detectProvider(url);
       const body = buildWebhookBody(provider, msg);
       let retryCount = 0;
