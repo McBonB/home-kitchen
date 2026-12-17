@@ -7,6 +7,8 @@ v1-03（仓库件）已经盖住的：第 8 行的接口半边——`GET /invent
 
 v1-01（底座件）已经盖住的：第 1、2、3 行（drive）；第 4 行的 `POST /orders` + `Idempotency-Key`（原单重放 / 他人复用 `409`）——**但初始账单未生成**，第 4 行整行不算走完；第 7 行的状态机 `PENDING → PREPARING（绑 chefId）→ COOKING → SERVED`——**FIFO 扣库与 `InventoryLog` 未做**，整行不算走完；第 13 行（跨厨房读 404、写 404）；`PATCH /auth/role` 来回切换。其余行（5、6、8~12）全部要等后续件。
 
+v1-04（收尾件）已经盖住的（接口半边，均为 Vitest 真 SQLite 集成测试）：第 4 行初始账单生成 + `paymentType` 配额校验 + 超长幂等键 400（`order-triview-notify.test.ts`、`four-pay-bills.test.ts`）；第 5 行加菜/烹饪后拒加菜；第 6 行 `GET /orders/:id/chef-view`（食客 403、已有/缺口精确拆分、过期批次不算可用、调料 LOW 入缺口）；第 7 行接单回填 `creditorChefId`（**FIFO 扣库仍未做，属 v2**）；第 9、10、11、12 行接口半边（含 `403 FORBIDDEN_SELF_BILL_VERIFY`、第三人 `403 FORBIDDEN_ROLE`）；第 13 行跨厨房 404；全链路双人互换 + 双厨房零越权见 `e2e-v1-lifecycle.test.ts`；Webhook 失败重试 2 次落库不阻塞见 `order-triview-notify.test.ts`。小程序页面半边（点菜领币胶囊、订单时间轴、大厨三联动详情页、账单双视角、设置页）**尚未实现/待验**，涉及的小程序行不算走完。
+
 ## 子功能
 
 | # | 形态 × 入口 | 怎么判断成了 |

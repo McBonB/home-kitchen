@@ -3,21 +3,33 @@
   <text>{{chefStatusText}}</text>
   <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
 </view>
-<view wx:if="{{loading}}" class="empty">加载中…</view>
-<view wx:elif="{{orders.length === 0}}" class="empty">暂时没有订单，等着被点吧</view>
-<view wx:for="{{orders}}" wx:key="id" class="card">
-  <view class="row">
-    <text class="tag {{item.status === 'SERVED' ? 'done' : ''}}">{{item.statusText}}</text>
-    <text class="muted">{{item.timeText}}</text>
-  </view>
-  <view wx:for="{{item.items}}" wx:for-item="it" wx:key="id" class="line">
-    <text>{{it.dishNameSnapshot}} × {{it.quantity}}</text>
-    <text class="muted" wx:if="{{it.tasteTags.length}}">{{it.tasteTags}}</text>
-  </view>
-  <view wx:if="{{item.note}}" class="muted">备注：{{item.note}}</view>
-  <view class="muted">💳 {{item.paymentText}}</view>
-  <view wx:if="{{item.nextStatus}}" class="actions">
-    <button class="btn" size="mini" data-id="{{item.id}}" data-status="{{item.nextStatus}}" bindtap="onAdvance">{{item.nextLabel}}</button>
-  </view>
-  <view wx:else class="muted">已完结</view>
+
+<view class="zone-tabs">
+  <view wx:for="{{segs}}" wx:key="key" class="zone-tab {{seg === item.key ? 'active' : ''}}" data-seg="{{item.key}}" bindtap="onSeg">{{item.label}} {{item.list.length}}</view>
 </view>
+
+<view class="muted tip">点整张订单卡片进入「订单详情」：推进状态、改判账单、看菜谱与缺料</view>
+<view wx:if="{{loading}}" class="empty">加载中…</view>
+<view wx:elif="{{current.length === 0}}" class="empty">{{seg === 'pending' ? '暂时没有待接单的订单' : seg === 'active' ? '没有进行中的订单' : '还没有完结的订单'}}</view>
+<view wx:for="{{current}}" wx:key="id" class="card order-card" data-id="{{item.id}}" bindtap="onOpenDetail">
+  <view class="row">
+    <view>
+      <text class="tag {{item.status === 'SERVED' ? 'done' : ''}} {{item.cancelled ? 'off' : ''}}">{{item.statusText}}</text>
+      <text class="muted">{{item.timeText}}</text>
+    </view>
+    <text class="link">详情 ›</text>
+  </view>
+  <view class="dish-summary">{{item.dishSummary}}</view>
+  <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note">🗣 {{n}}</view>
+  <view wx:if="{{item.note}}" class="note">📝 整单备注：{{item.note}}</view>
+  <view class="bill" wx:if="{{item.billText}}">💳 {{item.billText}}</view>
+  <view wx:else class="muted">💳 本单还没有账单</view>
+  <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
+    <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
+    <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
+    <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
+    <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
+    <text wx:if="{{item.cancelled}}" class="cancelled-text">已取消</text>
+  </view>
+</view>
+<view class="page-pad"></view>

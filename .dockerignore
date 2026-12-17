@@ -1,0 +1,15 @@
+# 镜像构建上下文排除项：私人运行库、上传原图、密钥、工厂临时目录与依赖一律不进镜像层
+data/kitchen.db
+data/kitchen.db-*
+data/*.db-wal
+data/*.db-shm
+uploads/
+.env
+.env.*
+!.env.example
+_tmp/
+.git/
+**/node_modules/
+backups/
+**/*.log
+.DS_Store

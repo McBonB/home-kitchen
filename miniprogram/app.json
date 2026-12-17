@@ -7,6 +7,8 @@
     "pages/diner/mine/index",
     "pages/chef/orders/index",
     "pages/chef/bills/index",
+    "pages/chef/order-detail/index",
+    "pages/chef/settings/index",
     "pages/chef/warehouse/index",
     "pages/chef/shopping/index",
     "pages/chef/kitchen/index",

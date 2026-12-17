@@ -1,0 +1,35 @@
+/** 异步通知通道抽象：目前只有 Webhook 一种实现，接口留给后续通道（订阅消息等）。 */
+
+export const NOTIFICATION_EVENTS = ['ORDER_CREATED', 'ORDER_ITEMS_ADDED', 'ORDER_SERVED', 'BILL_REASSIGNED', 'WEBHOOK_TEST'] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+export const NOTIFICATION_CHANNELS = ['WEBHOOK'] as const;
+export type NotificationChannelName = (typeof NOTIFICATION_CHANNELS)[number];
+
+export interface NotifyMessage {
+  event: NotificationEvent;
+  title: string;
+  /** 纯文本正文（各平台适配器各自包装） */
+  text: string;
+  /** 结构化业务载荷（进通用 Webhook body 与 NotificationLog.payload） */
+  payload: Record<string, unknown>;
+  /** 目标用户（食客），仅用于落库 */
+  targetUserId?: string | null;
+}
+
+/** 一次「对一个地址」的投递结果。 */
+export interface DeliveryResult {
+  channel: NotificationChannelName;
+  url: string;
+  status: 'SENT' | 'FAILED';
+  retryCount: number;
+  errorMessage?: string;
+}
+
+export const WEBHOOK_MAX_RETRIES = 2;
+export const WEBHOOK_TIMEOUT_MS = 5_000;
+
+/** 指数退避：第 1 次重试前等 base，第 2 次前等 2×base。 */
+export function backoffMs(attempt: number, base: number): number {
+  return base * 2 ** Math.max(0, attempt - 1);
+}

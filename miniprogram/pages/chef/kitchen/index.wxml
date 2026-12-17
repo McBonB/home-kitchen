@@ -6,6 +6,7 @@
     </view>
     <view class="actions">
       <button class="btn-ghost btn sm" size="mini" bindtap="onGoIngredients">🥬 原材料字典</button>
+      <button class="btn sm" size="mini" bindtap="onGoSettings">⚙️ 小馆设置</button>
       <button class="btn-ghost btn sm" size="mini" bindtap="onBackDiner">😋 切回食客视角</button>
     </view>
   </view>

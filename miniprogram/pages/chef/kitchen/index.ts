@@ -149,6 +149,10 @@ Page({
   onGoIngredients() {
     wx.navigateTo({ url: '/pages/chef/ingredient-manage/index' });
   },
+  /** 小馆设置：Webhook 推送 / 成员支付方式 / 金币赊账开关 */
+  onGoSettings() {
+    wx.navigateTo({ url: '/pages/chef/settings/index' });
+  },
   async onBackDiner() {
     const res = await api.switchRole('DINER');
     setToken(res.token);

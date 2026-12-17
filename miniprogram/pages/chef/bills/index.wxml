@@ -1,8 +1,47 @@
 <view class="page-with-tabbar">
-  <view class="card">
-    <view class="title">💰 账单</view>
-    <view class="muted"></view>
+  <!-- 双视角切换 -->
+  <view class="zone-tabs">
+    <view class="zone-tab {{view === 'receivable' ? 'active' : ''}}" data-view="receivable" bindtap="onView">TA 欠我的（可核销）</view>
+    <view class="zone-tab {{view === 'payable' ? 'active' : ''}}" data-view="payable" bindtap="onView">我欠 TA 的（只读）</view>
   </view>
-  <view class="card"><button class="btn-ghost btn" bindtap="onBackDiner">😋 切回食客视角</button></view>
+
+  <!-- 四维未完成欠账汇总 -->
+  <view class="card">
+    <view class="row">
+      <view class="title">💰 {{view === 'receivable' ? '还没收到' : '还没还'}}</view>
+      <text class="muted">仅统计待核销</text>
+    </view>
+    <view class="summary">
+      <view wx:for="{{summaryRows}}" wx:key="key" class="stat {{item.value > 0 ? 'stat-warn' : ''}}">
+        <text class="stat-emoji">{{item.emoji}}</text>
+        <text class="stat-num">{{item.value}}</text>
+        <text class="stat-label">{{item.label}}</text>
+      </view>
+    </view>
+    <view class="muted small">{{pendingTotal > 0 ? (view === 'receivable' ? '收到后点右侧勾选核销' : '等收账的大厨勾选核销，这里只能看') : '没有未完成的欠账，轻松～'}}</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:elif="{{items.length === 0}}" class="card empty">{{view === 'receivable' ? '没有人欠你' : '你不欠任何人'}}</view>
+
+  <!-- 明细 -->
+  <view wx:for="{{items}}" wx:key="id" class="card bill {{item.pending ? '' : 'bill-done'}}">
+    <view class="bill-main">
+      <view class="bill-line">
+        <text class="bill-pay">{{item.paymentText}}</text>
+        <text class="tag {{item.status === 'COMPLETED' ? 'done' : ''}} {{item.status === 'VOIDED' ? 'off' : ''}}">{{item.statusText}}</text>
+      </view>
+      <view class="muted">{{view === 'receivable' ? '欠你' : '收账'}}：{{item.who}} · {{item.timeText}}</view>
+      <view class="muted">{{item.dishSummary || '—'}}</view>
+      <view wx:if="{{item.remark}}" class="muted">备注：{{item.remark}}</view>
+    </view>
+    <!-- 核销勾选：只在「TA 欠我的」且后端允许时渲染；「我欠 TA 的」严格只读，没有任何按钮 -->
+    <view wx:if="{{item.showBox}}" class="verify {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" data-checked="{{item.checked}}" bindtap="onToggle">
+      <view class="box {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+      <text class="verify-text">{{item.busy ? '处理中…' : item.checked ? '已核销' : '核销'}}</text>
+    </view>
+  </view>
+
+  <view class="card"><button class="btn-ghost btn" disabled="{{switching}}" bindtap="onBackDiner">😋 切回食客视角</button></view>
 </view>
 <hk-tab-bar id="tabbar" />

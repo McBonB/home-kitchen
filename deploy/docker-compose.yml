@@ -1,0 +1,23 @@
+# 单机部署：绑定 127.0.0.1:3100，由 Nginx 反代；数据与上传落在宿主机 ./data ./uploads；环境变量读 server/.env（不入 Git）。
+services:
+  home-kitchen:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: home-kitchen/server:local
+    container_name: home-kitchen
+    restart: unless-stopped
+    env_file:
+      - ../server/.env
+    environment:
+      NODE_ENV: production
+      PORT: "3100"
+      HOST: 0.0.0.0
+      DATABASE_URL: file:/data/kitchen.db
+      UPLOAD_DIR: /data/uploads
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ../data:/data
+      - ../uploads:/data/uploads

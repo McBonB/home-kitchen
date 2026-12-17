@@ -1,19 +1,89 @@
+<view class="card summary" wx:if="{{summaryText}}">
+  <text class="muted">{{summaryText}}</text>
+</view>
 <view wx:if="{{loading}}" class="empty">加载中…</view>
-<view wx:elif="{{orders.length === 0}}" class="empty">还没点菜，去「点菜」看看吧</view>
-<view wx:for="{{orders}}" wx:key="id" class="card">
+<block wx:else>
+  <view wx:if="{{today.length === 0 && history.length === 0}}" class="empty">还没点菜，去「点菜」看看吧</view>
+
+  <view wx:if="{{today.length}}" class="sec-title">今日订单</view>
+  <view wx:for="{{today}}" wx:key="id" class="card order-card" data-id="{{item.id}}" bindtap="onOpenAdd">
+    <template is="order-body" data="{{item, cancelId}}" />
+  </view>
+
+  <view wx:if="{{history.length}}" class="sec-title">历史订单</view>
+  <view wx:for="{{history}}" wx:key="id" class="card order-card" data-id="{{item.id}}" bindtap="onOpenAdd">
+    <template is="order-body" data="{{item, cancelId}}" />
+  </view>
+</block>
+
+<template name="order-body">
   <view class="row">
-    <text class="tag {{item.status === 'SERVED' ? 'done' : ''}}">{{item.statusText}}</text>
-    <text class="muted">{{item.timeText}}</text>
+    <view>
+      <text class="tag {{item.status === 'SERVED' ? 'done' : ''}} {{item.cancelled ? 'off' : ''}}">{{item.statusText}}</text>
+      <text class="muted">{{item.timeText}}</text>
+    </view>
+    <text class="muted" wx:if="{{item.canAdd}}">点卡片加菜 ›</text>
   </view>
   <view wx:for="{{item.items}}" wx:for-item="it" wx:key="id" class="line">
-    <text>{{it.dishNameSnapshot}} × {{it.quantity}}</text>
+    <view class="line-main">
+      <text>{{it.dishNameSnapshot}} × {{it.quantity}}</text>
+      <view class="muted" wx:if="{{it.tasteText || it.itemNote}}">{{it.tasteText}}<text wx:if="{{it.tasteText && it.itemNote}}"> · </text>{{it.itemNote}}</view>
+    </view>
     <text class="muted">{{it.paymentText}}</text>
   </view>
-  <view wx:if="{{item.note}}" class="muted">备注：{{item.note}}</view>
-  <view class="steps">
+  <view wx:if="{{item.note}}" class="muted">整单备注：{{item.note}}</view>
+
+  <!-- 本单账单 -->
+  <view class="bills" wx:if="{{item.bills.length}}">
+    <view wx:for="{{item.bills}}" wx:for-item="b" wx:key="id" class="bill-line">
+      <text>🧾 {{b.paymentText}}</text>
+      <text class="tag {{b.status === 'COMPLETED' ? 'done' : ''}} {{b.status === 'VOIDED' ? 'off' : ''}}">{{b.statusText}}</text>
+    </view>
+    <block wx:for="{{item.bills}}" wx:for-item="b" wx:key="id"><view wx:if="{{b.remark}}" class="muted">{{b.remark}}</view></block>
+  </view>
+
+  <!-- 4 阶段进度 -->
+  <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
     <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
     <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
     <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
     <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
+    <text wx:if="{{item.cancelled}}" class="cancelled-text">已取消</text>
+  </view>
+
+  <view wx:if="{{item.canAdd}}" class="actions">
+    <button class="btn-ghost btn sm" size="mini" data-id="{{item.id}}" catchtap="onOpenAdd">＋ 加菜</button>
+    <button class="btn-cancel sm" size="mini" data-id="{{item.id}}" disabled="{{cancelId === item.id}}" catchtap="onCancel">{{cancelId === item.id ? '撤单中…' : '取消订单'}}</button>
+  </view>
+</template>
+
+<!-- 加菜弹窗：选在售菜品追加（口味可多选） -->
+<view wx:if="{{addOpen}}" class="mask" bindtap="onCloseAdd">
+  <view class="sheet" catchtap="noop">
+    <view class="row">
+      <view class="sheet-title">加点什么</view>
+      <text class="muted">已选 {{addCount}} 份</text>
+    </view>
+    <scroll-view scroll-y class="add-scroll">
+      <view wx:if="{{addLines.length === 0}}" class="empty">菜单上暂时没有在售菜品</view>
+      <view wx:for="{{addLines}}" wx:key="dishId" class="add-line">
+        <view class="line-main">
+          <view>{{item.name}} <text class="muted">{{item.priceText}}</text></view>
+          <view class="chips" wx:if="{{item.tastes.length && item.quantity > 0}}">
+            <view wx:for="{{item.tastes}}" wx:for-item="t" wx:key="label" class="chip {{t.on ? 'on' : ''}}" data-dish-id="{{item.dishId}}" data-taste="{{t.label}}" catchtap="onAddTaste">{{t.label}}</view>
+          </view>
+        </view>
+        <view class="stepper">
+          <button class="step" size="mini" data-dish-id="{{item.dishId}}" data-delta="-1" catchtap="onAddQty">−</button>
+          <text class="num">{{item.quantity}}</text>
+          <button class="step" size="mini" data-dish-id="{{item.dishId}}" data-delta="1" catchtap="onAddQty">＋</button>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="muted small">加菜沿用本单支付方式；账单金额同步更新（金币当场补扣）。</view>
+    <view class="sheet-actions">
+      <button class="btn-ghost btn" disabled="{{addSubmitting}}" bindtap="onCloseAdd">不加了</button>
+      <button class="btn" disabled="{{addSubmitting || addCount === 0}}" bindtap="onSubmitAdd">{{addSubmitting ? '加菜中…' : '确认加菜'}}</button>
+    </view>
   </view>
 </view>

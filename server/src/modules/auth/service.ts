@@ -4,6 +4,7 @@ import { AppError } from '../../lib/errors';
 import { ensureDefaultKitchen } from '../../lib/default-kitchen';
 import { signToken, mockOpenid, passcodeMatches } from '../../lib/jwt';
 import { env } from '../../lib/env';
+import { parseAllowedTypes } from '../coin/service';
 
 export function assertPasscode(passcode: string): void {
   const expected = env.familyJoinPasscode;
@@ -96,7 +97,7 @@ export async function me(prisma: PrismaClient, auth: { userId: string; kitchenId
     kitchen,
     currentRole: normalizeRole(member.currentRole),
     coinBalance: member.coinBalance,
-    allowedPaymentTypes: JSON.parse(member.allowedPaymentTypes || '[]') as string[],
+    allowedPaymentTypes: parseAllowedTypes(member.allowedPaymentTypes),
   };
 }
 

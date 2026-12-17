@@ -1,4 +1,34 @@
-.line { display: flex; justify-content: space-between; padding: 6rpx 0; }
+.summary { margin-top: 16rpx; }
+.sec-title { margin: 20rpx 24rpx 0; font-size: 26rpx; color: #78716c; font-weight: 600; }
+.order-card { position: relative; }
+.line { display: flex; justify-content: space-between; gap: 16rpx; padding: 6rpx 0; }
+.line-main { flex: 1; min-width: 0; word-break: break-all; }
+.bills { margin-top: 12rpx; padding: 12rpx 16rpx; border-radius: 16rpx; background: #fffbeb; }
+.bill-line { display: flex; justify-content: space-between; align-items: center; padding: 4rpx 0; font-size: 26rpx; }
 .steps { margin-top: 12rpx; font-size: 24rpx; color: #d6d3d1; }
-.steps .on { color: #c2410c; }
+.steps .on { color: #c2410c; font-weight: 600; }
+.steps.cancelled .on { color: #a8a29e; }
+.steps.cancelled-text { margin-left: 12rpx; color: #dc2626; }
 .tag.done { background: #dcfce7; color: #166534; }
+.tag.off { background: #e7e5e4; color: #57534e; }
+.actions { margin-top: 16rpx; display: flex; gap: 16rpx; justify-content: flex-end; }
+.sm { font-size: 24rpx; }
+.btn-cancel { background: #fff; color: #dc2626; border: 2rpx solid #dc2626; }
+.page-pad { height: 160rpx; }
+
+/* 弹窗层：带自定义 TabBar 的页面，遮罩压在底部栏（z-index: 100）之上 */
+.mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 200; }
+.sheet { width: 100%; max-height: 85vh; background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); box-sizing: border-box; display: flex; flex-direction: column; }
+.sheet .row { margin-bottom: 12rpx; }
+.sheet-title { font-size: 32rpx; font-weight: 600; }
+.sheet-actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
+.sheet-actions .btn { flex: 1; }
+.add-scroll { max-height: 55vh; }
+.add-line { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 14rpx 0; border-bottom: 1rpx solid #f5f0e8; }
+.chips { display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 8rpx; }
+.chip { padding: 4rpx 16rpx; border-radius: 999rpx; background: #f5f5f4; color: #78716c; font-size: 22rpx; }
+.chip.on { background: #ffedd5; color: #c2410c; font-weight: 600; }
+.stepper { display: flex; align-items: center; flex-shrink: 0; }
+.step { color: #c2410c; background: #ffedd5; line-height: 2; }
+.num { min-width: 48rpx; text-align: center; }
+.small { font-size: 22rpx; margin-top: 12rpx; }
