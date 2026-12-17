@@ -1,4 +1,4 @@
-import { Role, ROLES, ORDER_STATUS, STORAGE_ZONES, STOCK_STATUS } from '../shared/constants';
+import { Role, ROLES, ORDER_STATUS, STORAGE_ZONES, STOCK_STATUS, PAYMENT_TYPES, type OrderStatus, type PaymentType } from '../shared/constants';
 
 /** 默认生产域名；本地联调可在 onboarding 页改成 http://127.0.0.1:<PORT>/api/v1（持久化在本地存储） */
 export const DEFAULT_BASE_URL = 'https://xiaofan.store/api/v1';
@@ -433,3 +433,83 @@ export function goRoleHome(role: Role): void {
   if (role === 'CHEF') wx.switchTab({ url: '/pages/chef/orders/index' });
   else wx.switchTab({ url: '/pages/diner/menu/index' });
 }
+
+// ============ v1-04：点菜三联动 / Webhook / 四维支付与顾客账单 ============
+
+export interface OrderItemInput {
+  dishId: string;
+  quantity?: number;
+  tasteTags?: string[];
+  itemNote?: string;
+}
+export interface CustomerBillView {
+  id: string;
+  orderId: string | null;
+  dinerId: string;
+  dinerNickname: string;
+  creditorChefId: string | null;
+  creditorChefNickname: string | null;
+  paymentType: PaymentType;
+  amount: number;
+  status: 'PENDING' | 'COMPLETED' | 'CONVERTED' | 'VOIDED';
+  remark: string | null;
+  dishSummary: string;
+  canVerify: boolean;
+  canUnverify: boolean;
+  createdAt: string;
+  completedAt: string | null;
+}
+export interface BillsView {
+  view: 'receivable' | 'payable';
+  pendingSummary: Record<PaymentType, number>;
+  summary: Record<PaymentType, number>;
+  items: CustomerBillView[];
+}
+export interface IngredientNeed {
+  ingredientId: string;
+  name: string;
+  unit: string;
+  iconKey: string | null;
+  imageUrl: string | null;
+  requiredQty: number;
+  availableQty: number;
+  missingQty?: number;
+  stockStatus?: string;
+}
+export interface ChefView {
+  order: Record<string, unknown> & { id: string; status: string; note: string | null; dinerNickname: string; statusLabel: string };
+  items: Array<Record<string, unknown> & { steps: Array<{ stepOrder: number; instruction: string; imageUrl: string | null }>; ingredients: Array<Record<string, unknown>> }>;
+  ingredientSummary: { availableIngredients: IngredientNeed[]; missingIngredients: IngredientNeed[] };
+  bills: CustomerBillView[];
+}
+
+export const v104 = {
+  // ---- 订单 ----
+  createOrder(items: OrderItemInput[], extra: { mealType?: string; note?: string; paymentType?: PaymentType } = {}, idempotencyKey = newIdempotencyKey()) {
+    return request<{ order: { id: string }; replayed: boolean }>('/orders', { method: 'POST', data: { items, ...extra }, idempotencyKey });
+  },
+  addOrderItems: (orderId: string, items: OrderItemInput[]) => request<{ order: { id: string } }>(`/orders/${orderId}/items`, { method: 'POST', data: { items } }),
+  cancelOrder: (orderId: string) => request<{ order: { id: string; status: string } }>(`/orders/${orderId}/cancel`, { method: 'PATCH' }),
+  chefView: (orderId: string) => request<ChefView>(`/orders/${orderId}/chef-view`),
+  updateOrderStatus: (orderId: string, status: OrderStatus) => request<{ order: { id: string; status: string } }>(`/orders/${orderId}/status`, { method: 'PATCH', data: { status } }),
+  reassignBill: (orderId: string, data: { paymentType: PaymentType; amount: number; remark?: string }) => request<{ bill: CustomerBillView }>(`/orders/${orderId}/bill`, { method: 'PATCH', data }),
+
+  // ---- Webhook ----
+  getWebhooks: () => request<{ webhookUrls: string[]; recentLogs: Array<{ id: string; eventType: string; status: string; retryCount: number; errorMessage: string | null; createdAt: string }> }>('/kitchen/webhooks'),
+  setWebhooks: (webhookUrls: string[]) => request<{ webhookUrls: string[] }>('/kitchen/webhooks', { method: 'PATCH', data: { webhookUrls } }),
+  testWebhook: () => request<{ sent: boolean; results: Array<{ url: string; status: string; retryCount: number; errorMessage?: string }> }>('/kitchen/webhooks/test', { method: 'POST' }),
+
+  // ---- 金币 ----
+  dailyCoinStatus: () => request<{ claimDate: string; claimedToday: boolean; coinBalance: number; allowCoinDebt: boolean }>('/coins/daily-status'),
+  claimDailyCoin: () => request<{ claimDate: string; coinBalance: number; allowCoinDebt: boolean }>('/coins/daily-claim', { method: 'POST' }),
+  coinLedger: () => request<{ items: Array<{ id: string; delta: number; balanceAfter: number; reason: string; refId: string | null; createdAt: string }> }>('/coins/ledger'),
+  setCoinDebt: (allowCoinDebt: boolean) => request<{ allowCoinDebt: boolean }>('/kitchen/settings/coin-debt', { method: 'PATCH', data: { allowCoinDebt } }),
+
+  // ---- 成员支付方式 / 账单 ----
+  kitchenMembers: () => request<{ items: Array<{ userId: string; nickname: string | null; currentRole: Role; coinBalance: number; allowedPaymentTypes: PaymentType[] }> }>('/kitchen/members'),
+  setMemberPaymentMethods: (userId: string, allowedPaymentTypes: PaymentType[]) =>
+    request<{ userId: string; allowedPaymentTypes: PaymentType[] }>(`/chef/members/${userId}/payment-methods`, { method: 'PATCH', data: { allowedPaymentTypes } }),
+  bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') =>
+    request<BillsView & { statuses: string[] }>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
+  updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
+};
