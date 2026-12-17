@@ -27,6 +27,11 @@
 ## 怎么到这里
 
 - 后端：在工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，然后 `doctor`。端口在 `_tmp/evidence/server.env` 的 `PORT=`。拿 token 的办法同 `ordering-and-bills.md`「怎么到这里」。
+- 小程序：导入与接口地址设置同 `ordering-and-bills.md`「怎么到这里」；图示看「点菜」页配料行与「原材料」列表，上传图在「建菜 / 编辑原材料」的选图入口。
+
+## 怎么操作
+
+- 自动：`./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh drive`（第 1~3 行：health、登录墙、错口令），回包在 `_tmp/evidence/runs/<时间>-drive/`。
 - 接口行（第 1、2、5、6、7、9、11、12、13、14 行）：`npm --prefix server run check` 里的 `server/tests/catalog-media.test.ts` 全绿算走到；要手打就拿 `CHEF` / `DINER` 两个 token 照表逐行打，回包存进 `_tmp/evidence/runs/`。
 - 小程序：微信开发者工具导入 `miniprogram/`，接口地址指到 `http://127.0.0.1:<PORT>/api/v1`，以 `CHEF` 入驻后进「厨房」Tab（第 1~4、6~8、10、11 行的界面侧）。
 
