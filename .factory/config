@@ -1,0 +1,4 @@
+FAC_BASE=master
+FAC_CHECK=npm --prefix server run check
+FAC_CLOUD=off
+FAC_LOCAL_RUN=on

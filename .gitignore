@@ -1,0 +1,28 @@
+# 工厂运行临时目录与工作树（fac start P1 必忽略）
+_tmp/
+
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# 本地运行数据与上传文件
+data/
+uploads/
+backups/
+*.db
+*.db-shm
+*.db-wal
+
+# 环境变量与密钥
+.env
+.env.local
+.env.*.local
+
+# 系统与编辑器缓存
+.DS_Store
+*.log
+.vscode/
+.idea/
