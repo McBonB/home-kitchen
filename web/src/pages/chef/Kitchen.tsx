@@ -91,7 +91,7 @@ export function ChefKitchenPage() {
         {data && dishes.length === 0 && <div className="empty">{sale === 'on' ? '还没有在售的菜，点「新增菜品」' : '没有下架的菜'}</div>}
         {dishes.map((d) => (
           <div key={d.id} className="card row" style={{ gap: 12 }} role="button" tabIndex={0} onClick={() => navigate(`/chef/dish-edit?id=${d.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/chef/dish-edit?id=${d.id}`); }}>
-            <DishCover coverUrl={d.coverUrl} size={64} />
+            <DishCover coverUrl={d.coverUrl} slotType={data?.categories.find((c) => c.id === d.categoryId)?.slotType} size={64} />
             <div className="grow">
               <div style={{ fontWeight: 700 }}>{d.name}</div>
               <div className="tiny muted">⏱ {d.cookMinutes} 分钟 · {paymentEmoji(d.defaultPaymentType)}{d.defaultPrice} {PAYMENT_LABEL[d.defaultPaymentType]} · 🥬 {d.ingredientCount} · 📝 {d.stepCount} 步</div>

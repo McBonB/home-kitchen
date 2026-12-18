@@ -42,7 +42,7 @@ export function Stepper({ value, min, max, step = 1, onChange }: { value: number
 
 /** 一道可加购的菜：来自菜单，或来自急救区（带 rescue 特惠） */
 interface Pick { dishId: string; name: string; coverUrl: string | null; slotType: string | null; tasteOptions: string[]; cookMinutes: number; ingredientCount: number; stepCount: number; defaultPaymentType: string; defaultPrice: number; rescue?: RescueDish }
-const fromDish = (d: MenuDish, rescue?: RescueDish): Pick => ({ dishId: d.id, name: d.name, coverUrl: d.coverUrl, slotType: null, tasteOptions: d.tasteOptions, cookMinutes: d.cookMinutes, ingredientCount: d.ingredientCount, stepCount: d.stepCount, defaultPaymentType: d.defaultPaymentType, defaultPrice: d.defaultPrice, rescue });
+const fromDish = (d: MenuDish, rescue?: RescueDish, slotType?: string | null): Pick => ({ dishId: d.id, name: d.name, coverUrl: d.coverUrl, slotType: slotType ?? null, tasteOptions: d.tasteOptions, cookMinutes: d.cookMinutes, ingredientCount: d.ingredientCount, stepCount: d.stepCount, defaultPaymentType: d.defaultPaymentType, defaultPrice: d.defaultPrice, rescue });
 const fromRescue = (r: RescueDish): Pick => ({ dishId: r.dishId, name: r.name, coverUrl: r.coverUrl, slotType: r.slotType, tasteOptions: [], cookMinutes: r.cookMinutes, ingredientCount: 0, stepCount: 0, defaultPaymentType: r.originalPaymentType, defaultPrice: r.originalPrice, rescue: r });
 interface PickForm { qty: number; tags: string[]; note: string }
 const EMPTY_FORM: PickForm = { qty: 1, tags: [], note: '' };
@@ -51,7 +51,7 @@ function priceOf(p: Pick): { type: string; price: number } {
 }
 function toLine(p: Pick, f: PickForm): Omit<CartLine, 'key'> {
   const { type, price } = priceOf(p);
-  return { dishId: p.dishId, name: p.name, coverUrl: p.coverUrl, slotType: null, paymentType: type, unitPrice: price, quantity: f.qty, tasteTags: f.tags, itemNote: f.note.trim(), rescue: !!p.rescue };
+  return { dishId: p.dishId, name: p.name, coverUrl: p.coverUrl, slotType: p.slotType, paymentType: type, unitPrice: price, quantity: f.qty, tasteTags: f.tags, itemNote: f.note.trim(), rescue: !!p.rescue };
 }
 export function sumByType(lines: Array<{ paymentType: string; unitPrice: number; quantity: number }>): string {
   const by = new Map<string, number>();
@@ -172,21 +172,21 @@ export function MenuPage() {
               {dishes.length === 0 && <div className="empty">这个分类还没有菜</div>}
               {dishes.map((d) => {
                 const rescue = data.kitchen.rescueDiscountMode !== 'OFF' ? rescueByDish.get(d.id) : undefined;
-                const { type, price } = priceOf(fromDish(d, rescue));
+                const { type, price } = priceOf(fromDish(d, rescue, activeCat?.slotType));
                 return (
                   <div key={d.id} className="dish">
-                    <DishCover coverUrl={d.coverUrl} size={84} />
-                    <button type="button" className="dish-main" style={{ textAlign: 'left' }} onClick={() => openPick(fromDish(d, rescue))}>
+                    <DishCover coverUrl={d.coverUrl} slotType={activeCat?.slotType} size={84} />
+                    <button type="button" className="dish-main" style={{ textAlign: 'left' }} onClick={() => openPick(fromDish(d, rescue, activeCat?.slotType))}>
                       <span className="dish-name">{d.name} {rescue && <span className="badge warn">🔥特惠</span>}</span>
                       <span className="dish-meta"><span>⏱ {d.cookMinutes} 分钟</span><span>🥬 {d.ingredientCount} 料</span><span>📋 {d.stepCount} 步</span></span>
                       {d.tasteOptions.length > 0 && (
-                        <span className="row" style={{ gap: 4 }}>{d.tasteOptions.slice(0, 3).map((t) => <span key={t} className="chip" style={{ minHeight: 22, fontSize: 11, padding: '0 8px' }}>{t}</span>)}</span>
+                        <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{d.tasteOptions.slice(0, 3).map((t) => <span key={t} className="chip" style={{ minHeight: 22, fontSize: 11, padding: '0 8px' }}>{t}</span>)}</span>
                       )}
                       <span style={{ fontWeight: 700, color: rescue ? 'var(--brand)' : 'var(--text)', fontSize: 14 }}>
                         {paymentEmoji(type)}{rescue && <s style={{ color: 'var(--text-3)' }}>{rescue.originalPrice} </s>}{price} {PAYMENT_LABEL[type]}
                       </span>
                     </button>
-                    <button type="button" className="add-btn" aria-label={`加购 ${d.name}`} onClick={() => (d.tasteOptions.length > 0 ? openPick(fromDish(d, rescue)) : quickAdd(fromDish(d, rescue)))}>＋</button>
+                    <button type="button" className="add-btn" aria-label={`加购 ${d.name}`} onClick={() => (d.tasteOptions.length > 0 ? openPick(fromDish(d, rescue, activeCat?.slotType)) : quickAdd(fromDish(d, rescue, activeCat?.slotType)))}>＋</button>
                   </div>
                 );
               })}
@@ -296,7 +296,7 @@ function CheckoutSheet({ open, onClose, allowed, onDone }: { open: boolean; onCl
         {fallback.length > 0 && <div className="error-box">有 {fallback.length} 道特惠菜的临期食材刚过期，已按原价重新计算；确认后请再点一次下单。</div>}
         {cart.map((l) => (
           <div key={l.key} className="cart-item">
-            <DishCover coverUrl={l.coverUrl} size={48} />
+            <DishCover coverUrl={l.coverUrl} slotType={l.slotType} size={48} />
             <div className="grow">
               <div style={{ fontWeight: 600, fontSize: 14 }}>{l.name} {l.rescue && <span className="badge warn">🔥</span>}</div>
               <div className="tiny muted">{[...l.tasteTags, l.itemNote].filter(Boolean).join(' · ') || '无备注'}</div>
