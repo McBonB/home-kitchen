@@ -43,6 +43,7 @@ export async function runExpirySweep(prisma: PrismaClient, now: Date = new Date(
           deltaQty: -(latest?.remainingQty ?? b.remainingQty),
           reason: 'EXPIRED_DESTROYED',
           note: '到期自动销毁',
+          createdAt: now,
         },
       });
       batchIds.push(b.id);

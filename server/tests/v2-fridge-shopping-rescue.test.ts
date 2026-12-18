@@ -462,9 +462,10 @@ describe('6. 营业牌与每日播报', () => {
     const rb = await runDailyExpiryDigest(h.prisma, h.notify, new Date(), KB);
     expect(rb[0]).toMatchObject({ sent: false, reason: 'nothing-to-report' });
     expect(await h.prisma.notificationLog.count({ where: { kitchenId: KB, eventType: 'DAILY_EXPIRY_DIGEST' } })).toBe(0);
-    // 过去 24h 销毁汇总也会触发播报
-    await h.prisma.inventoryLog.create({ data: { kitchenId: KB, ingredientId: (await h.prisma.ingredient.findFirstOrThrow({ where: { kitchenId: KB } })).id, deltaQty: -2, reason: 'EXPIRED_DESTROYED', note: '到期自动销毁' } });
-    const rb2 = await runDailyExpiryDigest(h.prisma, h.notify, new Date(), KB);
+    // 过去 24h 销毁汇总也会触发播报（显式锚定 createdAt < now，避免 Prisma Rust 引擎微秒进位导致 +1ms 偶发超出 lte: now）
+    const digestNow = new Date();
+    await h.prisma.inventoryLog.create({ data: { kitchenId: KB, ingredientId: (await h.prisma.ingredient.findFirstOrThrow({ where: { kitchenId: KB } })).id, deltaQty: -2, reason: 'EXPIRED_DESTROYED', note: '到期自动销毁', createdAt: new Date(digestNow.getTime() - 1000) } });
+    const rb2 = await runDailyExpiryDigest(h.prisma, h.notify, digestNow, KB);
     expect(rb2[0]).toMatchObject({ sent: true });
     await h.prisma.kitchen.update({ where: { id: K }, data: { webhookUrls: '[]' } });
   });
