@@ -67,7 +67,7 @@
     </view>
 
     <view class="card">
-      <button class="btn" disabled="{{submitting || selectedCount === 0}}" bindtap="onCheckout">{{submitting ? '入库中…' : `采购完成 · 一键入库（${selectedCount} 项）`}}</button>
+      <button class="btn" disabled="{{submitting || selectedCount === 0}}" bindtap="onCheckout">{{submitting ? '入库中…' : '采购完成 · 一键入库（' + selectedCount + ' 项）'}}</button>
       <view class="muted small">按实买数量生成仓库批次并记「采购入库」日志；买多了也按实入</view>
     </view>
   </block>
