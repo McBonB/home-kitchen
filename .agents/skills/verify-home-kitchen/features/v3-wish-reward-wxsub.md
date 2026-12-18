@@ -25,6 +25,12 @@
 | 14 | 订阅消息·未配置：不设 `WX_APPID/WX_APPSECRET/WX_SUB_TEMPLATE_*` | 通道完全静默：零 `WECHAT_SUBSCRIBE` 的 `NotificationLog`、零请求；Webhook 日志与投递和以前一样 |
 | 15 | 订阅消息·已配置：4 个模板 ID 按「下单加菜 / 开饭 / 许愿 / 兑换」分配 | 事件有模板 + 凭证齐全 + 目标用户 openid 可投递（非 `mock_*`）→ 先取 `access_token` 内存缓存（提前 5 分钟刷新，并发共用一次）再 `subscribe/send`（超时 5s、最多重试 1 次）；`errcode=0` 记 `SENT`，否则 `FAILED(retryCount=1, errorMessage 含 errcode)`；没有模板的事件不投；与 Webhook 并联，订阅失败不拖慢、不阻断 Webhook |
 
+## 怎么到这里
+
+- 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`。
+- 拿 token：`POST /auth/wx-login {"code":"chef-x"}` → `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。开两个 `code` 分别做大厨与食客。
+- 小程序：微信开发者工具导入 `miniprogram/`，接口地址改 `http://127.0.0.1:<PORT>/api/v1`；食客「点菜」顶部「✨ 许愿池」、「我的 → 🎁 奖励商店」；大厨「接单」顶部「✨ 待接招许愿」、「厨房 → 🎁 奖励商店」（卡包 / 特权券配置）。
+
 ## 怎么操作
 
 ```bash
