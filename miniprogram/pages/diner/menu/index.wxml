@@ -76,28 +76,30 @@
 <!-- 选菜弹窗：口味标签 + 单菜备注 -->
 <view wx:if="{{pickerOpen}}" class="mask" bindtap="onClosePicker">
   <view class="sheet" catchtap="noop">
-    <view class="picker-head">
-      <dish-cover cover-url="{{picker.dish.coverUrl}}" slot-type="{{picker.dish.slotType}}" width="140" height="140" />
-      <view class="picker-main">
-        <view class="sheet-title">{{picker.dish.name}}</view>
-        <view class="muted">{{picker.dish.priceText}} · ⏱ {{picker.dish.cookMinutes}} 分钟</view>
-        <view class="stepper">
-          <button class="step" size="mini" data-delta="-1" bindtap="onPickerQty">−</button>
-          <text class="num">{{picker.quantity}}</text>
-          <button class="step" size="mini" data-delta="1" bindtap="onPickerQty">＋</button>
+    <scroll-view scroll-y class="sheet-body">
+      <view class="picker-head">
+        <dish-cover cover-url="{{picker.dish.coverUrl}}" slot-type="{{picker.dish.slotType}}" width="140" height="140" />
+        <view class="picker-main">
+          <view class="sheet-title">{{picker.dish.name}}</view>
+          <view class="muted">{{picker.dish.priceText}} · ⏱ {{picker.dish.cookMinutes}} 分钟</view>
+          <view class="stepper">
+            <button class="step" size="mini" data-delta="-1" bindtap="onPickerQty">−</button>
+            <text class="num">{{picker.quantity}}</text>
+            <button class="step" size="mini" data-delta="1" bindtap="onPickerQty">＋</button>
+          </view>
         </view>
       </view>
-    </view>
-    <view class="field" wx:if="{{picker.tastes.length}}">
-      <text class="field-label">口味（可多选）</text>
-      <view class="chips">
-        <view wx:for="{{picker.tastes}}" wx:key="label" class="chip {{item.on ? 'on' : ''}}" data-index="{{index}}" bindtap="onToggleTaste">{{item.label}}</view>
+      <view class="field" wx:if="{{picker.tastes.length}}">
+        <text class="field-label">口味（可多选）</text>
+        <view class="chips">
+          <view wx:for="{{picker.tastes}}" wx:key="label" class="chip {{item.on ? 'on' : ''}}" data-index="{{index}}" bindtap="onToggleTaste">{{item.label}}</view>
+        </view>
       </view>
-    </view>
-    <view class="field">
-      <text class="field-label">这道菜的备注（可选，比如少盐、不要香菜）</text>
-      <input class="field-input" maxlength="100" placeholder="告诉大厨你的小要求" value="{{picker.itemNote}}" bindinput="onPickerNote" />
-    </view>
+      <view class="field">
+        <text class="field-label">这道菜的备注（可选，比如少盐、不要香菜）</text>
+        <input class="field-input" maxlength="100" placeholder="告诉大厨你的小要求" value="{{picker.itemNote}}" bindinput="onPickerNote" />
+      </view>
+    </scroll-view>
     <view class="sheet-actions">
       <button class="btn-ghost btn" bindtap="onClosePicker">再看看</button>
       <button class="btn" bindtap="onPickerConfirm">{{picker.quantity === 0 ? '移出购物车' : '放入购物车'}}</button>
@@ -109,31 +111,33 @@
 <view wx:if="{{cartOpen}}" class="mask" bindtap="onCloseCart">
   <view class="sheet" catchtap="noop">
     <view class="sheet-title">结算这单</view>
-    <scroll-view scroll-y class="cart-scroll">
-      <view wx:for="{{cart}}" wx:key="dishId" class="cart-line">
-        <view class="cart-line-main">
-          <view>{{item.name}} ×{{item.quantity}}</view>
-          <view class="muted"><text wx:if="{{item.isRescueSpecial}}" class="special">🔥特惠 </text>{{item.priceText}}<text wx:if="{{item.tasteText}}"> · {{item.tasteText}}</text><text wx:if="{{item.itemNote}}"> · {{item.itemNote}}</text></view>
+    <scroll-view scroll-y class="sheet-body">
+      <view class="cart-list">
+        <view wx:for="{{cart}}" wx:key="dishId" class="cart-line">
+          <view class="cart-line-main">
+            <view>{{item.name}} ×{{item.quantity}}</view>
+            <view class="muted"><text wx:if="{{item.isRescueSpecial}}" class="special">🔥特惠 </text>{{item.priceText}}<text wx:if="{{item.tasteText}}"> · {{item.tasteText}}</text><text wx:if="{{item.itemNote}}"> · {{item.itemNote}}</text></view>
+          </view>
+          <text class="link" data-dish-id="{{item.dishId}}" bindtap="onRemoveLine">移除</text>
         </view>
-        <text class="link" data-dish-id="{{item.dishId}}" bindtap="onRemoveLine">移除</text>
+      </view>
+      <view class="field">
+        <text class="field-label">餐次</text>
+        <picker range="{{mealLabels}}" value="{{mealIndex}}" bindchange="onMealChange"><view class="field-input picker">{{mealLabels[mealIndex]}}</view></picker>
+      </view>
+      <view class="field">
+        <text class="field-label">本单用什么付（大厨只给你开了这些）</text>
+        <view class="chips">
+          <view wx:for="{{payOptions}}" wx:key="type" class="chip {{paymentType === item.type ? 'on' : ''}}" data-type="{{item.type}}" bindtap="onPayChange">{{item.label}}</view>
+          <view wx:if="{{payOptions.length === 0}}" class="muted">大厨还没给你开支付方式，去「我的」看看</view>
+        </view>
+      </view>
+      <view wx:if="{{convertText}}" class="convert-tip">💞 {{convertText}}（1 亲吻 = 3 拥抱，1 睡觉 = 3 亲吻）</view>
+      <view class="field">
+        <text class="field-label">整单备注（可选）</text>
+        <textarea class="field-textarea" maxlength="200" placeholder="比如：两份餐具、宝宝版不辣" value="{{orderNote}}" bindinput="onOrderNote" />
       </view>
     </scroll-view>
-    <view class="field">
-      <text class="field-label">餐次</text>
-      <picker range="{{mealLabels}}" value="{{mealIndex}}" bindchange="onMealChange"><view class="field-input picker">{{mealLabels[mealIndex]}}</view></picker>
-    </view>
-    <view class="field">
-      <text class="field-label">本单用什么付（大厨只给你开了这些）</text>
-      <view class="chips">
-        <view wx:for="{{payOptions}}" wx:key="type" class="chip {{paymentType === item.type ? 'on' : ''}}" data-type="{{item.type}}" bindtap="onPayChange">{{item.label}}</view>
-        <view wx:if="{{payOptions.length === 0}}" class="muted">大厨还没给你开支付方式，去「我的」看看</view>
-      </view>
-    </view>
-    <view wx:if="{{convertText}}" class="convert-tip">💞 {{convertText}}（1 亲吻 = 3 拥抱，1 睡觉 = 3 亲吻）</view>
-    <view class="field">
-      <text class="field-label">整单备注（可选）</text>
-      <textarea class="field-input" maxlength="200" placeholder="比如：两份餐具、宝宝版不辣" value="{{orderNote}}" bindinput="onOrderNote" />
-    </view>
     <view class="sheet-actions">
       <button class="btn-ghost btn" disabled="{{submitting}}" bindtap="onCloseCart">继续加点</button>
       <button class="btn" disabled="{{submitting || count === 0 || !paymentType}}" bindtap="onSubmit">{{submitting ? '下单中…' : '下单 · ' + amountText}}</button>

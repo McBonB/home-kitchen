@@ -57,7 +57,8 @@
 .field.grow { flex: 1; }
 .switch-row { justify-content: space-between; align-items: center; }
 .field-label { display: block; font-size: 24rpx; color: #57534e; margin-bottom: 8rpx; }
-.field-input { border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 40rpx; box-sizing: border-box; }
+.field-input { border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 80rpx; box-sizing: border-box; width: 100%; }
+input.field-input { height: 80rpx; line-height: 80rpx; padding: 0 20rpx; }
 .picker { color: #1c1917; }
 .sheet-actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
 .sheet-actions .btn { flex: 1; }

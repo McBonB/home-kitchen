@@ -24,4 +24,5 @@
 .sheet-actions .btn { flex: 1; }
 .field { margin-top: 20rpx; }
 .field-label { display: block; font-size: 24rpx; color: #57534e; margin-bottom: 8rpx; }
-.field-input { border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 40rpx; box-sizing: border-box; width: 100%; }
+.field-input { border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 80rpx; box-sizing: border-box; width: 100%; }
+input.field-input { height: 80rpx; line-height: 80rpx; padding: 0 20rpx; }

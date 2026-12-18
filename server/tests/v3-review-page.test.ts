@@ -39,7 +39,7 @@ describe('打卡页静态契约', () => {
     const mask = css.match(/\.mask\s*\{[^}]*\}/)![0];
     expect(mask).toMatch(/z-index:\s*200/);
     const sheet = css.match(/\.sheet\s*\{[^}]*\}/)![0];
-    expect(sheet).toMatch(/padding:\s*32rpx 32rpx calc\(32rpx \+ env\(safe-area-inset-bottom\)\)/);
+    expect(sheet).toMatch(/padding:\s*32rpx 32rpx calc\(140rpx \+ env\(safe-area-inset-bottom\)\)/);
     const wxml = readFileSync(resolve(PAGE_DIR, 'index.wxml'), 'utf8');
     expect(wxml).toMatch(/<view wx:if="\{\{target\}\}" class="mask"/);
   });
