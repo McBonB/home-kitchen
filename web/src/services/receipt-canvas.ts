@@ -200,12 +200,17 @@ function drawZigzag(ctx: CanvasRenderingContext2D, y: number, tooth: number, dow
   ctx.fill();
 }
 
-/** 按 computeReceiptLayout 的块逐个绘制（逻辑坐标；调用前已按 dpr 缩放）。 */
-export function drawReceipt(ctx: CanvasRenderingContext2D, input: ReceiptPayload): ReceiptLayout {
-  const layout = computeReceiptLayout(input, (t, px) => {
+/** 真实字宽：量之前先把字体设好（measureText 量的是 ctx 当前 font） */
+export function canvasMeasure(ctx: CanvasRenderingContext2D): Measure {
+  return (t, px) => {
     ctx.font = receiptCanvasFont(px);
     return ctx.measureText(t).width;
-  });
+  };
+}
+
+/** 按 computeReceiptLayout 的块逐个绘制（逻辑坐标；调用前已按 dpr 缩放）。传入 layout 则按它画，不再重算。 */
+export function drawReceipt(ctx: CanvasRenderingContext2D, input: ReceiptPayload, layout?: ReceiptLayout): ReceiptLayout {
+  layout ??= computeReceiptLayout(input, canvasMeasure(ctx));
   const W = layout.width;
   const H = layout.height;
   ctx.clearRect(0, 0, W, H);
@@ -301,20 +306,32 @@ export function receiptDpr(): number {
 
 /** 渲染高清小票并导出 PNG DataURL（给 <img> 预览，手机长按可保存 / 发微信）。没有欠账返回 ''。 */
 export function renderReceiptDataUrl(input: ReceiptPayload, dpr = receiptDpr()): string {
-  const probe = computeReceiptLayout(input);
-  if (probe.empty) return '';
+  // 先用真实字宽把版面算准，再按这份 layout 定画布尺寸并绘制：画多高就量多高，不裁底也不留大块空白
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  const layout = computeReceiptLayout(input, measureCtx ? canvasMeasure(measureCtx) : undefined);
+  if (layout.empty) return '';
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(probe.width * dpr);
-  canvas.height = Math.round(probe.height * dpr);
+  canvas.width = Math.round(layout.width * dpr);
+  canvas.height = Math.round(layout.height * dpr);
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawReceipt(ctx, input);
+  drawReceipt(ctx, input, layout);
   return canvas.toDataURL('image/png');
 }
 
+/** 小票文件名用的本地日期 YYYY-MM-DD（按本机时区，不走 UTC） */
+export function localDateText(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function defaultReceiptFilename(d = new Date()): string {
+  return `催账小票-${localDateText(d)}.png`;
+}
+
 /** 一键下载 PNG：走 <a download>；不支持的浏览器会新开标签显示图片，用户可长按保存。 */
-export function downloadReceiptPng(dataUrl: string, filename = `催账小票-${new Date().toISOString().slice(0, 10)}.png`): boolean {
+export function downloadReceiptPng(dataUrl: string, filename = defaultReceiptFilename()): boolean {
   if (!dataUrl) return false;
   const a = document.createElement('a');
   a.href = dataUrl;

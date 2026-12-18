@@ -263,6 +263,12 @@ const ZONE_LABEL: Record<string, string> = { FRIDGE: '冷藏', FREEZER: '冷冻'
 const STOCK_LABEL: Record<string, string> = { SUFFICIENT: '充足', LOW: '快用完', OUT: '缺货' };
 const LOG_REASON_LABEL: Record<string, string> = { PURCHASE_IN: '采购入库', MANUAL_IN: '手工入库', ORDER_DEDUCT: '做菜扣库', MANUAL_ADJUST: '盘点调整', EXPIRED_DESTROYED: '过期销毁' };
 
+/** 买菜清单一键入库（唯一实现；api.checkout 是同一函数的旧名） */
+export function checkoutShopping(data: CheckoutShoppingInput) {
+  return request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data });
+}
+type CheckoutShoppingInput = { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] };
+
 export const api = {
   // ---- 登录 / 身份 ----
   webLogin: (data: { passcode: string; nickname: string; role: Role }) =>
@@ -338,9 +344,9 @@ export const api = {
   addManualItem: (data: { customName: string; unit?: string; neededQty?: number; ingredientId?: string }) => request<{ item: unknown }>('/shopping-list/items', { method: 'POST', data }),
   deleteManualItem: (id: string) => request<{ id: string }>(`/shopping-list/items/${id}`, { method: 'DELETE' }),
   /** 任务书别名：采购完成一键入库（单事务） */
-  checkoutShopping: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) =>
-    request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data }),
-  checkout: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) => request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data }),
+  checkoutShopping,
+  /** 与 checkoutShopping 同一实现（旧名保留） */
+  checkout: checkoutShopping,
 
   // ---- 盲盒 ----
   drawBlindbox: (data: { mode?: 'RANDOM' | 'CLEAR_FRIDGE'; slots?: string[]; avoidRecentDays?: number; lockedDishIds?: string[] }) => request<DrawResult>('/blindbox/draw', { method: 'POST', data }),

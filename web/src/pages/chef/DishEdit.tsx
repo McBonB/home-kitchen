@@ -70,6 +70,8 @@ export function ChefDishEditPage() {
   const [taste, setTaste] = useState('');
   const [viewer, setViewer] = useState<string | null>(null);
   const [wishFail, setWishFail] = useState('');
+  /** 新菜已建好但许愿回写失败时记下菜品 id：再点保存只重试回写（或更新这道菜），不再建第二道 */
+  const [savedDishId, setSavedDishId] = useState('');
   const [busy, run] = useLock();
   const categories = (cats.data?.items ?? []) as MenuCategory[];
   const allIngs = ings.data?.items ?? [];
@@ -99,18 +101,20 @@ export function ChefDishEditPage() {
       };
       if (!payload.name) { toast('先给菜起个名', 'err'); return; }
       if (!payload.categoryId) { toast('先建一个分类', 'err'); return; }
-      const saved = id ? await api.updateDish(id, payload) : await api.createDish(payload);
+      const editId = id || savedDishId;
+      const saved = editId ? await api.updateDish(editId, payload) : await api.createDish(payload);
       if (wishId && !id) {
-        // 新菜建好后回写许愿；回写失败保留失败提示，绝不覆盖成成功
+        // 新菜建好后回写许愿；回写失败保留失败提示并记下菜品 id，绝不覆盖成成功、也绝不重复建菜
+        setSavedDishId(saved.id);
         try {
           await api.wishes.resolve(wishId, { action: 'ACCEPTED', convertedDishId: saved.id });
           toast(`「${saved.name}」建好并接招成功`, 'ok');
         } catch (e) {
-          setWishFail(`菜品已保存，但许愿回写失败：${e instanceof Error ? e.message : String(e)}。可到「接单」页重新接招。`);
+          setWishFail(`菜品已保存，但许愿回写失败：${e instanceof Error ? e.message : String(e)}。再点一次「保存」会只重试回写，不会重复建菜。`);
           toast('菜品已保存，许愿回写失败', 'err', 3500);
           return;
         }
-      } else toast(id ? '菜品已更新' : `「${saved.name}」建好了`, 'ok');
+      } else toast(id || savedDishId ? '菜品已更新' : `「${saved.name}」建好了`, 'ok');
       if (!id) navigate(wishId ? '/chef/kitchen' : `/chef/dish-edit?id=${saved.id}`, true);
     } catch (e) { toastError(e); }
   });

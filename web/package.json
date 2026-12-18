@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && vite build",
     "build": "node scripts/sync-assets.mjs && tsc --noEmit && vite build",
     "dev": "node scripts/sync-assets.mjs && vite",
     "preview": "vite preview"

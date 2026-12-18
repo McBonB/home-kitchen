@@ -51,7 +51,7 @@ function ReceiptSheet({ open, summary, onClose, onChanged }: { open: boolean; su
           else if (r === 'shared') toast('已分享', 'ok');
           onChanged();
         })}>分享</button>
-        <button type="button" className="btn grow" disabled={busy} onClick={() => { downloadReceiptPng(dataUrl); toast('已开始下载小票图', 'ok'); onChanged(); }}>下载 PNG</button>
+        <button type="button" className="btn grow" disabled={busy} onClick={() => run(async () => { downloadReceiptPng(dataUrl); toast('已开始下载小票图', 'ok'); onChanged(); })}>下载 PNG</button>
       </>}>
       <div className="stack" style={{ gap: 8 }}>
         <p className="tiny muted" style={{ textAlign: 'center' }}>长按小票图即可保存或发微信</p>
