@@ -20,6 +20,8 @@ import { shoppingRoutes } from './modules/shopping/routes';
 import { blindboxRoutes } from './modules/blindbox/routes';
 import { notifyRoutes } from './modules/notify/routes';
 import { createNotifyService, type NotifyServiceOptions, type NotifyService } from './modules/notify/service';
+import { wishRoutes } from './modules/wish/routes';
+import { rewardRoutes } from './modules/reward/routes';
 
 export interface BuildAppOptions {
   prisma: PrismaClient;
@@ -64,6 +66,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       v1.register(inventoryRoutes, { prisma: opts.prisma });
       v1.register(shoppingRoutes, { prisma: opts.prisma });
       v1.register(blindboxRoutes, { prisma: opts.prisma });
+      v1.register(wishRoutes, { prisma: opts.prisma, notify });
+      v1.register(rewardRoutes, { prisma: opts.prisma, notify });
     },
     { prefix: '/api/v1' },
   );

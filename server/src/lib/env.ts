@@ -48,6 +48,19 @@ export const env = {
   get uploadDir(): string | undefined {
     return process.env.UPLOAD_DIR;
   },
+  /** 可选微信订阅消息通道：4 个模板 ID 都为空时通道完全静默（不发请求、不写日志）。 */
+  get wxSubTemplateOrder(): string {
+    return process.env.WX_SUB_TEMPLATE_ORDER ?? '';
+  },
+  get wxSubTemplateServed(): string {
+    return process.env.WX_SUB_TEMPLATE_SERVED ?? '';
+  },
+  get wxSubTemplateWish(): string {
+    return process.env.WX_SUB_TEMPLATE_WISH ?? '';
+  },
+  get wxSubTemplateReward(): string {
+    return process.env.WX_SUB_TEMPLATE_REWARD ?? '';
+  },
   get isProduction(): boolean {
     return this.nodeEnv === 'production';
   },
