@@ -53,7 +53,7 @@ $S start && $S doctor      # doctor 自动跑 fac-check（含 v3-wish-reward-wxs
 ## 容易看错的地方
 
 - **许愿一旦处理过就不能再改**：`ACCEPTED` 后想换绑另一道菜、`DECLINED` 后想反悔，都是 `400`，不是覆盖；要重新来就再许一条。
-- **一键接招建的菜没有配料和步骤**：`POST /wishes/:id/resolve` 只建菜品基础信息，菜谱要事后在菜品编辑页补；「去补菜谱并接招」走的是先建菜再回写 `convertedDishId`，两步不是同一个事务，回写失败时菜已建好，接单台重试即可。
+- **一键接招建的菜没有配料和步骤**：`PATCH /wishes/:id/resolve` 只建菜品基础信息，菜谱要事后在菜品编辑页补；「去补菜谱并接招」走的是先建菜再回写 `convertedDishId`，两步不是同一个事务，回写失败时菜已建好，接单台重试即可。
 - **接招的默认标价沿用悬赏数量、默认支付沿用悬赏方式**：许愿 `2 KISS` → 新菜 `defaultPrice=2, defaultPaymentType=KISS`；悬赏数量最大 99，不会超菜品标价上限 999。
 - **「已下架」≠「不能核销」**：下架只挡新兑换（`400`），之前兑出的 `PENDING` 券照样能核销。
 - **赊账开关决定兑换的校验方式**：`allowCoinDebt=true` 时不校验余额、可以扣成负数；`false` 时余额必须 ≥ 券价，否则 `400 INSUFFICIENT_COINS`（不是 409）。
