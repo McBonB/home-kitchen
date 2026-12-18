@@ -1,6 +1,19 @@
 # 更新日志
 
-> 版本号与发版由主幕僚定；`1.0.0` 为 `v1` 收尾（v1-04）合入后的首个正式版本，`2.0.0` 为 `v2`（PR #6 + PR #7）全量合入版本。
+> 版本号与发版由主幕僚定；`1.0.0` 为 `v1`（PR #2–#5），`2.0.0` 为 `v2`（PR #6–#7），`3.0.0` 为 `v3`（PR #8–#9）全量收官版本。
+
+## [3.0.0] - 2026-12-18
+
+### 新增
+- **✨ 想吃许愿池（隐藏菜单悬赏与一键转新菜）**（PR #8）：`GET /api/v1/wishes`、`POST /api/v1/wishes`、`PATCH /api/v1/wishes/:id/resolve`；支持大厨一键接招创建正式 `Dish` 并回写 `convertedDishId`、跳菜品编辑页补全菜谱自动回写、或温柔退回；异步推送 `WISH_CREATED` / `WISH_RESOLVED`。
+- **🎁 金币奖励商店（特权券配置、防透支兑换与防重核销）**（PR #8）：`GET/POST/PATCH /api/v1/rewards`、`POST /api/v1/rewards/:id/redeem`（关闭赊账时原子条件更新防并发透支）、`GET /api/v1/rewards/redemptions`、`PATCH /api/v1/rewards/redemptions/:id/verify`（原子 `PENDING→USED` 抢占防重复核销 `409`）；异步推送 `REWARD_REDEEMED`。
+- **可选微信订阅消息通道**（PR #8）：`server/src/modules/notify/wechat-subscribe-channel.ts` 读取可选 `WX_SUB_TEMPLATE_{ORDER,SERVED,WISH,REWARD}`，未配置时静默跳过零报错、配置齐全时与 Webhook 并联投递并缓存 `access_token`。
+- **📸 饭后打卡（成品照一键同步菜单封面）**（PR #9）：`GET /api/v1/reviews/pending-orders`、`POST /api/v1/orders/:id/reviews`（仅已开饭单本单食客可打卡、同单同菜防重 `409`、单事务重算 `Dish.avgRating`、传图勾选同步封面立即更新 `Dish.coverUrl`、不传图绝不清封面）、`GET /api/v1/reviews` 打卡动态流。
+- **📅 吃货日历 + 🏆 三大榜单 + 🏅 厨神成长徽章**（PR #9）：`GET /api/v1/stats/dining` 东八区按月吃货日历、最常点/好评榜/久未做提醒三大榜单、按成员 `chefId` 彻底独立统计的四级厨神段位（见习小厨 → 私房能手 → 家庭大厨 → 米其林私厨）与拿手菜 5/10/20 熟练度勋章。
+- **小程序全量补齐**（PR #8 & PR #9）：新增 `diner/wish`、`diner/rewards`、`chef/rewards`，完整落地原生 TabBar 第 3 项 `diner/review`（饭后打卡 / 日历与榜单 / 厨神徽章三段切换）。
+
+### 修复
+- **消除每日临期播报 1ms 时钟偏移抖动**（`95446f3`）：`runExpirySweep` 显式写入 `createdAt: now` 并锚定单测时间，解决 Prisma Rust 引擎微秒进位比 Node.js `new Date()` 快 1ms 偶发漏查的问题。
 
 ## [2.0.0] - 2026-12-18
 
