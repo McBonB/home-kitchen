@@ -27,6 +27,12 @@
 | 16 | 跨厨房隔离 | 另一厨房 token：打卡本厨房订单 → `404`；`pending-orders` / `reviews` / `stats/dining` 只见自己厨房（空就是空，零串数据）；无 token → `401` |
 | 17 | 小程序「打卡」Tab 页面 | 原生 `tabBar.list[2]`：`onShow` 调 `this.getTabBar()?.init?.()`，WXML **不放** `<hk-tab-bar>`；打卡弹层 `.mask` `z-index: 200`（压过自定义 tabBar 的 100），`.sheet` `padding-bottom: calc(32rpx + env(safe-area-inset-bottom))`；菜品封面用 `<dish-cover>`（带兜底图） |
 
+## 怎么到这里
+
+- 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`。
+- 拿 token：`POST /auth/wx-login {"code":"chef-x"}` → `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。开两个 `code` 分别做大厨与食客。
+- 小程序：微信开发者工具导入 `miniprogram/`，接口地址改 `http://127.0.0.1:<PORT>/api/v1`，食客底部原生 TabBar 第 3 项「打卡」。
+
 ## 怎么操作
 
 ```bash
