@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, SLOT_LABEL, paymentEmoji, PAYMENT_LABEL, type MenuV2, type MenuCategory, type MenuDish} from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
@@ -13,13 +13,7 @@ function CategorySheet({ cat, categories, onClose, onDone }: { cat: MenuCategory
   const [name, setName] = useState(cat?.name ?? '');
   const [slot, setSlot] = useState(cat?.slotType ?? 'OTHER');
   const [busy, run] = useLock();
-  // 弹层常驻挂载，useState 只初始化一次：每次打开（换分类 / 取消后再开）都按当前分类重置，新增与改名互不串值
-  const open = cat !== undefined;
-  useEffect(() => {
-    if (!open) return;
-    setName(cat?.name ?? '');
-    setSlot(cat?.slotType ?? 'OTHER');
-  }, [open, cat]);
+  // 每次打开（换分类 / 取消后再开 / 新增）父级都换 key 让本组件重新挂载，useState 按当前分类重新初始化，新增与改名互不串值
   const submit = () => run(async () => {
     try {
       if (cat) await api.updateCategory(cat.id, { name: name.trim(), slotType: slot });
@@ -107,7 +101,7 @@ export function ChefKitchenPage() {
         ))}
       </div>
 
-      <CategorySheet cat={catEdit.open ? catEdit.cat : undefined} categories={data?.categories ?? []} onClose={() => setCatEdit({ open: false, cat: null })} onDone={() => { setCatEdit({ open: false, cat: null }); reload(); }} />
+      <CategorySheet key={catEdit.open ? catEdit.cat?.id ?? 'new' : 'closed'} cat={catEdit.open ? catEdit.cat : undefined} categories={data?.categories ?? []} onClose={() => setCatEdit({ open: false, cat: null })} onDone={() => { setCatEdit({ open: false, cat: null }); reload(); }} />
       <BottomSheet open={!!delCat} title="删除空分类？" onClose={() => setDelCat(null)}
         foot={<>
           <button type="button" className="btn secondary grow" onClick={() => setDelCat(null)}>再想想</button>
