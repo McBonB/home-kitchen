@@ -59,7 +59,7 @@ export function sumByType(lines: Array<{ paymentType: string; unitPrice: number;
 }
 
 export function MenuPage() {
-  const { me, cart, addToCart, clearCart } = useApp();
+  const { me, cart, addToCart, clearCart, switchRole } = useApp();
   const menu = useAsync(() => api.menu(), []);
   const coin = useAsync<DailyCoinStatus>(() => api.dailyCoinStatus(), []);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -67,6 +67,7 @@ export function MenuPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [catId, setCatId] = useState('');
   const [claimBusy, claim] = useLock();
+  const [takeoverBusy, takeover] = useLock();
 
   const data: MenuV2 | null = menu.data;
   const categories = data?.categories ?? [];
@@ -102,10 +103,15 @@ export function MenuPage() {
                 {data.kitchen.chefStatusNote && <p>{data.kitchen.chefStatusNote}</p>}
               </div>
               {data.kitchen.chefStatus === 'STRIKE_SWAP' && (
-                <button type="button" className="btn sm" style={{ background: '#fff', color: 'var(--brand)' }} onClick={async () => {
-                  try { await api.setChefStatus({ chefStatus: 'OPEN' }); toast('你接棒当大厨啦，火力全开！', 'ok'); await menu.reload(); }
-                  catch (e) { toastError(e); }
-                }}>我来接棒当大厨</button>
+                <button type="button" className="btn sm" style={{ background: '#fff', color: 'var(--brand)' }} disabled={takeoverBusy} onClick={() => takeover(async () => {
+                  // 营业牌只许大厨翻：先切大厨拿新 token（同小程序 onTakeOver 的顺序），再把牌子改回「火力全开」
+                  try {
+                    await switchRole('CHEF');
+                    await api.setChefStatus({ chefStatus: 'OPEN', chefStatusNote: '' });
+                    toast('你接棒当大厨啦，火力全开！', 'ok');
+                    navigate('/chef/orders');
+                  } catch (e) { toastError(e); }
+                })}>{takeoverBusy ? '接棒中…' : '我来接棒当大厨'}</button>
               )}
             </div>
             <div className="row" style={{ marginTop: 10 }}>

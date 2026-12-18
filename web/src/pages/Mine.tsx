@@ -42,7 +42,7 @@ export function MinePage() {
                 <div className="tiny muted">{coin.data.claimed ? '今天的金币领过了' : '今天还没领币，去点菜页领 1 枚'}</div>
               )}
             </div>
-            <button type="button" className="btn sm secondary" onClick={() => navigate('/')}>去领币</button>
+            <button type="button" className="btn sm secondary" disabled={coin.data.claimed} onClick={() => navigate('/')}>{coin.data.claimed ? '今日已领' : '去领币'}</button>
           </div>
         )}
 
@@ -93,7 +93,7 @@ export function MinePage() {
       </div>
 
       <BottomSheet open={nickOpen} title="改昵称" onClose={() => setNickOpen(false)} foot={<NicknameForm onDone={async () => { setNickOpen(false); await refreshMe(); }} />}>
-        <p className="small muted">昵称就是你在小馆里的名字，和微信小程序用同一个昵称，账单就接得上。</p>
+        <p className="small muted">昵称就是你在小馆里的名字。同一昵称在不同手机浏览器登录会自动认出你，账单与金币自动接上；小馆里已有人用的昵称不能重复取。</p>
       </BottomSheet>
     </>
   );

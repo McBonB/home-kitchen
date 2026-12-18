@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { api, setToken, setUnauthorizedHandler, type Me } from '../services/api';
+import { navigate } from './router';
 
 /** 购物车条目：同一菜品 + 同口味 + 同备注合并；rescue = 走冰箱急救特惠 */
 export interface CartLine {
@@ -52,7 +53,8 @@ export function AppProvider({ initial, children }: { initial: Me; children: Reac
       setToken(r.token);
       setMe((m) => ({ ...m, currentRole: r.currentRole }));
     },
-    logout: () => { setToken(''); window.location.reload(); },
+    /** 退出：清 token 并把地址重置回首页，避免下次登录落到退出前的深链 */
+  logout: () => { setToken(''); navigate('/', true); window.location.reload(); },
     cart,
     addToCart: (line) => {
       const key = lineKey(line);

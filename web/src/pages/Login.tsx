@@ -10,6 +10,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
   const [passcode, setPasscode] = useState('');
   const [nickname, setNickname] = useState('');
   const [role, setRole] = useState<Role>('DINER');
+  const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [busy, run] = useLock();
 
@@ -45,13 +46,16 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
       <form className="stack" onSubmit={submit}>
         <div className="field">
           <label htmlFor="passcode">家庭口令</label>
-          <input id="passcode" className="input" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false}
-            placeholder="问大厨要的小馆口令" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
+          <div className="row" style={{ gap: 8 }}>
+            <input id="passcode" className="input grow" type={showPass ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" spellCheck={false}
+              placeholder="问大厨要的小馆口令" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
+            <button type="button" className="btn sm secondary" aria-label={showPass ? '隐藏口令' : '显示口令'} aria-pressed={showPass} onClick={() => setShowPass((v) => !v)}>{showPass ? '隐藏' : '显示'}</button>
+          </div>
         </div>
         <div className="field">
           <label htmlFor="nickname">昵称</label>
           <input id="nickname" className="input" type="text" autoComplete="nickname" maxLength={24}
-            placeholder="和微信小程序里用同一个昵称，账单就接得上" value={nickname} onChange={(e) => setNickname(e.target.value)} />
+            placeholder="第一次用就给自己起一个" value={nickname} onChange={(e) => setNickname(e.target.value)} />
         </div>
         <div className="field">
           <label>初始身份</label>
@@ -61,6 +65,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           </div>
           <p className="tiny muted">之后随时在「我的」里切换视角</p>
         </div>
+        <p className="tiny muted" style={{ textAlign: 'center' }}>同一昵称在不同手机浏览器登录会自动认出同一成员，账单与金币自动接上。</p>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="btn lg" type="submit" disabled={busy}>{busy ? '进门ing…' : '进门吃饭'}</button>
       </form>

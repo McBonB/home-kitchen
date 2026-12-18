@@ -35,7 +35,10 @@ fi
 # H5 / PWA（web/）：有 package.json 才检查；build 含 sync-assets（72 图标 + 占位图同步）+ 真 tsc --noEmit + vite build
 if [ -f "web/package.json" ]; then
   echo "[fac-check] running web build (sync-assets + tsc --noEmit + vite build)..."
-  if [ -f "web/package-lock.json" ]; then npm --prefix web ci; else npm --prefix web install; fi
+  # 依赖已在（web/node_modules）就不重复装，避免本地离线/重复联网卡顿；只补缺失
+  if [ ! -d "web/node_modules" ]; then
+    if [ -f "web/package-lock.json" ]; then npm --prefix web ci; else npm --prefix web install; fi
+  fi
   npm --prefix web run build
 else
   echo "[fac-check] web/package.json not created yet; skipping web checks."
