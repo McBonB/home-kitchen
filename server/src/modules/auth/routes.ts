@@ -57,7 +57,7 @@ export function authRoutes(app: FastifyInstance, opts: { prisma: PrismaClient })
 
   app.patch('/auth/profile', { preHandler: requireAuth }, async (req) => {
     const body = profileBody.parse(req.body ?? {});
-    return ok(await updateProfile(opts.prisma, req.auth!.userId, body.nickname));
+    return ok(await updateProfile(opts.prisma, req.auth!, body.nickname));
   });
 
   app.get('/auth/me', { preHandler: requireAuth }, async (req) => ok(await me(opts.prisma, req.auth!)));

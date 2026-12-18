@@ -129,6 +129,53 @@ describe('同昵称跨设备 / 小程序互通', () => {
   });
 });
 
+describe('昵称不串账（v4-01 返工）', () => {
+  it('「爸爸」改名「老爸」后，另一人用「爸爸」登录拿到的是新 userId；「老爸」的昵称、金币原封不动', async () => {
+    const dad = (await webLogin({ nickname: '爸爸', role: 'DINER' })).d!;
+    expect((await h.call('POST', '/api/v1/coins/daily-claim', dad.token, {})).statusCode).toBe(200);
+    expect((await h.call('PATCH', '/api/v1/auth/profile', dad.token, { nickname: '老爸' })).statusCode).toBe(200);
+    const usersBefore = await h.prisma.user.count();
+
+    const first = await webLogin({ nickname: '爸爸', role: 'DINER' });
+    expect(first.r.statusCode, first.r.body).toBe(200);
+    const newDad = first.d!;
+    expect(newDad.userId).not.toBe(dad.userId);
+    expect(await h.prisma.user.count()).toBe(usersBefore + 1);
+    expect(await h.prisma.user.findUniqueOrThrow({ where: { id: dad.userId } })).toMatchObject({ nickname: '老爸' });
+    // 「老爸」还是那一个人：金币 1、成员记录只有一条；新「爸爸」是白号
+    expect((await h.call('GET', '/api/v1/auth/me', dad.token)).json().data).toMatchObject({ user: { id: dad.userId, nickname: '老爸' }, coinBalance: 1 });
+    expect((await h.call('GET', '/api/v1/auth/me', newDad.token)).json().data).toMatchObject({ user: { id: newDad.userId, nickname: '爸爸' }, coinBalance: 0 });
+    // 再登录「爸爸」认的是新「爸爸」（稳定，不会每次多建一个人）
+    const again = (await webLogin({ nickname: '爸爸', role: 'DINER' })).d!;
+    expect(again.userId).toBe(newDad.userId);
+    expect(await h.prisma.user.count()).toBe(usersBefore + 1);
+  });
+
+  it('同厨房里改名撞上已有成员的昵称 → 409 NICKNAME_TAKEN，昵称不变；改成自己现在的昵称放行', async () => {
+    const a = (await webLogin({ nickname: '撞名甲', role: 'DINER' })).d!;
+    const b = (await webLogin({ nickname: '撞名乙', role: 'DINER' })).d!;
+    const r = await h.call('PATCH', '/api/v1/auth/profile', b.token, { nickname: ' 撞名甲 ' });
+    expectError(r, 409, 'NICKNAME_TAKEN');
+    expect(r.json().error.message).toBe('这个昵称小馆里已有人用啦，换一个吧');
+    expect((await h.call('GET', '/api/v1/auth/me', b.token)).json().data.user.nickname).toBe('撞名乙');
+    expect((await h.call('GET', '/api/v1/auth/me', a.token)).json().data.user.nickname).toBe('撞名甲');
+    expect((await h.call('PATCH', '/api/v1/auth/profile', b.token, { nickname: '撞名乙' })).statusCode).toBe(200);
+  });
+
+  it('跨厨房隔离：第二个厨房已有昵称「小凡」的成员，默认厨房用「小凡」web-login 绝不串到它的 userId', async () => {
+    const other = await h.prisma.kitchen.create({ data: { name: '别人家' } });
+    const otherUser = await h.prisma.user.create({ data: { openid: 'other-kitchen-xiaofan', nickname: '小凡' } });
+    await h.prisma.kitchenMember.create({ data: { kitchenId: other.id, userId: otherUser.id, currentRole: 'CHEF', coinBalance: 99, allowedPaymentTypes: '["COIN"]' } });
+
+    const mine = (await webLogin({ nickname: '小凡', role: 'DINER' })).d!;
+    expect(mine.userId).not.toBe(otherUser.id);
+    expect(mine.kitchenId).not.toBe(other.id);
+    expect(await h.prisma.kitchenMember.findUnique({ where: { kitchenId_userId: { kitchenId: other.id, userId: otherUser.id } } })).toMatchObject({ coinBalance: 99, currentRole: 'CHEF' });
+    expect(await h.prisma.kitchenMember.count({ where: { userId: otherUser.id } })).toBe(1);
+    expect(await h.prisma.kitchenMember.count({ where: { kitchenId: other.id } })).toBe(1);
+  });
+});
+
 describe('PATCH /api/v1/auth/profile', () => {
   it('未登录 401；非法昵称 / 多余字段 400；合法更新生效（trim）且 /auth/me 立刻看到', async () => {
     expectError(await h.call('PATCH', '/api/v1/auth/profile', undefined, { nickname: '新名字' }), 401, 'UNAUTHORIZED');

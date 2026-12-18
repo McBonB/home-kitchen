@@ -125,35 +125,47 @@ export function normalizeNickname(raw: string): string | null {
   return len >= 1 && len <= 24 ? n : null;
 }
 
+/** 按确定性 openid 找/建用户；若该 openid 已被一个「现在叫别的昵称」的用户占着（原用户已改名），绝不复用，另建新用户。 */
+async function resolveWebUser(prisma: PrismaClient, kitchenId: string, nickname: string) {
+  const baseOpenid = 'web:' + crypto.createHash('sha256').update(`${kitchenId}:${nickname}`).digest('hex').slice(0, 24);
+  const held = await prisma.user.findUnique({ where: { openid: baseOpenid } });
+  if (!held) return prisma.user.create({ data: { openid: baseOpenid, nickname } });
+  if (held.nickname === nickname) return held;
+  const openid = `${baseOpenid}:${crypto.randomBytes(6).toString('hex')}`;
+  return prisma.user.create({ data: { openid, nickname } });
+}
+
 /**
  * H5 免审登录：口令通过后按「昵称认人」——
- * 1) 默认厨房里已有同昵称成员（含小程序入驻后设好昵称的）→ 复用该 userId（跨设备/小程序互通）；
- * 2) 没有 → 用确定性 openid（web:sha256(kitchenId:nickname)）建/取用户。
- * 之后与小程序走同一个 join()：入驻默认厨房、签 7 天 JWT。
+ * 1) 默认厨房里恰有一位同昵称成员（含小程序入驻后设好昵称的）→ 复用该 userId（跨设备/小程序互通）；多于一位（历史重名）→ 409；
+ * 2) 没有 → 用确定性 openid（web:sha256(kitchenId:nickname)）建/取用户；该 openid 若已被改名用户占着，另建新用户（不串号）。
+ * 只在默认厨房 kitchenId 内查成员，绝不落到别的厨房的 userId。之后与小程序走同一个 join()。
  */
 export async function webLogin(prisma: PrismaClient, rawNickname: string, role: Role) {
   const nickname = normalizeNickname(rawNickname);
   if (!nickname) throw AppError.validation('昵称需为 1~24 个字');
   const kitchenId = (await ensureDefaultKitchen(prisma)).id;
-  const existing = await prisma.kitchenMember.findFirst({
+  const existing = await prisma.kitchenMember.findMany({
     where: { kitchenId, user: { nickname } },
     orderBy: { joinedAt: 'asc' },
     select: { userId: true },
   });
   let user;
-  if (existing) {
-    user = await prisma.user.findUniqueOrThrow({ where: { id: existing.userId } });
+  if (existing.length > 1) throw AppError.conflict(ERROR_CODES.NICKNAME_TAKEN, '这个昵称小馆里有多位成员在用，分不清是谁，换一个吧');
+  if (existing.length === 1) {
+    user = await prisma.user.findUniqueOrThrow({ where: { id: existing[0]!.userId } });
   } else {
-    const openid = 'web:' + crypto.createHash('sha256').update(`${kitchenId}:${nickname}`).digest('hex').slice(0, 24);
-    user = await prisma.user.upsert({ where: { openid }, update: { nickname }, create: { openid, nickname } });
+    user = await resolveWebUser(prisma, kitchenId, nickname);
   }
   return join(prisma, user.id, role);
 }
 
-/** 更新当前用户昵称（跨厨房共享：昵称挂在 User 上）。 */
-export async function updateProfile(prisma: PrismaClient, userId: string, rawNickname: string) {
+/** 更新当前用户昵称（跨厨房共享：昵称挂在 User 上）；本厨房内已有其他成员用这个昵称 → 409 NICKNAME_TAKEN。 */
+export async function updateProfile(prisma: PrismaClient, auth: { userId: string; kitchenId: string }, rawNickname: string) {
   const nickname = normalizeNickname(rawNickname);
   if (!nickname) throw AppError.validation('昵称需为 1~24 个字');
-  const user = await prisma.user.update({ where: { id: userId }, data: { nickname } });
+  const taken = await prisma.kitchenMember.findFirst({ where: { kitchenId: auth.kitchenId, userId: { not: auth.userId }, user: { nickname } }, select: { userId: true } });
+  if (taken) throw AppError.conflict(ERROR_CODES.NICKNAME_TAKEN, '这个昵称小馆里已有人用啦，换一个吧');
+  const user = await prisma.user.update({ where: { id: auth.userId }, data: { nickname } });
   return { user: publicUser(user) };
 }
