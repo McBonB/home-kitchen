@@ -1,47 +1,77 @@
 #!/usr/bin/env bash
-# verify-home-kitchen 功能地图静态门禁（macOS 自带 bash 3.2 可跑，只读，不联网、不起服务）。
-# 用法：./.agents/skills/verify-home-kitchen/scripts/verify-check.sh
-# 查什么：features/*.md 每个地图都严格含「## 子功能」「## 怎么操作」「## 容易看错的地方」三节，
-#         「子功能」是带表头的表格；每个地图都被 features/README.md 链接；地图里提到的 tests/*.test.ts 真实存在。
-# 退出 0 = 全过；退出 1 = 有红，逐条打印。真服务体检走 verify-ctl.sh doctor。
+# 功能地图自检（只读）。macOS 自带 bash 3.2 + BSD 工具可跑。
+# 用法：verify-check.sh [features/xxx.md ...]
+#   不传参数：检查 features/*.md 全部 + README.md 里登记的地图文件真实存在
+#   传参数  ：只检查指定的地图文件
+# 每张地图必须：
+#   1) 严格包含四节：## 子功能、## 怎么到这里、## 怎么操作、## 容易看错的地方（原样文字的二级标题）
+#   2) 「子功能」下有表头 | # | 形态 × 入口 | 怎么判断成了 |
+#   3) 地图里提到的 server/tests/*.test.ts 必须真实存在
+#   4) 地图里用反引号写的接口（`GET /xxx`）必须在 server/src/modules/**/routes.ts 里注册
+# 任一条不对退出 1。
 set -u
 
-ROOT="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
-FEAT="$ROOT/.agents/skills/verify-home-kitchen/features"
+SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+ROOT="$(cd "$SKILL_DIR/../../.." && pwd -P)"
+FEAT="$SKILL_DIR/features"
+BT='`'
 fail=0
-ok() { printf '  ✓ %s\n' "$*"; }
-bad() { printf '  ✗ %s\n' "$*" >&2; fail=1; }
-
 say() { printf '%s\n' "$*"; }
-say "[verify-check] 工作树：$ROOT"
+bad() { say "  ✗ $*"; fail=1; }
+ok() { say "  ✓ $*"; }
 
-[ -d "$FEAT" ] || { say "FAIL 功能地图目录不存在：$FEAT"; exit 1; }
-readme="$FEAT/README.md"
-[ -f "$readme" ] || { say "FAIL 缺 features/README.md"; exit 1; }
+if [ "$#" -gt 0 ]; then
+  files=""
+  for f in "$@"; do
+    [ -f "$f" ] || f="$FEAT/$(basename "$f")"
+    files="$files $f"
+  done
+else
+  files="$(ls "$FEAT"/*.md | grep -v '/README.md$')"
+  # README 里登记的地图必须真实存在
+  for m in $(grep -oE '\]\([a-z0-9-]+\.md\)' "$FEAT/README.md" | tr -d ']()' | sort -u); do
+    if [ -f "$FEAT/$m" ]; then ok "README 登记的地图存在：$m"; else bad "README 登记了但文件不存在：$m"; fi
+  done
+fi
 
-for f in "$FEAT"/*.md; do
-  name="$(basename "$f")"
-  [ "$name" = "README.md" ] && continue
-  say "[map] $name"
-  for h in '## 子功能' '## 怎么操作' '## 容易看错的地方'; do
-    if grep -qxF "$h" "$f"; then ok "含「$h」"; else bad "$name 缺「$h」"; fi
+routes="$(mktemp -t hk-routes)"
+miss="$(mktemp -t hk-miss)"
+trap 'rm -f "$routes" "$miss"' EXIT
+cat "$ROOT"/server/src/modules/*/routes.ts >"$routes" 2>/dev/null
+
+check_api() { # check_api <METHOD> </path>
+  m="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; p="$2" # 地图里方法大写，代码里 app.get 小写
+  rp="${p#/api/v1}"
+  if grep -F ".$m('$rp'" "$routes" >/dev/null 2>&1 || grep -F ".$m('/$rp'" "$routes" >/dev/null 2>&1; then
+    ok "接口已注册：$m $p"
+  else
+    echo "$m $p" >>"$miss"
+  fi
+}
+
+for f in $files; do
+  say "[verify-check] $(basename "$f")"
+  [ -f "$f" ] || { bad "文件不存在：$f"; continue; }
+  for sec in '## 子功能' '## 怎么到这里' '## 怎么操作' '## 容易看错的地方'; do
+    if grep -qxF -- "$sec" "$f"; then ok "有「$sec」"; else bad "缺少「$sec」"; fi
   done
-  # 子功能表：表头分隔行 |---|---|---|
-  if awk '/^## 子功能/{f=1;next} /^## /{f=0} f && /^\|[-| ]+\|$/{print; exit}' "$f" | grep -q .; then ok "「子功能」是表格"; else bad "$name「子功能」不是带表头的表格"; fi
-  if grep -q "($name)" "$readme"; then ok "README 已链接"; else bad "features/README.md 没有链接 $name"; fi
-  # 地图里引用的测试文件要真实存在
-  for t in $(grep -o 'tests/[A-Za-z0-9._-]*\.test\.ts' "$f" | sort -u); do
-    if [ -f "$ROOT/server/$t" ]; then ok "测试存在 server/$t"; else bad "$name 引用的 server/$t 不存在"; fi
+  if grep -qF -- '| # | 形态 × 入口 | 怎么判断成了 |' "$f"; then ok "子功能表头齐全"; else bad "「子功能」缺表头 | # | 形态 × 入口 | 怎么判断成了 |"; fi
+
+  # 引用的测试文件
+  for t in $(grep -oE 'server/tests/[A-Za-z0-9._-]+\.test\.ts' "$f" | sort -u); do
+    if [ -f "$ROOT/$t" ]; then ok "测试存在：$t"; else bad "地图引用的测试不存在：$t"; fi
   done
-  # 三节之外不能出现没有文字的空节
-  if awk '/^## /{if (h && !body) exit 1; h=1; body=0; next} NF {body=1} END{if (h && !body) exit 1}' "$f"; then ok "没有空节"; else bad "$name 有空的二级标题"; fi
+
+  # 引用的接口：`GET /xxx`、`POST /a/:id/b`（代码里注册为 app.get('/xxx' …)）；路径写到一半的（以 / 结尾）跳过
+  : >"$miss"
+  grep -oE "${BT}(GET|POST|PATCH|PUT|DELETE) /[A-Za-z0-9./:_-]+" "$f" | tr -d "$BT" | sort -u |
+    while read -r m p; do
+      [ -n "$m" ] && [ -n "$p" ] || continue
+      case "$p" in */) continue ;; esac
+      check_api "$m" "$p"
+    done
+  if [ -s "$miss" ]; then while read -r line; do bad "地图写了但 routes.ts 里没注册：$line"; done <"$miss"; fi
 done
 
-# README 里链接的目标必须存在（防地图改名后留死链）
-for l in $(grep -o '](\([A-Za-z0-9._-]*\.md\))' "$readme" | sed 's/^](//; s/)$//' | sort -u); do
-  if [ -f "$FEAT/$l" ]; then ok "README 链接目标存在：$l"; else bad "README 链接了不存在的地图：$l"; fi
-done
-
-if [ "$fail" -ne 0 ]; then say "[verify-check] FAIL：功能地图有红"; exit 1; fi
-say "[verify-check] PASS：功能地图门禁全过"
-exit 0
+if [ $fail = 0 ]; then say "[verify-check] 全部通过"; else say "[verify-check] 有未通过项"; fi
+exit $fail

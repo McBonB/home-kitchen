@@ -127,7 +127,7 @@ Page({
 
   onShow() {
     this.getTabBar()?.init?.();
-    void this.refreshCheckin();
+    void this.refreshCurrent();
   },
 
   onPullDownRefresh() {

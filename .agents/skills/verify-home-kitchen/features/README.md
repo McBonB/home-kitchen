@@ -5,6 +5,8 @@
 
 ## 现在能走的
 
+- [饭后打卡（成品照同步封面）+ 吃货日历 + 三大榜单 + 🏅 厨神成长徽章](v3-review-calendar-badges.md)（v3-02 已落）：接口行由 `v3-review-stats-badges.test.ts` 走，小程序「打卡」Tab 页面逻辑由 `v3-review-page.test.ts` 轻量检查，真机渲染 / 拍照待开发者工具。
+
 - [冰箱 ↔ 买菜 ↔ 做饭闭环与趣味玩法](v2-fridge-and-gameplay.md)（v2-01 已落）：净缺口买菜一键入库、FIFO 扣库与防重扣、🔥 冰箱急救区特惠与防幽灵特惠、下单亲密折算、🎲 盲盒、🪧 营业牌与每日播报。接口行由 `v2-fridge-shopping-rescue.test.ts` 走，小程序行待开发者工具/真机。
 
 ### v1 主流程
@@ -27,6 +29,4 @@ v2（已并入 `v2-fridge-and-gameplay.md`：买菜/FIFO、急救区/盲盒、�
 - `bill-conversion.md`：3:1 合成升级与向下拆分（`POST /bills/convert`、`INSUFFICIENT_PENDING_BILLS 400`）
 - `receipt-canvas.md`：复古热敏小票风催账图（Canvas 2D，真机）
 
-v3：
-
-- `review-calendar-badges.md`：饭后打卡、吃货日历与 🏅 厨神徽章（许愿池 / 奖励商店 / 订阅消息已并入 `v3-wish-reward-wxsub.md`）
+v3：全部地图均已落地（见上「现在能走的」：`v3-wish-reward-wxsub.md`、`v3-review-calendar-badges.md`）。
