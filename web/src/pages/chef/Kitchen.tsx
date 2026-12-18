@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, SLOT_LABEL, paymentEmoji, PAYMENT_LABEL, type MenuV2, type MenuCategory, type MenuDish} from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
@@ -13,6 +13,13 @@ function CategorySheet({ cat, categories, onClose, onDone }: { cat: MenuCategory
   const [name, setName] = useState(cat?.name ?? '');
   const [slot, setSlot] = useState(cat?.slotType ?? 'OTHER');
   const [busy, run] = useLock();
+  // 弹层常驻挂载，useState 只初始化一次：每次打开（换分类 / 取消后再开）都按当前分类重置，新增与改名互不串值
+  const open = cat !== undefined;
+  useEffect(() => {
+    if (!open) return;
+    setName(cat?.name ?? '');
+    setSlot(cat?.slotType ?? 'OTHER');
+  }, [open, cat]);
   const submit = () => run(async () => {
     try {
       if (cat) await api.updateCategory(cat.id, { name: name.trim(), slotType: slot });

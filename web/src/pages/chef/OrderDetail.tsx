@@ -35,7 +35,7 @@ function Progress({ status }: { status: string }) {
   );
 }
 
-/** ③ 仓库实时核验 */
+/** ② 仓库实时核验 */
 function IngredientCheck({ v }: { v: ChefView }) {
   const { availableIngredients: ok, missingIngredients: miss } = v.ingredientSummary;
   const Row = ({ ing, missing }: { ing: (typeof ok)[number] & { missingQty?: number }; missing?: boolean }) => (
@@ -110,16 +110,18 @@ function ShortfallSheet({ d, names, onClose }: { d: Deduction; names: Map<string
   );
 }
 
-/** ④ 开饭前改判支付 */
+const ALL_PAYMENT_TYPES: PaymentType[] = ['COIN', 'HUG', 'KISS', 'SLEEP'];
+
+/** ③ 开饭前改判支付：面向食客本单，四种支付方式都给 */
+
 function ReassignSheet({ v, onClose, onDone }: { v: ChefView; onClose: () => void; onDone: () => void }) {
-  const { me } = useApp();
   const [type, setType] = useState<PaymentType>('HUG');
   const [amount, setAmount] = useState(1);
   const [remark, setRemark] = useState('');
   const [busy, run] = useLock();
   useEffect(() => {
     const first = v.bills[0];
-    if (first) { setType(first.paymentType as PaymentType); setAmount(first.amount); }
+    if (first) { setType(first.paymentType as PaymentType); setAmount(Math.max(1, first.amount)); }
   }, [v]);
   const submit = () => run(async () => {
     try { await api.reassignBill(v.order.id, { paymentType: type, amount, remark: remark.trim() || undefined }); toast('本单账单已改判', 'ok'); onDone(); }
@@ -129,16 +131,16 @@ function ReassignSheet({ v, onClose, onDone }: { v: ChefView; onClose: () => voi
     <BottomSheet open title="改判支付" onClose={onClose}
       foot={<>
         <button type="button" className="btn secondary grow" onClick={onClose}>取消</button>
-        <button type="button" className="btn grow" disabled={busy} onClick={submit}>{busy ? '提交中…' : '确认改判'}</button>
+        <button type="button" className="btn grow" disabled={busy || amount < 1} onClick={submit}>{busy ? '提交中…' : '确认改判'}</button>
       </>}>
       <div className="stack">
         <p className="tiny muted">整单换成一种支付方式与数量（开饭前有效；金币会多退少补）。</p>
         <div className="field"><label>支付方式</label>
           <div className="chip-row">
-            {me.allowedPaymentTypes.map((t) => <button key={t} type="button" className={`chip ${type === t ? 'on' : ''}`} onClick={() => setType(t as PaymentType)}>{paymentEmoji(t)}{PAYMENT_LABEL[t]}</button>)}
+            {ALL_PAYMENT_TYPES.map((t) => <button key={t} type="button" className={`chip ${type === t ? 'on' : ''}`} onClick={() => setType(t as PaymentType)}>{paymentEmoji(t)}{PAYMENT_LABEL[t]}</button>)}
           </div>
         </div>
-        <div className="row-between"><span className="small">数量</span><Stepper value={amount} min={0} max={9999} onChange={setAmount} /></div>
+        <div className="row-between"><span className="small">数量</span><Stepper value={amount} min={1} max={9999} onChange={setAmount} /></div>
         <div className="field"><label htmlFor="reassign-remark">备注</label><input id="reassign-remark" className="input" maxLength={200} value={remark} onChange={(e) => setRemark(e.target.value)} /></div>
       </div>
     </BottomSheet>
@@ -146,7 +148,11 @@ function ReassignSheet({ v, onClose, onDone }: { v: ChefView; onClose: () => voi
 }
 
 function BillRow({ b, onChanged, editable }: { b: CustomerBillView; onChanged: () => void; editable: boolean }) {
+  const { me } = useApp();
   const [busy, run] = useLock();
+  // chef-view 的 bills[] 不带 canVerify / canUnverify：按后端同一规则（待核销可核销、已核销可撤销、不是自己欠的）现场推导
+  const canVerify = b.canVerify ?? (b.status === 'PENDING' && b.dinerId !== me.user.id);
+  const canUnverify = b.canUnverify ?? (b.status === 'COMPLETED' && b.dinerId !== me.user.id);
   const next = b.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
   return (
     <div className="row" style={{ gap: 8, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
@@ -155,11 +161,11 @@ function BillRow({ b, onChanged, editable }: { b: CustomerBillView; onChanged: (
         {b.remark && <div className="tiny muted">{b.remark}</div>}
       </div>
       <span className={`badge ${b.status === 'COMPLETED' ? 'ok' : b.status === 'CONVERTED' ? 'gray' : 'warn'}`}>{b.status === 'PENDING' ? '待核销' : b.status === 'COMPLETED' ? '已核销' : b.status === 'CONVERTED' ? '已换算' : '已作废'}</span>
-      {editable && (b.canVerify || b.canUnverify) && (
-        <button type="button" className={`btn sm ${b.canUnverify ? 'ghost' : ''}`} disabled={busy} onClick={() => run(async () => {
+      {editable && (canVerify || canUnverify) && (
+        <button type="button" className={`btn sm ${canUnverify ? 'ghost' : ''}`} disabled={busy} onClick={() => run(async () => {
           try { await api.updateBillStatus(b.id, next); toast(next === 'COMPLETED' ? '已核销' : '已撤销核销', 'ok'); onChanged(); }
           catch (e) { toastError(e); }
-        })}>{busy ? '…' : b.canUnverify ? '撤销' : '核销'}</button>
+        })}>{busy ? '…' : canUnverify ? '撤销' : '核销'}</button>
       )}
     </div>
   );
@@ -177,6 +183,8 @@ export function ChefOrderDetailPage() {
   const [busy, run] = useLock();
   const v = view.data;
   const live = !!v && v.order.status !== 'SERVED' && v.order.status !== 'CANCELLED';
+  // 已开饭的单账单仍可核销 / 撤销；只有「改判支付」限开饭前
+  const billEditable = !!v && v.order.status !== 'CANCELLED';
   const next = v ? NEXT[v.order.status] : null;
 
   const ingNames = new Map((v?.items ?? []).flatMap((it) => it.ingredients.map((i) => [i.ingredientId, i.name] as const)));
@@ -233,7 +241,7 @@ export function ChefOrderDetailPage() {
                     {it.itemNote && <div className="small">📝 {it.itemNote}</div>}
                   </div>
                 </div>
-                {/* ② 分步图文菜谱 */}
+                {/* 分步图文菜谱（归在 ① 里，每道菜各自一段） */}
                 {it.steps.length > 0 && (
                   <div className="steps">
                     {it.steps.map((s) => (
@@ -261,16 +269,16 @@ export function ChefOrderDetailPage() {
             {v.order.note && <div className="tiny muted" style={{ textAlign: 'center' }}>整单备注：{v.order.note}</div>}
           </section>
 
-          {/* ③ 仓库核验 */}
+          {/* ② 仓库核验 */}
           <section className="card">
-            <div className="section-title"><span>③ 仓库核验</span><span className="tiny muted">{fmtTime(v.ingredientSummary.checkedAt)}</span></div>
+            <div className="section-title"><span>② 仓库核验</span><span className="tiny muted">{fmtTime(v.ingredientSummary.checkedAt)}</span></div>
             <IngredientCheck v={v} />
           </section>
 
-          {/* ④ 本单账单 */}
+          {/* ③ 本单账单 */}
           <section className="card">
-            <div className="section-title"><span>④ 本单账单</span>{live && <button type="button" className="link" onClick={() => setReassign(true)}>改判支付</button>}</div>
-            {v.bills.length === 0 ? <div className="tiny muted">这单还没有账单</div> : v.bills.map((b) => <BillRow key={b.id} b={b} editable={live} onChanged={() => void view.reload()} />)}
+            <div className="section-title"><span>③ 本单账单</span>{live && <button type="button" className="link" onClick={() => setReassign(true)}>改判支付</button>}</div>
+            {v.bills.length === 0 ? <div className="tiny muted">这单还没有账单</div> : v.bills.map((b) => <BillRow key={b.id} b={b} editable={billEditable} onChanged={() => void view.reload()} />)}
           </section>
         </div>
       )}

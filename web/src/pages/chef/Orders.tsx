@@ -40,6 +40,8 @@ function ChefBoard() {
   const save = (next: { chefStatus: string; chefStatusNote?: string }) => run(async () => {
     try {
       const k = await api.setChefStatus(next);
+      // 以服务器返回的最新留言回填输入框，输入框与营业牌始终是同一份值
+      setNote(k.chefStatusNote ?? '');
       toast(next.chefStatus === 'STRIKE_SWAP' ? `已挂「${CHEF_STATUS_LABEL[k.chefStatus]}」，已喊人来接棒` : `营业牌已更新：${CHEF_STATUS_LABEL[k.chefStatus]}`, 'ok');
       await st.reload();
     } catch (e) { toastError(e); }
@@ -52,7 +54,7 @@ function ChefBoard() {
       </div>
       <div className="seg board-seg" style={{ marginTop: 10, background: 'rgba(255,255,255,0.22)' }}>
         {BOARD.map((b) => (
-          <button key={b.k} type="button" className={cur === b.k ? 'on' : ''} disabled={busy} onClick={() => cur !== b.k && save({ chefStatus: b.k, chefStatusNote: note.trim() || undefined })}>
+          <button key={b.k} type="button" className={cur === b.k ? 'on' : ''} disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={() => cur !== b.k && save({ chefStatus: b.k, chefStatusNote: note.trim() || undefined })}>
             {b.icon} {b.text}
           </button>
         ))}
@@ -131,8 +133,10 @@ function WishCards({ onChanged }: { onChanged: () => void }) {
 }
 
 function OrderCard({ o, bills, onOpen }: { o: Order; bills: BillsView | null; onOpen: (o: Order) => void }) {
-  const own = bills?.items.filter((b) => b.orderId === o.id && b.status !== 'VOIDED') ?? [];
-  const sum = own.reduce<Record<string, number>>((m, b) => { m[b.paymentType] = (m[b.paymentType] ?? 0) + b.amount; return m; }, {});
+  // 账单列表没回来（加载中 / 失败）时不猜；待接单的单账单还没有收账大厨，列表接口不返回，别写假「无」
+  const own = bills?.items.filter((b) => b.orderId === o.id && b.status !== 'VOIDED');
+  const summary = !!own && (o.status === 'PENDING' || own.length > 0);
+  const sum = (own ?? []).reduce<Record<string, number>>((m, b) => { m[b.paymentType] = (m[b.paymentType] ?? 0) + b.amount; return m; }, {});
   const noteParts = o.items.flatMap((it) => [...it.tasteTags, it.itemNote]).filter(Boolean);
   return (
     <div className="card stack" style={{ gap: 8 }} role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(o); }}>
@@ -156,8 +160,8 @@ function OrderCard({ o, bills, onOpen }: { o: Order; bills: BillsView | null; on
       <div className="row-between" style={{ background: 'var(--brand-softer)', borderRadius: 10, padding: '6px 10px' }}>
         <span className="tiny muted">账单</span>
         <span className="small" style={{ fontWeight: 600 }}>
-          {own.length === 0 ? '无' : Object.entries(sum).map(([t, n]) => `${paymentEmoji(t)}${n} ${PAYMENT_LABEL[t]}`).join('  ')}
-          {own.length > 0 && <span className="tiny muted"> · {own.every((b) => b.status === 'COMPLETED') ? '已核销' : own.some((b) => b.status === 'CONVERTED') ? '已换算' : '待核销'}</span>}
+          {!own ? '…' : !summary ? '去详情看' : own.length === 0 ? '无' : Object.entries(sum).map(([t, n]) => `${paymentEmoji(t)}${n} ${PAYMENT_LABEL[t]}`).join('  ')}
+          {!!own && summary && own.length > 0 && <span className="tiny muted"> · {own.every((b) => b.status === 'COMPLETED') ? '已核销' : own.some((b) => b.status === 'CONVERTED') ? '已换算' : '待核销'}</span>}
         </span>
       </div>
       {o.inventoryDeducted && <span className="badge ok">已扣库</span>}
