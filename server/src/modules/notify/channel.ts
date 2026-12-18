@@ -1,4 +1,7 @@
-/** 异步通知通道抽象：目前只有 Webhook 一种实现，接口留给后续通道（订阅消息等）。 */
+/**
+ * 异步通知通道抽象。现有两种实现：Webhook（默认， 厨房的 webhookUrls）与可选的微信订阅消息（配齐 WX_APPID/WX_APPSECRET/WX_SUB_TEMPLATE_* 才启用）。
+ * 两通道并联投递，订阅消息的成败不拖慢、不阻断 Webhook；见 notify/service.ts。
+ */
 
 export const NOTIFICATION_EVENTS = ['ORDER_CREATED', 'ORDER_ITEMS_ADDED', 'ORDER_SERVED', 'BILL_REASSIGNED', 'WEBHOOK_TEST', 'CHEF_STRIKE_SWAP', 'DAILY_EXPIRY_DIGEST', 'WISH_CREATED', 'WISH_RESOLVED', 'REWARD_REDEEMED'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
