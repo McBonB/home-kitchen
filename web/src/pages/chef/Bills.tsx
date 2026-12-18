@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, BILL_STATUS_LABEL, PAYMENT_LABEL, INTIMATE_HINT, paymentEmoji, fmtTime, type BillsView, type ConvertibleDiner, type ReceiptSummary, type CustomerBillView, type PaymentType } from '../../services/api';
 import { renderReceiptDataUrl, downloadReceiptPng, shareReceipt, type ReceiptPayload, type ReceiptPaymentType } from '../../services/receipt-canvas';
 import { useAsync, useLock } from '../../lib/hooks';
@@ -29,11 +29,27 @@ export function toReceiptPayload(r: ReceiptSummary): ReceiptPayload {
   };
 }
 
+/** 「下载 PNG」冷却时长：1.2 秒内连点只下载一次 */
+const DOWNLOAD_COOLDOWN_MS = 1200;
+
 /** 🧾 小票预览弹层 */
 function ReceiptSheet({ open, summary, onClose, onChanged }: { open: boolean; summary: ReceiptSummary; onClose: () => void; onChanged: () => void }) {
   const payload = useMemo(() => toReceiptPayload(summary), [summary]);
   const dataUrl = useMemo(() => renderReceiptDataUrl(payload), [payload]);
   const [busy, run] = useLock();
+  // 下载是同步的，useLock 在同一个微任务里就释放，挡不住连点：另加 1.2s 冷却
+  const [cooling, setCooling] = useState(false);
+  const lastDownloadAt = useRef(0);
+  const download = () => {
+    const now = Date.now();
+    if (now - lastDownloadAt.current < DOWNLOAD_COOLDOWN_MS) return;
+    lastDownloadAt.current = now;
+    setCooling(true);
+    window.setTimeout(() => setCooling(false), DOWNLOAD_COOLDOWN_MS);
+    downloadReceiptPng(dataUrl);
+    toast('已开始下载小票图', 'ok');
+    onChanged();
+  };
   if (!dataUrl) {
     return (
       <BottomSheet open={open} title="🧾 催账小票" onClose={onClose} foot={<button type="button" className="btn grow" onClick={onClose}>好</button>}>
@@ -51,7 +67,7 @@ function ReceiptSheet({ open, summary, onClose, onChanged }: { open: boolean; su
           else if (r === 'shared') toast('已分享', 'ok');
           onChanged();
         })}>分享</button>
-        <button type="button" className="btn grow" disabled={busy} onClick={() => run(async () => { downloadReceiptPng(dataUrl); toast('已开始下载小票图', 'ok'); onChanged(); })}>下载 PNG</button>
+        <button type="button" className="btn grow" disabled={cooling} onClick={download}>下载 PNG</button>
       </>}>
       <div className="stack" style={{ gap: 8 }}>
         <p className="tiny muted" style={{ textAlign: 'center' }}>长按小票图即可保存或发微信</p>

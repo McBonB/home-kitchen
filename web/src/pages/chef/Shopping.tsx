@@ -8,8 +8,8 @@ import { ErrorBox, PageHead, Stepper } from '../Menu';
 
 type Checked = Record<string, { qty: number; days: number }>;
 type Manual = ShoppingList['manualItems'][number];
-/** 定量食材「实际买回」下限（后端同一口径：> 0） */
-const MIN_BOUGHT_QTY = 0.1;
+/** 定量食材「实际买回」：须大于 0（后端同一口径，0.05 这类小数也放行） */
+const isValidBoughtQty = (q: number) => Number.isFinite(q) && q > 0;
 
 function ManualSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState('');
@@ -53,7 +53,7 @@ function BuyRow({ id, badge, title, sub, defQty, defDays, unit, c, setC, qtyInpu
       {on && cur && qtyInput && (
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label className="row small" style={{ gap: 6 }}>实际买回
-            <input className="input" style={{ width: 84, minHeight: 36, padding: '6px 10px' }} type="number" inputMode="decimal" min={MIN_BOUGHT_QTY} step={0.5} value={cur.qty}
+            <input className="input" style={{ width: 84, minHeight: 36, padding: '6px 10px' }} type="number" inputMode="decimal" min={0} step={0.5} value={cur.qty}
               onChange={(e) => setC((x) => ({ ...x, [id]: { ...x[id]!, qty: Math.max(0, Number(e.target.value) || 0) } }))} /> {unit}
           </label>
           <label className="row small" style={{ gap: 6 }}>保质期
@@ -90,9 +90,9 @@ export function ChefShoppingPage() {
   });
   const checkout = () => run(async () => {
     if (!d) return;
-    // 定量食材实买数量至少 0.1：填 0 或清空的行要么改数量、要么取消勾选，不把 0 发给后端换 400
-    const tooSmall = d.deficitItems.filter((x) => checked[x.ingredientId] && !(checked[x.ingredientId]!.qty >= MIN_BOUGHT_QTY));
-    if (tooSmall.length) { toast(`「${tooSmall[0]!.name}」实际买回至少 ${MIN_BOUGHT_QTY} ${tooSmall[0]!.unit}，没买到就取消勾选`, 'err', 3200); return; }
+    // 定量食材实买数量须大于 0（与后端同一口径）：填 0 或清空的行要么改数量、要么取消勾选，不把 0 发给后端换 400
+    const tooSmall = d.deficitItems.filter((x) => checked[x.ingredientId] && !isValidBoughtQty(checked[x.ingredientId]!.qty));
+    if (tooSmall.length) { toast(`「${tooSmall[0]!.name}」实际买回数量要大于 0，没买到就取消勾选`, 'err', 3200); return; }
     try {
       const batchItems = d.deficitItems.filter((x) => checked[x.ingredientId]).map((x) => ({ ingredientId: x.ingredientId, actualBoughtQty: checked[x.ingredientId]!.qty, shelfLifeDays: checked[x.ingredientId]!.days }));
       const seasoningIngredientIds = d.seasoningItems.filter((x) => checked[`s:${x.ingredientId}`]).map((x) => x.ingredientId);

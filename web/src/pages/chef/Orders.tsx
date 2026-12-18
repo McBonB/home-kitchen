@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, CHEF_STATUS_LABEL, MEAL_LABEL, ORDER_STATUS_LABEL, PAYMENT_LABEL, paymentEmoji, fmtTime, type Order, type KitchenStatusV2, type WishList, type BillsView } from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
@@ -34,14 +34,30 @@ function ChefBoard() {
   const st = useAsync<KitchenStatusV2>(() => api.kitchenStatus(), []);
   const [note, setNote] = useState('');
   const [busy, run] = useLock();
-  useEffect(() => { if (st.data) setNote(st.data.chefStatusNote ?? ''); }, [st.data]);
+  // noteRef 始终是输入框当前的值；serverNoteRef 是服务器最近一次确认的留言
+  const noteRef = useRef('');
+  noteRef.current = note;
+  const serverNoteRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!st.data) return;
+    const n = st.data.chefStatusNote ?? '';
+    const prev = serverNoteRef.current;
+    serverNoteRef.current = n;
+    // 刷新回来只回填「用户没在改」的输入框：在途期间敲了新文字就不覆盖
+    if (prev === null || noteRef.current.trim() === prev) setNote(n);
+  }, [st.data]);
   const cur = st.data?.chefStatus ?? 'OPEN';
+  const savedNote = st.data?.chefStatusNote ?? '';
+  const dirty = note.trim() !== savedNote;
+  const submit = (status: string) => save({ chefStatus: status, chefStatusNote: note.trim() || undefined });
 
   const save = (next: { chefStatus: string; chefStatusNote?: string }) => run(async () => {
+    const submitted = next.chefStatusNote ?? '';
     try {
       const k = await api.setChefStatus(next);
-      // 以服务器返回的最新留言回填输入框，输入框与营业牌始终是同一份值
-      setNote(k.chefStatusNote ?? '');
+      serverNoteRef.current = k.chefStatusNote ?? '';
+      // 以服务器返回的最新留言回填输入框；请求在途期间用户又敲了字（与提交值不同）就不动输入框
+      if (noteRef.current.trim() === submitted) setNote(k.chefStatusNote ?? '');
       toast(next.chefStatus === 'STRIKE_SWAP' ? `已挂「${CHEF_STATUS_LABEL[k.chefStatus]}」，已喊人来接棒` : `营业牌已更新：${CHEF_STATUS_LABEL[k.chefStatus]}`, 'ok');
       await st.reload();
     } catch (e) { toastError(e); }
@@ -54,15 +70,15 @@ function ChefBoard() {
       </div>
       <div className="seg board-seg" style={{ marginTop: 10, background: 'rgba(255,255,255,0.22)' }}>
         {BOARD.map((b) => (
-          <button key={b.k} type="button" className={cur === b.k ? 'on' : ''} disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={() => cur !== b.k && save({ chefStatus: b.k, chefStatusNote: note.trim() || undefined })}>
+          <button key={b.k} type="button" className={cur === b.k ? 'on' : ''} disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={() => { if (cur === b.k && !dirty) return; submit(b.k); }}>
             {b.icon} {b.text}
           </button>
         ))}
       </div>
       <div className="row" style={{ marginTop: 10, gap: 8 }}>
         <input className="input grow" style={{ background: 'rgba(255,255,255,0.92)', minHeight: 40, padding: '8px 12px' }} maxLength={100} placeholder={cur === 'STRIKE_SWAP' ? '喊谁来接棒？留句话' : '给食客留句话（可选）'} value={note}
-          onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note.trim() !== (st.data?.chefStatusNote ?? '')) void save({ chefStatus: cur, chefStatusNote: note.trim() || undefined }); }} />
-        <button type="button" className="btn sm" style={{ background: 'rgba(255,255,255,0.92)', color: 'var(--brand-deep)' }} disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={() => save({ chefStatus: cur, chefStatusNote: note.trim() || undefined })}>保存</button>
+          onChange={(e) => setNote(e.target.value)} onBlur={() => { if (dirty) void submit(cur); }} />
+        <button type="button" className="btn sm" style={{ background: 'rgba(255,255,255,0.92)', color: 'var(--brand-deep)' }} disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={() => submit(cur)}>保存</button>
       </div>
       {st.error && <p className="tiny" style={{ marginTop: 6 }}>营业牌没刷新出来：{st.error}</p>}
     </div>
@@ -133,9 +149,8 @@ function WishCards({ onChanged }: { onChanged: () => void }) {
 }
 
 function OrderCard({ o, bills, onOpen }: { o: Order; bills: BillsView | null; onOpen: (o: Order) => void }) {
-  // 账单列表没回来（加载中 / 失败）时不猜；待接单的单账单还没有收账大厨，列表接口不返回，别写假「无」
+  // 账单列表没回来（加载中 / 失败）时写「…」不猜；列表里匹配不到（待接单的单还没有收账大厨等）一律「去详情看」，绝不写假「无」
   const own = bills?.items.filter((b) => b.orderId === o.id && b.status !== 'VOIDED');
-  const summary = !!own && (o.status === 'PENDING' || own.length > 0);
   const sum = (own ?? []).reduce<Record<string, number>>((m, b) => { m[b.paymentType] = (m[b.paymentType] ?? 0) + b.amount; return m; }, {});
   const noteParts = o.items.flatMap((it) => [...it.tasteTags, it.itemNote]).filter(Boolean);
   return (
@@ -160,8 +175,8 @@ function OrderCard({ o, bills, onOpen }: { o: Order; bills: BillsView | null; on
       <div className="row-between" style={{ background: 'var(--brand-softer)', borderRadius: 10, padding: '6px 10px' }}>
         <span className="tiny muted">账单</span>
         <span className="small" style={{ fontWeight: 600 }}>
-          {!own ? '…' : !summary ? '去详情看' : own.length === 0 ? '无' : Object.entries(sum).map(([t, n]) => `${paymentEmoji(t)}${n} ${PAYMENT_LABEL[t]}`).join('  ')}
-          {!!own && summary && own.length > 0 && <span className="tiny muted"> · {own.every((b) => b.status === 'COMPLETED') ? '已核销' : own.some((b) => b.status === 'CONVERTED') ? '已换算' : '待核销'}</span>}
+          {!own ? '…' : own.length === 0 ? '去详情看' : Object.entries(sum).map(([t, n]) => `${paymentEmoji(t)}${n} ${PAYMENT_LABEL[t]}`).join('  ')}
+          {!!own && own.length > 0 && <span className="tiny muted"> · {own.every((b) => b.status === 'COMPLETED') ? '已核销' : own.some((b) => b.status === 'CONVERTED') ? '已换算' : '待核销'}</span>}
         </span>
       </div>
       {o.inventoryDeducted && <span className="badge ok">已扣库</span>}

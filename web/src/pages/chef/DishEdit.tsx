@@ -56,6 +56,15 @@ function IngredientPicker({ open, all, chosen, onToggle, onClose, onQty, onOptio
   );
 }
 
+/** 许愿回写没成时把已建菜品 id 记到 sessionStorage：刷新页面再点保存也复用这道菜，不重复新建；回写成功即清掉 */
+const wishDishKey = (wishId: string) => `hk:wish-dish:${wishId}`;
+const storageGet = (k: string): string => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
+const storageSet = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* 隐私模式等存不进去：退回只靠内存记 */ } };
+const storageDel = (k: string) => { try { sessionStorage.removeItem(k); } catch { /* 同上 */ } };
+const readSavedWishDish = (wishId: string) => (wishId ? storageGet(wishDishKey(wishId)) : '');
+const writeSavedWishDish = (wishId: string, dishId: string) => storageSet(wishDishKey(wishId), dishId);
+const clearSavedWishDish = (wishId: string) => storageDel(wishDishKey(wishId));
+
 export function ChefDishEditPage() {
   const q = useQuery();
   const id = q.id ?? '';
@@ -71,7 +80,7 @@ export function ChefDishEditPage() {
   const [viewer, setViewer] = useState<string | null>(null);
   const [wishFail, setWishFail] = useState('');
   /** 新菜已建好但许愿回写失败时记下菜品 id：再点保存只重试回写（或更新这道菜），不再建第二道 */
-  const [savedDishId, setSavedDishId] = useState('');
+  const [savedDishId, setSavedDishId] = useState(() => readSavedWishDish(wishId));
   const [busy, run] = useLock();
   const categories = (cats.data?.items ?? []) as MenuCategory[];
   const allIngs = ings.data?.items ?? [];
@@ -106,8 +115,10 @@ export function ChefDishEditPage() {
       if (wishId && !id) {
         // 新菜建好后回写许愿；回写失败保留失败提示并记下菜品 id，绝不覆盖成成功、也绝不重复建菜
         setSavedDishId(saved.id);
+        writeSavedWishDish(wishId, saved.id);
         try {
           await api.wishes.resolve(wishId, { action: 'ACCEPTED', convertedDishId: saved.id });
+          clearSavedWishDish(wishId);
           toast(`「${saved.name}」建好并接招成功`, 'ok');
         } catch (e) {
           setWishFail(`菜品已保存，但许愿回写失败：${e instanceof Error ? e.message : String(e)}。再点一次「保存」会只重试回写，不会重复建菜。`);

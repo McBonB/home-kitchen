@@ -150,9 +150,11 @@ function ReassignSheet({ v, onClose, onDone }: { v: ChefView; onClose: () => voi
 function BillRow({ b, onChanged, editable }: { b: CustomerBillView; onChanged: () => void; editable: boolean }) {
   const { me } = useApp();
   const [busy, run] = useLock();
-  // chef-view 的 bills[] 不带 canVerify / canUnverify：按后端同一规则（待核销可核销、已核销可撤销、不是自己欠的）现场推导
-  const canVerify = b.canVerify ?? (b.status === 'PENDING' && b.dinerId !== me.user.id);
-  const canUnverify = b.canUnverify ?? (b.status === 'COMPLETED' && b.dinerId !== me.user.id);
+  // chef-view 的 bills[] 不带 canVerify / canUnverify，按后端同一规则现场推导：我是这笔账的收账大厨、不是我欠自己的、不是金币账
+  // （待接单订单的账单还没有收账大厨；金币账不走核销）。只看状态，不看订单是否已开饭：已开饭的待核销亲密账照样能核销 / 撤销
+  const mine = !!b.creditorChefId && b.creditorChefId === me.user.id && b.dinerId !== me.user.id && b.paymentType !== 'COIN';
+  const canVerify = mine && b.status === 'PENDING';
+  const canUnverify = mine && b.status === 'COMPLETED';
   const next = b.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
   return (
     <div className="row" style={{ gap: 8, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
