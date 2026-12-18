@@ -1,0 +1,16 @@
+{
+  "name": "私家小馆",
+  "short_name": "私家小馆",
+  "description": "情侣与家庭用的双视角私厨点菜小馆",
+  "start_url": "/kitchen/",
+  "scope": "/kitchen/",
+  "display": "standalone",
+  "background_color": "#fff7ed",
+  "theme_color": "#fff7ed",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/kitchen/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/kitchen/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/kitchen/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

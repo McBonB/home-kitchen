@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type { PrismaClient } from '@prisma/client';
@@ -29,7 +30,12 @@ export interface BuildAppOptions {
   logger?: boolean;
   /** 通知引擎 注入（测试注入假 fetch / 零重试延迟） */
   notify?: NotifyServiceOptions;
+  /** H5 构建产物目录；默认 web/dist。不存在时静默跳过（不影响纯后端单测）。传 false 可强制关闭。 */
+  webDist?: string | false;
 }
+
+// server/src → 仓库根（任务书写的 ../../.. 会多跳一级到 _tmp/，这里按真实 __dirname 取）
+const DEFAULT_WEB_DIST = path.resolve(__dirname, '../..', 'web/dist');
 
 /** 组装应用：统一错误协议 → 鉴权/租户上下文 → /api/v1 路由。测试用 app.inject()，线上 listen。 */
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
@@ -51,6 +57,29 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     await app.register(fastifyStatic, { root: uploads, prefix: '/uploads/', list: false, index: false, decorateReply: false });
   } else {
     app.get('/uploads/*', async (_req, reply) => reply.status(404).send({ ok: false, error: { code: 'NOT_FOUND', message: '图片不存在' } }));
+  }
+  // H5 / PWA 构建产物挂在 /kitchen/（仅当 webDist/index.html 存在）
+  const webDist = opts.webDist === undefined ? DEFAULT_WEB_DIST : opts.webDist;
+  const webRoot = webDist || '';
+  if (webDist && fs.existsSync(path.join(webRoot, 'index.html'))) {
+    app.get('/kitchen', (_req, reply) => reply.redirect('/kitchen/', 301));
+    await app.register(
+      async (web) => {
+        await web.register(fastifyStatic, { root: webRoot, prefix: '/', list: false, index: ['index.html'], decorateReply: false });
+        // SPA fallback：非 /assets/ 且无文件后缀的路径回落到 index.html；其余保持 404（不把 JS/CSS 404 伪装成 HTML）
+        web.setNotFoundHandler((req, reply) => {
+          const pathname = req.url.split('?')[0];
+          const rel = pathname.replace(/^\/kitchen\/?/, '');
+          if (rel.startsWith('assets/') || /\.[A-Za-z0-9]{1,8}$/.test(rel)) {
+            return reply.status(404).send({ ok: false, error: { code: 'NOT_FOUND', message: '页面不存在' } });
+          }
+          // 入口页不缓存（发版后立刻拿到新版本）；带 hash 的 assets 由 static 走默认缓存
+          reply.header('cache-control', 'no-cache');
+          return reply.type('text/html').send(fs.createReadStream(path.join(webRoot, 'index.html')));
+        });
+      },
+      { prefix: '/kitchen/' },
+    );
   }
   await app.register(
     async (v1) => {

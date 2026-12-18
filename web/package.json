@@ -1,0 +1,28 @@
+{
+  "name": "home-kitchen-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "私家小馆 home-kitchen 手机 H5 / PWA（React 19 + TypeScript + Vite 6）",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/sync-assets.mjs && tsc --noEmit && vite build",
+    "dev": "node scripts/sync-assets.mjs && vite",
+    "preview": "vite preview"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  }
+}

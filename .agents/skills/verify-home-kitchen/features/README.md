@@ -5,6 +5,8 @@
 
 ## 现在能走的
 
+- [手机 H5 / PWA 底座 + 口令昵称登录 + 食客端 7 页](v4-web-pwa.md)（v4-01 已落）：接口行由 `v4-web-auth.test.ts` 走（免审登录、同昵称互通、改昵称、`/kitchen/` 静态托管与 SPA 回退），H5 页面行在真服务上用浏览器手机尺寸手打；大厨 5 Tab 仅框架占位，8 个大厨页面等 v4-02。
+
 - [饭后打卡（成品照同步封面）+ 吃货日历 + 三大榜单 + 🏅 厨神成长徽章](v3-review-calendar-badges.md)（v3-02 已落）：接口行由 `v3-review-stats-badges.test.ts` 走，小程序「打卡」Tab 页面逻辑由 `v3-review-page.test.ts` 轻量检查，真机渲染 / 拍照待开发者工具。
 
 - [冰箱 ↔ 买菜 ↔ 做饭闭环与趣味玩法](v2-fridge-and-gameplay.md)（v2-01 已落）：净缺口买菜一键入库、FIFO 扣库与防重扣、🔥 冰箱急救区特惠与防幽灵特惠、下单亲密折算、🎲 盲盒、🪧 营业牌与每日播报。接口行由 `v2-fridge-shopping-rescue.test.ts` 走，小程序行待开发者工具/真机。
