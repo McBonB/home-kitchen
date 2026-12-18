@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ok } from '../../lib/errors';
 import { requireAuth, requireRole } from '../../plugins/auth';
 import type { NotifyService } from '../notify/service';
+import { parseWishQuery } from './schema';
 import { createWish, listWishes, resolveWish } from './service';
 
 const idParams = z.object({ id: z.string().min(1) });
@@ -15,8 +16,7 @@ function bountyText(w: { bountyAmount: number; bountyPaymentType: string }) {
 /** ✨ 想吃许愿池：读要登录，处理要大厨；全部强带 req.auth.kitchenId。 */
 export function wishRoutes(app: FastifyInstance, opts: { prisma: PrismaClient; notify: NotifyService }): void {
   app.get('/wishes', { preHandler: requireAuth }, async (req) => {
-    const q = z.object({ status: z.enum(['OPEN', 'ACCEPTED', 'DECLINED']).optional() }).strict().parse(req.query ?? {});
-    return ok(await listWishes(opts.prisma, req.auth!.kitchenId, q.status));
+    return ok(await listWishes(opts.prisma, req.auth!.kitchenId, parseWishQuery(req.query)));
   });
 
   app.post('/wishes', { preHandler: requireAuth }, async (_req, reply) => {
