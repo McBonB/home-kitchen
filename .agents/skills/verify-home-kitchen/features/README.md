@@ -12,6 +12,8 @@
 - [点菜 → 接单 → 仓库 → 账单](ordering-and-bills.md)：食客点菜下单、大厨一页三联动接单、保质期仓库、四维支付与顾客账单。v1-01 已落底座（口令入驻、登录墙、`POST /orders` 幂等、状态机、跨厨房 404），其余行等后续件。
 - [菜品 / 菜谱 / 原材料字典 / 图示 / 图片上传](catalog-icons-media.md)：分类、菜品与菜谱 CRUD、下架可见性、原材料字典与自动图标、72 内置图标自匹配、图示单向兜底、Sharp WebP 上传与拒收、多厨房隔离、Git 托管菜单库（v1-02 已落，接口行由 `catalog-media.test.ts` 走，小程序行待开发者工具/真机）。
 
+- [✨ 许愿池 + 🎁 奖励商店 + 可选微信订阅消息](v3-wish-reward-wxsub.md)（v3-01 已落）：许愿提交 / 一键接招转新菜 / 温柔退回、特权券配置 / 金币兑换（防透支）/ 大厨核销、订阅消息通道静默降级。接口行由 `v3-wish-reward-wxsub.test.ts` 走，小程序行待开发者工具/真机。
+
 ## 还没建文件、改到哪个补哪个
 
 v1 其余：
@@ -27,4 +29,4 @@ v2（已并入 `v2-fridge-and-gameplay.md`：买菜/FIFO、急救区/盲盒、�
 
 v3：
 
-- `wish-pool.md`、`review-calendar-badges.md`、`reward-shop.md`、`wx-subscribe-message.md`
+- `review-calendar-badges.md`：饭后打卡、吃货日历与 🏅 厨神徽章（许愿池 / 奖励商店 / 订阅消息已并入 `v3-wish-reward-wxsub.md`）

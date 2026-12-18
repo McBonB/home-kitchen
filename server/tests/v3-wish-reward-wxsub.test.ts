@@ -90,6 +90,7 @@ describe('1. ✨ 想吃许愿池', () => {
 
   it('GET /wishes：按 createdAt DESC，带 dinerNickname / convertedDish / openCount，支持 ?status', async () => {
     const a = data(await post(WISH, diner.token, { dishName: '糖醋排骨', bountyPaymentType: 'KISS', bountyAmount: 2, referenceImageUrl: '/uploads/2026-12/a.webp' })).wish;
+    await new Promise((r) => setTimeout(r, 5)); // createdAt 毫秒级递增，保证 DESC 顺序稳定
     const b = data(await post(WISH, diner2.token, { dishName: '麻婆豆腐' })).wish;
     const all = data(await h.call('GET', WISH, diner.token));
     expect(all.items.map((x: { id: string }) => x.id)).toEqual([b.id, a.id, all.items[2].id]);
