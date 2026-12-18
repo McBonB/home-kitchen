@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { DEFAULT_ALLOWED_PAYMENT_TYPES, ERROR_CODES, ROLES, type Role } from '../../../../shared/constants';
 import { AppError } from '../../lib/errors';
@@ -115,4 +116,44 @@ export async function switchRole(prisma: PrismaClient, auth: { userId: string; k
 
 function publicUser(u: { id: string; nickname: string | null; avatarUrl: string | null }) {
   return { id: u.id, nickname: u.nickname, avatarUrl: u.avatarUrl };
+}
+
+/** 昵称规范化：trim 后 1~24 字（按 Unicode 码点计，emoji 不被截半）；空串 → null */
+export function normalizeNickname(raw: string): string | null {
+  const n = raw.trim();
+  const len = Array.from(n).length;
+  return len >= 1 && len <= 24 ? n : null;
+}
+
+/**
+ * H5 免审登录：口令通过后按「昵称认人」——
+ * 1) 默认厨房里已有同昵称成员（含小程序入驻后设好昵称的）→ 复用该 userId（跨设备/小程序互通）；
+ * 2) 没有 → 用确定性 openid（web:sha256(kitchenId:nickname)）建/取用户。
+ * 之后与小程序走同一个 join()：入驻默认厨房、签 7 天 JWT。
+ */
+export async function webLogin(prisma: PrismaClient, rawNickname: string, role: Role) {
+  const nickname = normalizeNickname(rawNickname);
+  if (!nickname) throw AppError.validation('昵称需为 1~24 个字');
+  const kitchenId = (await ensureDefaultKitchen(prisma)).id;
+  const existing = await prisma.kitchenMember.findFirst({
+    where: { kitchenId, user: { nickname } },
+    orderBy: { joinedAt: 'asc' },
+    select: { userId: true },
+  });
+  let user;
+  if (existing) {
+    user = await prisma.user.findUniqueOrThrow({ where: { id: existing.userId } });
+  } else {
+    const openid = 'web:' + crypto.createHash('sha256').update(`${kitchenId}:${nickname}`).digest('hex').slice(0, 24);
+    user = await prisma.user.upsert({ where: { openid }, update: { nickname }, create: { openid, nickname } });
+  }
+  return join(prisma, user.id, role);
+}
+
+/** 更新当前用户昵称（跨厨房共享：昵称挂在 User 上）。 */
+export async function updateProfile(prisma: PrismaClient, userId: string, rawNickname: string) {
+  const nickname = normalizeNickname(rawNickname);
+  if (!nickname) throw AppError.validation('昵称需为 1~24 个字');
+  const user = await prisma.user.update({ where: { id: userId }, data: { nickname } });
+  return { user: publicUser(user) };
 }
