@@ -1,0 +1,53 @@
+<view class="page">
+  <view class="card row">
+    <view>
+      <view class="title">🪙 我的金币 <text class="coin">{{coinBalance}}</text></view>
+      <view class="muted small">{{allowCoinDebt ? '本厨房开放赊账：余额不够也能先兑，欠账记在金币流水' : '本厨房未开放赊账：余额够才能兑换'}}</view>
+    </view>
+  </view>
+
+  <view class="zone-tabs">
+    <view class="zone-tab {{seg === 'shop' ? 'active' : ''}}" data-seg="shop" bindtap="onSeg">🎁 可兑特权券</view>
+    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg">🎫 我的卡包</view>
+  </view>
+
+  <!-- 可兑特权券 -->
+  <block wx:if="{{seg === 'shop'}}">
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:elif="{{items.length === 0}}" class="empty">大厨还没上架特权券</view>
+    <view wx:for="{{items}}" wx:key="id" class="card item {{item.off ? 'off' : ''}}">
+      <view class="row">
+        <view class="item-main">
+          <view class="item-title">{{item.title}} <text wx:if="{{item.off}}" class="tag off">已下架</text></view>
+          <view class="muted">{{item.description || '找大厨兑现这张特权券'}}</view>
+        </view>
+        <text class="cost">{{item.costText}}</text>
+      </view>
+      <button class="btn sm" size="mini" disabled="{{item.off || redeemingId !== ''}}" data-id="{{item.id}}" data-title="{{item.title}}" data-cost="{{item.coinCost}}" data-off="{{item.off}}" data-affordable="{{item.affordable}}" bindtap="onRedeem">
+        {{redeemingId === item.id ? '兑换中…' : !item.affordable ? '金币不够' : '一键兑换'}}
+      </button>
+    </view>
+  </block>
+
+  <!-- 我的卡包 -->
+  <block wx:else>
+    <view class="sub-tabs">
+      <view class="sub-tab {{walletSeg === 'PENDING' ? 'active' : ''}}" data-seg="PENDING" bindtap="onWalletSeg">待使用</view>
+      <view class="sub-tab {{walletSeg === 'USED' ? 'active' : ''}}" data-seg="USED" bindtap="onWalletSeg">已核销</view>
+    </view>
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:elif="{{cards.length === 0}}" class="empty">还没有特权券，去上面兑一张</view>
+    <view wx:for="{{cards}}" wx:key="id" wx:if="{{item.status === walletSeg}}" class="card item {{item.status === 'USED' ? 'off' : ''}}">
+      <view class="row">
+        <view class="item-main">
+          <view class="item-title">🎫 {{item.rewardTitle}}</view>
+          <view class="muted small">{{item.coinCost}} 金币 · {{item.timeText}}</view>
+          <view wx:if="{{item.status === 'USED'}}" class="muted small">已由 {{item.verifiedByNickname || '大厨'}} 核销 · {{item.usedTimeText}}</view>
+        </view>
+        <text class="tag {{item.status === 'USED' ? 'off' : ''}}">{{item.status === 'USED' ? '已核销' : '待使用'}}</text>
+      </view>
+      <view wx:if="{{item.status === 'PENDING'}}" class="muted small">出示给大厨，在大厨端「奖励商店」一键核销</view>
+    </view>
+  </block>
+  <view class="page-pad"></view>
+</view>

@@ -23,3 +23,18 @@
 .board-opt.on { background: #ffedd5; color: #c2410c; font-weight: 600; box-shadow: inset 0 0 0 2rpx #fdba74; }
 .emoji { margin-right: 6rpx; }
 .board-note { margin-top: 12rpx; border: 2rpx solid #f5f0e8; border-radius: 14rpx; padding: 12rpx 16rpx; font-size: 26rpx; background: #fff; }
+
+.small-title { font-size: 28rpx; }
+.wish-card { border: 2rpx solid #fdba74; }
+.wish { margin-top: 14rpx; padding-top: 14rpx; border-top: 1rpx solid #f5f0e8; }
+.wish-main { flex: 1; min-width: 0; }
+.wish-name { font-weight: 600; }
+.wish-ref { width: 96rpx; height: 96rpx; border-radius: 12rpx; margin-left: 16rpx; flex-shrink: 0; background: #ffedd5; }
+.wish-btns { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 12rpx; }
+.wish-btns .btn { margin: 0; }
+.mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 200; }
+.sheet { width: 100%; background: #fff; border-radius: 32rpx 32rpx 0 0; padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.sheet-title { font-size: 32rpx; font-weight: 600; margin-bottom: 8rpx; }
+.sheet-actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
+.sheet-actions .btn { flex: 1; }
+.field-input { margin-top: 16rpx; border: 2rpx solid #e7e5e4; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 28rpx; min-height: 80rpx; box-sizing: border-box; width: 100%; }

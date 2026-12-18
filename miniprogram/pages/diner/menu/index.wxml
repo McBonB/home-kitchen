@@ -5,7 +5,10 @@
       <text class="chef-status">{{chefStatusText}}</text>
       <text class="muted">{{kitchenName}}</text>
     </view>
-    <button class="btn-ghost btn blind-btn" size="mini" bindtap="onGoBlindbox">🎲 今天吃什么</button>
+    <view class="top-btns">
+      <button class="btn-ghost btn blind-btn" size="mini" bindtap="onGoBlindbox">🎲 今天吃什么</button>
+      <button class="btn-ghost btn blind-btn" size="mini" bindtap="onGoWish">✨ 许愿池</button>
+    </view>
   </view>
   <view wx:if="{{chefStatus === 'TIRED_QUICK_ONLY'}}" class="board-tip">💛 {{chefStatusNote || tiredTip}}<text wx:if="{{quickFirst}}" class="muted"> （快手菜已置顶）</text></view>
   <view wx:if="{{chefStatus === 'STRIKE_SWAP'}}" class="board-tip strike">

@@ -146,6 +146,10 @@ Page({
   },
 
   // ---------- 入口 ----------
+  /** 🎁 奖励商店：特权券配置 + 待核销卡包 */
+  onGoRewards() {
+    wx.navigateTo({ url: '/pages/chef/rewards/index' });
+  },
   onGoIngredients() {
     wx.navigateTo({ url: '/pages/chef/ingredient-manage/index' });
   },

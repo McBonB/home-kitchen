@@ -14,7 +14,10 @@
     "pages/chef/shopping/index",
     "pages/chef/kitchen/index",
     "pages/chef/ingredient-manage/index",
-    "pages/chef/dish-edit/index"
+    "pages/chef/dish-edit/index",
+    "pages/diner/wish/index",
+    "pages/diner/rewards/index",
+    "pages/chef/rewards/index"
   ],
   "window": {
     "navigationBarTitleText": "私家小馆",

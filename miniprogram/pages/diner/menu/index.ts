@@ -285,6 +285,10 @@ Page({
   onGoBlindbox() {
     wx.navigateTo({ url: '/pages/diner/blindbox/index' });
   },
+  /** ✨ 想吃许愿池（普通子页，不带 TabBar） */
+  onGoWish() {
+    wx.navigateTo({ url: '/pages/diner/wish/index' });
+  },
   /** 罢工甩锅：我来接棒当大厨 */
   async onTakeOver() {
     if (this.data.switchingChef) return; // 防连点

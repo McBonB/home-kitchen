@@ -133,6 +133,11 @@ Page({
     }
   },
 
+  // ---------- 🎁 奖励商店 ----------
+  onGoRewards() {
+    wx.navigateTo({ url: '/pages/diner/rewards/index' });
+  },
+
   // ---------- 今日我来掌勺 ----------
   async onSwitchChef() {
     if (this.data.switching) return; // 防连点
