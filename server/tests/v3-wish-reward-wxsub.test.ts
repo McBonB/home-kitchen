@@ -156,10 +156,11 @@ describe('1. ✨ 想吃许愿池', () => {
     expect(out2).toMatchObject({ status: 'DECLINED', chefReply: '大厨记下啦，下次安排' });
     const existing = await h.prisma.dish.create({ data: { kitchenId: K, categoryId: (await h.prisma.category.findFirstOrThrow({ where: { kitchenId: K } })).id, name: '已有菜品' } });
     const w3 = data(await post(WISH, diner.token, { dishName: '已有菜品' })).wish;
+    const dishesBefore = await h.prisma.dish.count({ where: { kitchenId: K } });
     const out3 = data(await h.call('PATCH', `${WISH}/${w3.id}/resolve`, chef.token, { action: 'ACCEPTED', convertedDishId: existing.id })).wish;
     expect(out3.convertedDishId).toBe(existing.id);
     const dishesAfter = await h.prisma.dish.count({ where: { kitchenId: K } });
-    expect(dishesAfter).toBe(dishesAfter); // 占位：上一行已断言 convertedDishId 绑定既有菜，未新建
+    expect(dishesAfter).toBe(dishesBefore); // 绑定既有菜：不新建重复菜品
     const w4 = data(await post(WISH, diner.token, { dishName: '绑别的厨房的菜' })).wish;
     const dishB = await h.prisma.dish.create({ data: { kitchenId: KB, categoryId: (await h.prisma.category.create({ data: { kitchenId: KB, name: 'B 分类2', slotType: 'OTHER' } })).id, name: 'B 的菜' } });
     expectError(await h.call('PATCH', `${WISH}/${w4.id}/resolve`, chef.token, { action: 'ACCEPTED', convertedDishId: dishB.id }), 404, 'NOT_FOUND');
@@ -264,11 +265,36 @@ describe('2. 🎁 金币奖励商店', () => {
     const again = await h.call('PATCH', `${REWARDS}/redemptions/${target.id}/verify`, chef.token);
     expectError(again, 409, 'REWARD_ALREADY_USED');
     expectError(await h.call('PATCH', `${REWARDS}/redemptions/nope/verify`, chef.token), 404, 'NOT_FOUND');
-    expectError(await h.call('PATCH', `${REWARDS}/redemptions/${target.id}/verify`, chefB.token), 404, 'NOT_FOUND');
+    // 跨厨房核销：拿一张还没核销的 PENDING 券给隔壁大厨打 → 404，且券仍是 PENDING、没被写 verifiedByChefId
+    await memberCoins(K, diner.userId, 5);
+    const pendingItem = data(await post(REWARDS, chef.token, { title: '待核销券', coinCost: 1 })).item;
+    const pending = data(await post(`${REWARDS}/${pendingItem.id}/redeem`, diner.token)).redemption;
+    expect(pending.status).toBe('PENDING');
+    expectError(await h.call('PATCH', `${REWARDS}/redemptions/${pending.id}/verify`, chefB.token), 404, 'NOT_FOUND');
+    const afterB = await h.prisma.rewardRedemption.findUniqueOrThrow({ where: { id: pending.id } });
+    expect(afterB).toMatchObject({ status: 'PENDING', verifiedByChefId: null, usedAt: null });
+    expect(data(await h.call('GET', `${REWARDS}/redemptions?view=all&status=PENDING`, chef.token)).items.map((x: { id: string }) => x.id)).toContain(pending.id);
     const used = data(await h.call('GET', `${REWARDS}/redemptions?view=all&status=USED`, chef.token));
     expect(used.items.map((x: { id: string }) => x.id)).toEqual([target.id]);
     const mine = data(await h.call('GET', `${REWARDS}/redemptions?status=USED`, diner.token));
     expect(mine.items.map((x: { id: string }) => x.id)).toEqual([target.id]);
+    // 跨厨房隔离：隔壁厨房成员 / 大厨看本厨房的券、兑换记录、许愿，全是空
+    expect(data(await h.call('GET', REWARDS, dinerB.token)).items).toEqual([]);
+    expect(data(await h.call('GET', REWARDS, chefB.token)).items).toEqual([]);
+    expect(data(await h.call('GET', `${REWARDS}?activeOnly=true`, dinerB.token)).items).toEqual([]);
+    expectError(await h.call('GET', `${REWARDS}/redemptions?view=all`, dinerB.token), 403, 'FORBIDDEN_ROLE');
+    expect(data(await h.call('GET', `${REWARDS}/redemptions?view=all`, chefB.token)).items).toEqual([]);
+    expect(data(await h.call('GET', `${REWARDS}/redemptions`, dinerB.token)).items).toEqual([]);
+    // 此刻本厨房至少有 1 条 OPEN 许愿、若干 PENDING 券与在售券：隔壁看到的全是空，才能杀死 kitchenId 变异
+    expect(data(await h.call('GET', WISH, diner.token)).openCount).toBeGreaterThan(0);
+    expect((await h.call('GET', REWARDS, diner.token)).json().data.items.length).toBeGreaterThan(0);
+    const wishesK = (await h.prisma.dishWish.findMany({ where: { kitchenId: K }, select: { id: true } })).map((x) => x.id);
+    const openB = await h.prisma.dishWish.count({ where: { kitchenId: KB, status: 'OPEN' } });
+    for (const t of [dinerB.token, chefB.token]) {
+      const wb = data(await h.call('GET', WISH, t));
+      expect(wb.items.every((x: { id: string }) => !wishesK.includes(x.id))).toBe(true);
+      expect(wb.openCount).toBe(openB);
+    }
   });
 });
 
@@ -324,9 +350,21 @@ describe('3. 可选微信订阅消息通道', () => {
   });
 
   it('线上口径：mock_* 假 openid 不投递（未开 allowMockOpenid）；微信非 0 errcode → 重试 1 次后 FAILED，且不拖慢 / 阻断 Webhook', async () => {
-    const refused = fakeWx({ sendErrcode: 43101 });
+    const SEND_DELAY = 120;
+    const refused = fakeWx({ sendErrcode: 43101, sendDelayMs: SEND_DELAY });
     const hooks = fakeWebhook();
-    h2 = await setupHarness({ fetch: hooks.fetch, notify: { wechatSubscribe: { appid: 'wxapp', appsecret: 'secret', templates: { wish: 'TPL-WISH', reward: 'TPL-REWARD' }, fetch: refused.fetch, allowMockOpenid: true, retryDelayMs: 0, sleep: async () => undefined } } });
+    const hookCalledAt: number[] = [];
+    const timedHooks: typeof hooks.fetch = async (url, init) => {
+      hookCalledAt.push(Date.now());
+      return hooks.fetch(url, init);
+    };
+    const sendDoneAt: number[] = [];
+    const timedWx: typeof refused.fetch = async (url, init) => {
+      const res = await refused.fetch(url, init);
+      if (url.includes('subscribe/send')) sendDoneAt.push(Date.now());
+      return res;
+    };
+    h2 = await setupHarness({ fetch: timedHooks, notify: { wechatSubscribe: { appid: 'wxapp', appsecret: 'secret', templates: { wish: 'TPL-WISH', reward: 'TPL-REWARD' }, fetch: timedWx, allowMockOpenid: true, retryDelayMs: 0, sleep: async () => undefined } } });
     const c = await h2.joined('wx-failed-chef', 'CHEF');
     const d = await h2.joined('wx-failed-diner', 'DINER');
     await h2.prisma.kitchen.update({ where: { id: c.kitchenId }, data: { webhookUrls: JSON.stringify(['https://hooks.example.com/x']) } });
@@ -342,6 +380,7 @@ describe('3. 可选微信订阅消息通道', () => {
     expect(await h3.prisma.notificationLog.count({ where: { channel: 'WECHAT_SUBSCRIBE' } })).toBe(0);
     await h3.cleanup();
 
+    const t0 = Date.now();
     data(await h2.call('POST', WISH, d.token, { dishName: '用户拒收' }));
     await h2.notify.onIdle();
     expect(refused.state.sendCalls).toHaveLength(2); // 首次 + 最多重试 1 次
@@ -349,6 +388,14 @@ describe('3. 可选微信订阅消息通道', () => {
     expect(sub).toHaveLength(1);
     expect(sub[0]).toMatchObject({ status: 'FAILED', retryCount: 1 });
     expect(sub[0].errorMessage).toContain('43101');
-    expect(await h2.prisma.notificationLog.count({ where: { eventType: 'WISH_CREATED', channel: 'WEBHOOK', status: 'SENT' } })).toBe(1);
+    const web = await h2.prisma.notificationLog.findMany({ where: { eventType: 'WISH_CREATED', channel: 'WEBHOOK' } });
+    expect(web).toHaveLength(1);
+    expect(web[0].status).toBe('SENT');
+    // 真并联：Webhook 的请求与落库都发生在微信慢订阅（2 次 × 延迟）完成之前
+    expect(sendDoneAt).toHaveLength(2);
+    expect(sendDoneAt[1]).toBeGreaterThanOrEqual(t0 + 2 * SEND_DELAY);
+    expect(hookCalledAt).toHaveLength(1);
+    expect(hookCalledAt[0]).toBeLessThan(sendDoneAt[0]);
+    expect(new Date(web[0].createdAt).getTime()).toBeLessThan(new Date(sub[0].createdAt).getTime());
   });
 });
