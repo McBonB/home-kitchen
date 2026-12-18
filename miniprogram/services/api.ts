@@ -725,3 +725,63 @@ export const rewardRedemptions = rewards.redemptions;
 export const verifyRedemption = rewards.verify;
 
 export const WISH_STATUS_LABEL: Record<string, string> = { OPEN: '待接招', ACCEPTED: '已接招', DECLINED: '已退回' };
+
+// ============ v3-02：饭后打卡 / 吃货日历 / 三大榜单 / 🏅 厨神成长徽章 ============
+
+/** 待打卡订单里的一道菜（同单同菜已合并 quantity） */
+export interface PendingReviewDish { dishId: string; dishName: string; coverUrl: string | null; slotType: string; quantity: number; reviewed: boolean }
+export interface PendingReviewOrder {
+  id: string;
+  servedAt: string | null;
+  createdAt: string;
+  chefId: string | null;
+  chefNickname: string;
+  dishes: PendingReviewDish[];
+}
+export interface CreateReviewPayload {
+  dishId: string;
+  rating: number;
+  praiseTags?: string[];
+  comment?: string | null;
+  photoUrl?: string | null;
+  syncToCover?: boolean;
+}
+export interface ReviewView {
+  id: string; orderId: string; dishId: string; dishName: string; dishCoverUrl: string | null;
+  dinerNickname: string; chefNickname: string; rating: number; praiseTags: string[]; comment: string | null;
+  photoUrl: string | null; syncedToCover: boolean; dateKey: string; createdAt: string;
+}
+export interface CalendarDay { date: string; mealCount: number; reviewCount: number; dishes: string[]; photos: string[] }
+export interface DiningCalendar { month: string; totalMeals: number; totalReviews: number; avgRating: number; days: CalendarDay[] }
+export interface RankedDish { dishId: string; name: string; coverUrl: string | null; slotType: string }
+export interface DiningRankings {
+  mostOrdered: Array<RankedDish & { totalQuantity: number; orderTimes: number }>;
+  topRated: Array<RankedDish & { avgRating: number; reviewCount: number }>;
+  longTimeNoCook: Array<RankedDish & { lastOrderedAt: string | null; daysSince: number | null }>;
+}
+export type MasteryTier = 'SKILLED' | 'EXPERT' | 'MASTER';
+export interface DishMastery { dishId: string; dishName: string; count: number; tier: MasteryTier; tierLabel: string; threshold: number }
+export interface UpcomingMastery { dishId: string; dishName: string; count: number; nextThreshold: number }
+export interface ChefBadge {
+  userId: string; nickname: string | null; avatarUrl: string | null; currentRole: string;
+  servedOrderCount: number; reviewCount: number; fiveStarCount: number; avgRating: number; maxFiveStarStreak: number;
+  title: string; level: 1 | 2 | 3 | 4; nextMilestoneText: string; dishMasteries: DishMastery[]; upcoming: UpcomingMastery[];
+}
+export interface DiningStats { calendar: DiningCalendar; rankings: DiningRankings; chefBadges: ChefBadge[] }
+
+export const v3 = {
+  // ---- 饭后打卡 ----
+  pendingReviewOrders: () => request<{ items: PendingReviewOrder[] }>('/reviews/pending-orders'),
+  /** 打卡；带 photoUrl 且 syncToCover=true 时服务端把成品照同步为菜品菜单封面 */
+  createOrderReview: (orderId: string, payload: CreateReviewPayload) =>
+    request<{ review: { id: string }; dishAvgRating: number; coverSynced: boolean }>(`/orders/${orderId}/reviews`, { method: 'POST', data: payload }),
+  reviews: (q: { month?: string; dishId?: string; limit?: number } = {}) => {
+    const parts: string[] = [];
+    if (q.month) parts.push(`month=${encodeURIComponent(q.month)}`);
+    if (q.dishId) parts.push(`dishId=${encodeURIComponent(q.dishId)}`);
+    if (q.limit) parts.push(`limit=${q.limit}`);
+    return request<{ items: ReviewView[] }>(`/reviews${parts.length ? `?${parts.join('&')}` : ''}`);
+  },
+  // ---- 吃货日历 + 三大榜单 + 厨神徽章 ----
+  diningStats: (month?: string) => request<DiningStats>(`/stats/dining${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+};
