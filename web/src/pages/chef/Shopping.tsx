@@ -8,6 +8,8 @@ import { ErrorBox, PageHead, Stepper } from '../Menu';
 
 type Checked = Record<string, { qty: number; days: number }>;
 type Manual = ShoppingList['manualItems'][number];
+/** 定量食材「实际买回」下限（后端同一口径：> 0） */
+const MIN_BOUGHT_QTY = 0.1;
 
 function ManualSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState('');
@@ -32,8 +34,9 @@ function ManualSheet({ onClose, onDone }: { onClose: () => void; onDone: () => v
   );
 }
 
-function BuyRow({ id, badge, title, sub, defQty, defDays, unit, c, setC }: {
-  id: string; badge: ReactNode; title: string; sub: string; defQty: number; defDays: number; unit: string; c: Checked; setC: Dispatch<SetStateAction<Checked>>;
+/** qtyInput=false：常备调料按状态走，勾上就补足，没有「实买数量 / 保质期」可填 */
+function BuyRow({ id, badge, title, sub, defQty, defDays, unit, c, setC, qtyInput = true }: {
+  id: string; badge: ReactNode; title: string; sub: string; defQty: number; defDays: number; unit: string; c: Checked; setC: Dispatch<SetStateAction<Checked>>; qtyInput?: boolean;
 }) {
   const on = !!c[id];
   const cur = c[id];
@@ -47,10 +50,10 @@ function BuyRow({ id, badge, title, sub, defQty, defDays, unit, c, setC }: {
           <div className="tiny muted">{sub}</div>
         </div>
       </div>
-      {on && cur && (
+      {on && cur && qtyInput && (
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label className="row small" style={{ gap: 6 }}>实际买回
-            <input className="input" style={{ width: 84, minHeight: 36, padding: '6px 10px' }} type="number" inputMode="decimal" min={0} step={0.5} value={cur.qty}
+            <input className="input" style={{ width: 84, minHeight: 36, padding: '6px 10px' }} type="number" inputMode="decimal" min={MIN_BOUGHT_QTY} step={0.5} value={cur.qty}
               onChange={(e) => setC((x) => ({ ...x, [id]: { ...x[id]!, qty: Math.max(0, Number(e.target.value) || 0) } }))} /> {unit}
           </label>
           <label className="row small" style={{ gap: 6 }}>保质期
@@ -69,14 +72,27 @@ export function ChefShoppingPage() {
   const [manualOpen, setManualOpen] = useState(false);
   const [busy, run] = useLock();
   const d = list.data;
-  useEffect(() => { setChecked({}); }, [d]);
+  // 清单刷新后只摘掉已经不在清单里的勾选（已入库 / 已删的），别的勾选保留；删一条杂项不清空其他行
+  useEffect(() => {
+    setChecked((c) => {
+      const alive = new Set([...(d?.deficitItems ?? []).map((x) => x.ingredientId), ...(d?.seasoningItems ?? []).map((x) => `s:${x.ingredientId}`), ...(d?.manualItems ?? []).map((x) => `m:${x.id}`)]);
+      const keep = Object.fromEntries(Object.entries(c).filter(([k]) => alive.has(k)));
+      return Object.keys(keep).length === Object.keys(c).length ? c : keep;
+    });
+  }, [d]);
   const count = Object.keys(checked).length;
   const removeManual = (m: Manual) => run(async () => {
-    try { await api.deleteManualItem(m.id); toast(`删掉「${m.name}」`, 'ok'); await list.reload(); }
-    catch (e) { toastError(e); }
+    try {
+      await api.deleteManualItem(m.id); toast(`删掉「${m.name}」`, 'ok');
+      setChecked((c) => { const n = { ...c }; delete n[`m:${m.id}`]; return n; });
+      await list.reload();
+    } catch (e) { toastError(e); }
   });
   const checkout = () => run(async () => {
     if (!d) return;
+    // 定量食材实买数量至少 0.1：填 0 或清空的行要么改数量、要么取消勾选，不把 0 发给后端换 400
+    const tooSmall = d.deficitItems.filter((x) => checked[x.ingredientId] && !(checked[x.ingredientId]!.qty >= MIN_BOUGHT_QTY));
+    if (tooSmall.length) { toast(`「${tooSmall[0]!.name}」实际买回至少 ${MIN_BOUGHT_QTY} ${tooSmall[0]!.unit}，没买到就取消勾选`, 'err', 3200); return; }
     try {
       const batchItems = d.deficitItems.filter((x) => checked[x.ingredientId]).map((x) => ({ ingredientId: x.ingredientId, actualBoughtQty: checked[x.ingredientId]!.qty, shelfLifeDays: checked[x.ingredientId]!.days }));
       const seasoningIngredientIds = d.seasoningItems.filter((x) => checked[`s:${x.ingredientId}`]).map((x) => x.ingredientId);
@@ -110,7 +126,7 @@ export function ChefShoppingPage() {
           <section>
             <div className="section-title"><span>常备调料补货</span><span className="tiny muted">买回点「已买」即补足</span></div>
             {d.seasoningItems.map((x) => (
-              <BuyRow key={x.ingredientId} id={`s:${x.ingredientId}`} c={checked} setC={setChecked} defQty={1} defDays={0} unit={x.unit}
+              <BuyRow key={x.ingredientId} id={`s:${x.ingredientId}`} c={checked} setC={setChecked} defQty={1} defDays={0} unit={x.unit} qtyInput={false}
                 badge={<IngredientBadge imageUrl={x.imageUrl} iconKey={x.iconKey} storageZone="SEASONING" size={36} />} title={x.name} sub={`现在：${stockLabel(x.stockStatus)}`} />
             ))}
           </section>

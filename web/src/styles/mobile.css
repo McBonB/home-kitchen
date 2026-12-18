@@ -296,6 +296,8 @@ input[type="range"] { width: 100%; min-width: 120px; accent-color: var(--brand);
 input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--brand); flex-shrink: 0; }
 .card.bought { background: var(--surface-2); box-shadow: none; }
 .action-bar { position: absolute; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 10px); z-index: 90; }
+/* 页面底部有 .action-bar（TabBar 之上的大按钮）时给内容多留一截，别让最后一行被按钮盖住 */
+.page-with-bar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 96px); }
 .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .quick { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--surface); border-radius: var(--radius); padding: 12px 4px; box-shadow: var(--shadow); font-size: 12px; font-weight: 600; color: var(--text-2); }
 .quick span { font-size: 22px; }

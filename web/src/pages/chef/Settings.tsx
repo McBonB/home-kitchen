@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, PAYMENT_LABEL, paymentEmoji, fmtTime, type KitchenStatusV2, type KitchenMemberView, type PaymentType } from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { ConfirmSheet } from './common';
@@ -24,10 +24,15 @@ export function ChefSettingsPage() {
     if (ks.data) { setDebt(ks.data.allowCoinDebt); setMode(ks.data.rescueDiscountMode); setHour(ks.data.expiryDigestHour); }
   }, [ks.data]);
   useEffect(() => { if (members.data) setAllow(Object.fromEntries(members.data.items.map((m) => [m.userId, [...m.allowedPaymentTypes]]))); }, [members.data]);
-  useEffect(() => { if (hooks.data) setUrls(hooks.data.webhookUrls); }, [hooks.data]);
+  // 输入框动过之后就不再被重新拉取覆盖（「一键测通」会刷新日志）；保存成功后回到跟随服务器
+  const urlsTouched = useRef(false);
+  useEffect(() => { if (hooks.data && !urlsTouched.current) setUrls(hooks.data.webhookUrls); }, [hooks.data]);
+  const editUrls = (fn: (x: string[]) => string[]) => { urlsTouched.current = true; setUrls(fn); };
+  // 有人一种支付方式都没留：按钮置灰，提交函数里再拦一次，绝不弹「已保存」
+  const someoneEmpty = !!members.data && members.data.items.some((m) => (allow[m.userId] ?? []).length === 0);
 
   const saveMembers = () => run(async () => {
-    if (!members.data) return;
+    if (!members.data || someoneEmpty) return;
     try {
       for (const m of members.data.items) {
         const next = allow[m.userId] ?? [];
@@ -51,8 +56,8 @@ export function ChefSettingsPage() {
         {members.error && <ErrorBox msg={members.error} onRetry={members.reload} />}
 
         <section className="card stack" style={{ gap: 10 }}>
-          <div className="row-between"><span style={{ fontWeight: 700 }}>成员支付方式</span><button type="button" className="btn sm" disabled={busy} onClick={saveMembers}>保存</button></div>
-          <p className="tiny muted">每人至少留一种；结算时只显示勾选的。</p>
+          <div className="row-between"><span style={{ fontWeight: 700 }}>成员支付方式</span><button type="button" className="btn sm" disabled={busy || someoneEmpty} onClick={saveMembers}>保存</button></div>
+          <p className="tiny muted">{someoneEmpty ? '每人至少保留一种支付方式，全不选保存不了' : '每人至少留一种；结算时只显示勾选的。'}</p>
           {members.data?.items.map((m) => {
             const cur = allow[m.userId] ?? [];
             return (
@@ -80,17 +85,17 @@ export function ChefSettingsPage() {
           <div className="row-between"><span style={{ fontWeight: 700 }}>Webhook 推送</span>
             <span className="row" style={{ gap: 6 }}>
               <button type="button" className="btn sm secondary" disabled={busy} onClick={() => setTestOpen(true)}>一键测通</button>
-              <button type="button" className="btn sm" disabled={busy} onClick={() => run(async () => { try { await api.setWebhooks(urls.map((u) => u.trim()).filter(Boolean)); toast('推送地址已保存', 'ok'); await hooks.reload(); } catch (e) { toastError(e); } })}>保存</button>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => run(async () => { try { await api.setWebhooks(urls.map((u) => u.trim()).filter(Boolean)); urlsTouched.current = false; toast('推送地址已保存', 'ok'); await hooks.reload(); } catch (e) { toastError(e); } })}>保存</button>
             </span>
           </div>
           {hooks.error && <ErrorBox msg={hooks.error} onRetry={hooks.reload} />}
           {urls.map((u, i) => (
             <div key={i} className="row" style={{ gap: 6 }}>
-              <input className="input grow" type="url" placeholder="https://…" value={u} onChange={(e) => setUrls((x) => x.map((y, j) => j === i ? e.target.value : y))} />
-              <button type="button" className="btn sm danger" onClick={() => setUrls((x) => x.filter((_, j) => j !== i))}>删</button>
+              <input className="input grow" type="url" placeholder="https://…" value={u} onChange={(e) => editUrls((x) => x.map((y, j) => j === i ? e.target.value : y))} />
+              <button type="button" className="btn sm danger" onClick={() => editUrls((x) => x.filter((_, j) => j !== i))}>删</button>
             </div>
           ))}
-          {urls.length < 5 && <button type="button" className="btn sm ghost" onClick={() => setUrls((x) => [...x, ''])}>＋ 加地址</button>}
+          {urls.length < 5 && <button type="button" className="btn sm ghost" onClick={() => editUrls((x) => [...x, ''])}>＋ 加地址</button>}
           <div className="section-title" style={{ marginBottom: 0 }}><span className="small">最近通知日志</span></div>
           {hooks.data && hooks.data.recentLogs.length === 0 && <div className="tiny muted">还没有通知</div>}
           {hooks.data?.recentLogs.map((l) => (
