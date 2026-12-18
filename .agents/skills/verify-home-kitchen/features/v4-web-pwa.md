@@ -1,7 +1,7 @@
-# 手机 H5 / PWA 底座 + 口令昵称登录 + 食客端 7 页（v4-01）
+# 手机 H5 / PWA 底座 + 口令昵称登录 + 食客端 7 页（v4-01）+ 大厨端 8 页 + Canvas 催账小票（v4-02）
 
 对应规格 §3「视角与身份」、§2「点菜 / 盲盒 / 许愿 / 订单 / 打卡 / 我的 / 奖励商店」各行；部署 `https://xiaofan.store/kitchen/`（后端 Fastify 直接托管 `web/dist`，同域反代 `/api`、`/uploads`）。
-**现状（v4-01 合入后）：** 「接口」行由 `server/tests/v4-web-auth.test.ts` 真 SQLite 集成测试走；「H5」行在真服务上用浏览器（手机尺寸）手打，页面截图留证。**大厨 5 Tab 只有框架与过渡占位**，8 个大厨页面由 v4-02 落地，本图不列。
+**现状（v4-01 合入后）：** 「接口」行由 `server/tests/v4-web-auth.test.ts` 真 SQLite 集成测试走；「H5」行在真服务上用浏览器（手机尺寸）手打，页面截图留证。**大厨端 8 页已在 v4-02 落地（第 18~26 行）**，由 `_tmp/evidence/v4-02/e2e.py` 无头浏览器（手机尺寸）对真服务逐页点、每步用接口回查落库结果。
 
 **不改表：** Prisma Schema 保持 22 张表；`web/` 不进 `shared/` 镜像检查（只读 `shared/`，不往 `miniprogram/` 写）。
 
@@ -23,15 +23,25 @@
 | 12 | 打卡（Tab 3，`/review`） | 三段切换：📸 饭后打卡（待打卡已开饭订单 → 弹层 1~5 星、夸夸标签多选、评语、拍照上传、开关「同步为菜品菜单封面」、防双击锁 → `POST /orders/:id/reviews`；近期打卡流点图全屏）；📅 日历与榜单（`‹ YYYY-MM ›` 7 列网格、橙点、点日期看当天；三大榜单切换 → `GET /stats/dining?month=`）；🏅 厨神徽章（每位成员独立成长卡、拿手菜熟练度进度条） |
 | 13 | 我的（Tab 4，`/mine`） | 个人卡点开改昵称；领币 / 赊账提示；只读「我的账单」四维汇总 + 明细（标注核销由大厨操作）；金币收支流水（`GET /coins/ledger`）；奖励商店入口；「今日我来掌勺」→ `PATCH /auth/role`；退出登录（清 token 并把地址重置回 `/`）；已领币时按钮显示「今日已领」并置灰 |
 | 14 | 🎁 奖励商店（`/rewards`） | 金币余额与赊账状态；可兑特权券（余额不足置灰，二次确认弹层防重兑换 → `POST /rewards/:id/redeem`）；我的卡包 待使用 / 已核销（`GET /rewards/redemptions?view=mine`） |
-| 15 | 大厨视角 5 Tab 框架（`/chef/{orders,bills,inventory,shopping,kitchen}`） | 切大厨后 5 Tab 导航 + 过渡占位卡（含「切回食客视角」）；食客路径与大厨路径互访自动重定向 |
+| 15 | 大厨视角 5 Tab 框架（`/chef/{orders,bills,inventory,shopping,kitchen}`） | 切大厨后 5 Tab 导航；子页（订单详情 / 菜品编辑 / 原材料字典 / 设置 / 奖励商店）不显示 TabBar、「接单」Tab 保持高亮；食客路径与大厨路径互访自动重定向；「切回食客视角」在「厨房」页快捷区 |
 | 16 | 手机原生体验基线 | `height: 100dvh`、桌面居中 `max-width: 480px`；`input/textarea/select { font-size: 16px }`；`user-select: none` 只在可点元素上；`:hover` 全部包在 `(hover: hover) and (pointer: fine)`；TabBar `z-index: 100` + `safe-area-inset-bottom`；BottomSheet 遮罩 `z-index: 200`、内容 `max-height: 85dvh` 内部滚动、底部操作栏带安全区；viewport 带 `interactive-widget=resizes-content`，**没有** `user-scalable=no` |
 | 17 | 工程门禁 | `web/scripts/sync-assets.mjs` 从 `miniprogram/assets/` 复制 72 食材 SVG + 10 占位图到 `web/public/assets/`（gitignore，数量不符退出 1）；`web/public/` 下有真 PNG 图标 `apple-touch-icon.png`（180）、`icon-192.png`、`icon-512.png`（`index.html` 与 manifest 都引用），`web/node_modules` 已存在时 `fac-check.sh` 不再重复 `npm ci`；`npm --prefix web run build` = sync-assets + 真 `tsc --noEmit` + `vite build`；`scripts/fac-check.sh`、CI 在 `web/package.json` 存在时自动跑 |
+
+| 18 | 接单（大厨 Tab 1，`/chef/orders`）+ 订单详情（`/chef/orders/:id`）「一页三联动」 | 🪧 营业牌三态（🔥 火力全开 / 💛 快手菜 / 🪧 罢工甩锅）→ `PATCH /kitchen/chef-status`，留言失焦或点保存提交（一次只发一笔）；✨ 待接招许愿卡只在有 `OPEN` 许愿时出现：「一键接招转新菜」二次确认 + 防重锁 → `PATCH /wishes/:id/resolve {action:'ACCEPTED'}`、「去补菜谱并接招」→ `/chef/dish-edit?wishId=`、「温柔退回」弹层回复必填；待接单 / 进行中 / 已完结三段，卡片带状态、菜品摘要、口味与整单备注、账单汇总、进度条；详情页 ① 菜单与分步图文菜谱（步骤图点开放大）② 仓库核验（已有 vs 缺口，带食材图示）③ 本单账单（可核销 / 撤销）+ 开饭前「改判支付」弹层；接单 → 备菜中 → 开火烹饪 / 开饭啦，开火或开饭且 `!inventoryDeducted` 时先弹 **FIFO 实耗确认弹层**（列 `plannedConsumptions`、可用余量、可改量或填 0 跳过）→ `PATCH /orders/:id/status {deductInventory, consumptions}`，返回 `shortfalls` 非空弹「盘差止损」提示；已开饭 / 已取消隐藏取消与改判 |
+| 19 | 顾客账单（大厨 Tab 2，`/chef/bills`） | 「TA 欠我的（可勾选核销）」/「我欠 TA 的（只读）」+ 待完成 / 已完成 / 全部；四维未完成汇总卡；仅 TA 欠我的且有未完成亲密欠账时「🧾 生成催账小票」弹层出高清 PNG（没有则提示「TA 目前不欠账啦」）；💞 一键换算升级只对已锁定（无订单或已开饭）的账给可点按钮（🤗 3 拥抱 → 😘 1 亲吻、😘 3 亲吻 → 😴 1 睡觉，弹层选次数 + 防重锁 → `POST /bills/convert MERGE_UP`）；每条显示「数量 + 单位」、菜品摘要、备注、时间；`canVerify / canUnverify` 给核销 / 撤销，`canSplit / canPartialComplete` 给「向下拆分」「部分核销」（滑杆 + 步进器）；未开饭订单的亲密账单显示 🔒 锁定原因；我欠 TA 的视角没有核销、小票、换算 |
+| 20 | HTML5 Canvas 热敏催账小票（`web/src/services/receipt-canvas.ts`） | 纯浏览器 Canvas 2D + `devicePixelRatio`（≤3）高清：锯齿票边、小馆抬头、出票时间、分欠账人汇总（小计 + 3:1 折合）、逐笔明细（菜名折行 + 时间戳独立定位，**0px 重叠**）、红色倾斜「请尽快结清」印章、页脚；`renderReceiptDataUrl(summary)` 出 PNG DataURL 给 `<img>` 长按保存 / 发微信，`downloadReceiptPng` 一键下载，`shareReceipt` 支持 `navigator.canShare({files})` 时调系统分享、不支持提示长按、面板不返回 20 秒放行；布局是纯函数，`_tmp/evidence/v4-02/receipt-node.mts` 断言块不重叠与时间戳不压菜名 |
+| 21 | 仓库（大厨 Tab 3，`/chef/inventory`） | 冷藏 / 冷冻 / 常温 / 调料分区 + 全部；有「临期且没菜谱用到」的食材时顶部温柔提醒条（「去录一道菜」→ `/chef/dish-edit`）；`BATCH` 食材显示总量、各有效批次剩余与红 / 黄 / 绿保质期徽章，点批次行弹盘点弹层（改余量 / 整批销毁 / 备注）→ `PATCH /inventory/batches/:id`；`STATUS` 常备调料「充足 / 快用完 / 缺货」一键循环 → `PATCH /inventory/ingredients/:id/status`；「＋ 入库」弹层选食材、数量、自动带出默认保质期可微调 → `POST /inventory/batches`；「📋 流水」弹层列最近 50 条（原因中文、加减量、备注、时间） |
+| 22 | 买菜（大厨 Tab 4，`/chef/shopping`） | 净缺口清单（总需 / 已有 / 缺口）、常备调料补货、手动杂项（「＋ 手加杂项」弹层、删除）；勾「已买」后展开「实际买回数量」（默认填缺口，可改大按实入库）与「保质期天数」；底部固定栏（TabBar 之上）「采购完成 · 一键入库（N 项）」→ 一次 `POST /shopping-list/checkout`，成功后刷新清空已买 |
+| 23 | 厨房（大厨 Tab 5，`/chef/kitchen`） | 快捷区：新增菜品 / 原材料字典 / 奖励商店 / 小馆设置 / 切回食客视角；分类管理（槽位 + 菜品数、新增、改名、删除空分类，非空置灰，全部防重锁）；菜品列表在售 / 已下架切换，带封面、耗时、标价、配料数、步数，点进编辑，按钮一键上下架 |
+| 24 | 菜品编辑 & 原材料字典（`/chef/dish-edit`、`/chef/ingredients`） | `DishEdit` 新建 / 编辑（`?id=`）/ `?wishId=` 预填菜名、参考图、悬赏方式与数量；保存新菜成功后自动 `resolveWish(wishId, {action:'ACCEPTED', convertedDishId})`，回写失败保留红条提示、不覆盖成成功；拍照 / 选图封面、分类、耗时、默认支付、标价、口味标签、在售开关；配料选择弹层（搜索 + 数量 + 可选开关）；分步菜谱增删改上下移，每步可配图；保存防双击锁。`IngredientManage` 搜索 + 分区筛选、列表带食材图示与在用菜数；新增 / 编辑弹层：名称自动匹配 72 内置图标、点开图标网格自选、上传实拍图、单位、定量 / 调料模式、分区、默认保质期、预警天数 |
+| 25 | 小馆设置 & 大厨奖励商店（`/chef/settings`、`/chef/rewards`） | `Settings`：成员支付方式逐人勾选（至少留一种）并保存 → `PATCH /chef/members/:userId/payment-methods`；金币赊账开关；🔥 冰箱急救区档位（降一档 / 免单 / 关闭）；每日临期播报小时 0~23；Webhook 地址增删保存（回环 / 私网地址被后端拒绝时把原因显示出来）+「一键测通」+ 最近通知日志（事件、状态、重试、错误原因）。`ChefRewards`：「🎫 待核销卡包」一键核销（二次确认）+ 已核销记录；「⚙️ 特权券配置」新增 / 编辑 / 上下架弹层 |
 
 ## 怎么到这里
 
 - 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`；先 `npm --prefix web run build` 让 `web/dist/index.html` 存在，`/kitchen/` 才会挂。
 - 拿 token：`POST /auth/web-login {"passcode":"verify-local-passcode","nickname":"阿明","role":"CHEF"}` → `data.token`；食客换昵称与 `role: "DINER"`。
 - H5：浏览器（或手机 Safari / Chrome）打开 `http://127.0.0.1:<PORT>/kitchen/`；本地开发 `npm --prefix web run dev`（5173 端口，`/api`、`/uploads` 代理到 3100）。
+- 大厨端全流程（第 18~25 行）一键复跑：`/Users/xiaofan/.local/share/codex-patchright/venv/bin/python _tmp/evidence/v4-02/e2e.py`（先 `$S start` 与 `npm --prefix web run build`；无头 Chrome 手机尺寸，造数用接口、每步点页面、再用接口回查落库结果，结果写 `_tmp/evidence/v4-02/e2e-result.txt`，截图 `01~14-*.png`）。
 
 ## 怎么操作
 
@@ -50,8 +60,12 @@ npm --prefix web run build         # sync-assets + tsc --noEmit + vite build
 6. **订单**（第 11 行）：进行中单「加菜」加一份 → `GET /orders` 份数变化；「取消订单」→ 二次确认 → 订单进历史且标「已取消」。
 7. **打卡**（第 12 行）：大厨推进到 `SERVED` 后，食客打卡页「待打卡」出现该菜 → 点星 / 标签 / 评语 → 完成打卡 → 进「近期打卡」；日历当天出现橙点；徽章页该大厨「做过 1 顿」。
 8. **我的 / 奖励商店**（第 13、14 行）：点昵称改 → `GET /auth/me` 新昵称；大厨 `POST /rewards` 上架一张券 → 商店出现，余额不足置灰、够则二次确认兑换 → 卡包「待使用」出现。
-9. **视角切换**（第 15 行）：「今日我来掌勺」→ 5 Tab（接单 / 账单 / 仓库 / 买菜 / 厨房）+ 占位卡；占位卡「切回食客视角」回点菜页；直接输 `/kitchen/chef/bills` 以食客身份打开会被送回 `/kitchen/`。
+9. **视角切换**（第 15 行）：「今日我来掌勺」→ 5 Tab（接单 / 账单 / 仓库 / 买菜 / 厨房）各自是完整页面；厨房页快捷区「切回食客视角」回点菜页；直接输 `/kitchen/chef/bills` 以食客身份打开会被送回 `/kitchen/`。
 10. **二次打开**（第 7 行）：刷新页面直接进上次页面；把 `localStorage.hk_token` 改坏再刷新 → 回登录页。
+11. **接单三联动**（第 18 行）：食客下一单 → 大厨接单页「待接单 1」→ 点卡进详情 → 接单 → 开火烹饪弹实耗确认 → 确认并推进 →（仓库没货时）盘差提示 → 开饭啦；`GET /orders/:id/chef-view` 的 `inventoryDeducted` 为 `true`、`plannedConsumptions` 为 `[]`，`GET /inventory/logs` 出现「做菜扣库」。许愿：食客许一道菜 → 接单页出现许愿卡 →「温柔退回」填回复 → 食客端看到大厨回复；「一键接招」→ 许愿变已接招且生成在售新菜。
+12. **账单与小票**（第 19、20 行）：已开饭的账单卡点「核销」变已核销，切「已完成」点「撤销核销」变回待核销；1 睡觉点「向下拆分」→ 3 亲吻，点「部分核销」留 1 → 变 1 + 2；3 拥抱点「🤗 3 拥抱 → 😘 1 亲吻」→ 换成 1 亲吻（备注「由 N 条拥抱账单合成」）；「生成催账小票」弹层出锯齿小票图（红章「请尽快结清」），「下载 PNG」开始下载，「分享」在没有系统分享面板的环境 20 秒后自动放行不锁死；食客还在备菜中的订单账单带 🔒 原因。
+13. **仓库 / 买菜**（第 21、22 行）：仓库「＋ 入库」选番茄数量 2 → 卡片出现批次与保质期徽章；点批次行把余量改成 1；生抽点「快用完 · 点我切换」依次变缺货、充足；「📋 流水」能看到刚才的入库与调整。买菜：再下一单番茄炒蛋 ×3 → 净缺口出现番茄，勾「已买」改实买 8 →「一键入库」→ 仓库番茄 9 个、该行从清单消失。
+14. **厨房 / 菜品 / 食材 / 设置 / 奖励**（第 23~25 行）：新增分类 → 改名 → 删除（有菜的分类删除置灰）；红烧肉「下架」后点菜页不见，「已下架」里「上架」回来；从许愿卡「去补菜谱并接招」保存 → 许愿自动变已接招且新菜带配料与两步菜谱；原材料字典新增「土豆」自动匹配图标、图标网格 72 个；小馆设置给小饭去掉金币保存后 `GET /kitchen/members` 只剩拥抱 / 亲吻 / 睡觉；特权券配置新增一张 → 食客兑换 → 待核销卡包「核销」→ 已核销记录出现。
 
 ## 容易看错的地方
 
@@ -63,4 +77,10 @@ npm --prefix web run build         # sync-assets + tsc --noEmit + vite build
 - **急救区特惠价是「下单瞬间」定的**：后端发现临期批次刚过期会把该菜按原价重算并在 `rescueFallbackDishIds` 里返回，H5 弹层顶部红条提示并要求再点一次下单。
 - **订单卡片的菜品缩略图是占位图**：订单快照里没有 `coverUrl`，只有 `dishNameSnapshot`；要看实拍去点菜页。
 - **打卡弹层「同步为菜单封面」开关没传图时置灰**：只是前端提示，后端 `photoUrl: null` 时也不同步（见 v3 地图）。
-- **大厨 5 Tab 是占位**：v4-01 不含任何大厨页面功能，占位卡上的「切回食客视角」是唯一可点操作。
+- **「TA 欠我的」列表里看不到还没接单的订单账单**：账单的收账大厨在接单（推进到备菜中）时才回填，之前它不属于任何大厨；接单后出现，开饭前带 🔒 不能拆分 / 部分核销，但可以核销。
+- **「待完成」筛选下核销掉的账单会从列表消失**：要撤销得切到「已完成」或「全部」，不是丢了。
+- **换算升级的按钮灰着不是坏了**：只算「已开饭或没挂订单」的欠账，3 个同类才能换 1 个；备菜中 / 烹饪中的订单账单不算。
+- **实耗确认弹层里的「不够，会扣到 0 止损」**：仓库可用量小于计划量时后端不报错，扣到 0 为止，差额在推进后的「已推进，但有盘差」弹层和库存流水里。
+- **小票「分享」在电脑 Chrome 上会等 20 秒**：没有系统分享面板时 `navigator.share()` 可能既不弹也不返回，前端 20 秒放行；手机 Safari / Chrome 会正常弹面板。
+- **Webhook 填 `127.0.0.1` / 内网地址保存不了**：后端盲 SSRF 防护拒绝回环 / 私网地址，提示会显示原因；本机不联网，「一键测通」对公网地址会记一条 FAILED 日志，真实送达留给线上。
+- **大厨子页没有 TabBar**：订单详情、菜品编辑、原材料字典、设置、奖励商店是全高页面，左上角「‹」回上一层；「切回食客视角」在厨房页快捷区。
