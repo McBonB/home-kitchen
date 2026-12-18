@@ -251,14 +251,20 @@ Page({
     try {
       const saved = await (f.id ? api.updateDish(f.id, payload) : api.createDish(payload));
       // 许愿接招：新菜建好后把许愿标记为已接招并绑定这道菜（失败只提示，不拦退出，大厨可在接单台重试）
+      let wishWritebackFailed = false;
       if (!f.id && this.wish) {
         try {
           await resolveWish(this.wish.id, { action: 'ACCEPTED', convertedDishId: saved.id });
         } catch {
-          wx.showToast({ title: '菜已建好，但许愿回写失败，请到接单台重试', icon: 'none', duration: 2500 });
+          wishWritebackFailed = true;
         }
       }
-      wx.showToast({ title: f.id ? '已保存' : this.wish ? '接招成功，新菜已上架' : '已创建', icon: 'success' });
+      // 许愿回写失败时保留「菜已建好但回写失败」的提示，不被下面的成功 Toast 顶掉；大厨可到接单台重试
+      if (wishWritebackFailed) {
+        wx.showToast({ title: '菜已保存，但许愿回写失败，请回接单台重试', icon: 'none', duration: 2500 });
+      } else {
+        wx.showToast({ title: f.id ? '已保存' : this.wish ? '接招成功，新菜已上架' : '已创建', icon: 'success' });
+      }
       // 成功即终态：saving 绝不复原为 false，直到 500ms 后 navigateBack 退出页面，
       // 否则请求返回到真正退出之间的窗口里再点一下会发第 2 次请求、再退一层。
       this.scheduleNavigateBack(500);
