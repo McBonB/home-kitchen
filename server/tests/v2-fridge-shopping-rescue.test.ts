@@ -539,20 +539,26 @@ describe('7. 返工第 2 轮：幂等指纹 / 零批次盘差留痕 / 播报失�
   it('runDailyExpiryDigest：首次投递 FAILED 不锁死当天、可补发；一旦 SENT 同日不再重发', async () => {
     const kc = await h.prisma.kitchen.create({ data: { name: '补发厨房 C', webhookUrls: JSON.stringify(['https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=rework']) } });
     const dg = await ing(kc.id, { name: '补发-临期' });
-    await batch(kc.id, dg.id, 2, shift(20 * HOUR));
+    // 锚定到「当天东八区 10:00 / 11:00 / 12:00」，避免本地 22 点后 +2h 跨零点误判为次日
+    const { shanghaiDateKey, shanghaiDayStart } = await import('../src/lib/time');
+    const dayStart = shanghaiDayStart(shanghaiDateKey(new Date()));
+    const t1 = new Date(dayStart.getTime() + 10 * HOUR);
+    const t2 = new Date(dayStart.getTime() + 11 * HOUR);
+    const t3 = new Date(dayStart.getTime() + 12 * HOUR);
+    await batch(kc.id, dg.id, 2, new Date(dayStart.getTime() + 30 * HOUR));
     const rows = () => h.prisma.notificationLog.findMany({ where: { kitchenId: kc.id, eventType: 'DAILY_EXPIRY_DIGEST' }, orderBy: { createdAt: 'asc' } });
     // 首次：网络临时失败 → FAILED 落库
     fw.failTimes = 1000;
-    const r1 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(), kc.id))[0];
+    const r1 = (await runDailyExpiryDigest(h.prisma, h.notify, t1, kc.id))[0];
     expect(r1).toMatchObject({ sent: true });
     fw.failTimes = 0;
     expect((await rows()).map((x) => x.status)).toEqual(['FAILED']);
     // 同日下一小时：允许补发 → SENT
-    const r2 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(Date.now() + HOUR), kc.id))[0];
+    const r2 = (await runDailyExpiryDigest(h.prisma, h.notify, t2, kc.id))[0];
     expect(r2).toMatchObject({ sent: true });
     expect((await rows()).map((x) => x.status)).toEqual(['FAILED', 'SENT']);
     // 已成功：同日不再重发
-    const r3 = (await runDailyExpiryDigest(h.prisma, h.notify, new Date(Date.now() + 2 * HOUR), kc.id))[0];
+    const r3 = (await runDailyExpiryDigest(h.prisma, h.notify, t3, kc.id))[0];
     expect(r3).toMatchObject({ sent: false, reason: 'already-sent-today' });
     expect(await rows()).toHaveLength(2);
   });
