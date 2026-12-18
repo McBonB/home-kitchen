@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '../services/api';
 
 type ToastItem = { id: number; text: string; kind: 'info' | 'ok' | 'err' };
 const listeners = new Set<(items: ToastItem[]) => void>();
@@ -16,7 +17,9 @@ export function toast(text: string, kind: ToastItem['kind'] = 'info', ms = 2200)
 }
 export function toastError(e: unknown): void {
   const msg = e instanceof Error ? e.message : String(e);
-  toast(msg || '出错了，稍后再试', 'err', 3000);
+  // 参数校验失败：后端 message 是笼统的「请求参数不合法」，真正原因在 details 里，拼给用户看
+  const detail = e instanceof ApiError ? e.details[0] : undefined;
+  toast(detail ? `${msg}：${detail}` : msg || '出错了，稍后再试', 'err', 3600);
 }
 
 export function Toaster() {

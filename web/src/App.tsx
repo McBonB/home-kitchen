@@ -12,7 +12,16 @@ import { OrdersPage } from './pages/Orders';
 import { ReviewPage } from './pages/Review';
 import { MinePage } from './pages/Mine';
 import { RewardsPage } from './pages/Rewards';
-import { ChefPlaceholderPage } from './pages/ChefPlaceholder';
+import { ChefOrdersPage } from './pages/chef/Orders';
+import { ChefOrderDetailPage } from './pages/chef/OrderDetail';
+import { ChefBillsPage } from './pages/chef/Bills';
+import { ChefWarehousePage } from './pages/chef/Warehouse';
+import { ChefShoppingPage } from './pages/chef/Shopping';
+import { ChefKitchenPage } from './pages/chef/Kitchen';
+import { ChefDishEditPage } from './pages/chef/DishEdit';
+import { ChefIngredientManagePage } from './pages/chef/IngredientManage';
+import { ChefSettingsPage } from './pages/chef/Settings';
+import { ChefRewardsPage } from './pages/chef/ChefRewards';
 
 const DINER_TABS = [
   { to: '/', icon: '🍽️', label: '点菜', match: (p: string) => p === '/' || p.startsWith('/blindbox') || p.startsWith('/wish') },
@@ -21,7 +30,7 @@ const DINER_TABS = [
   { to: '/mine', icon: '👤', label: '我的', match: (p: string) => p.startsWith('/mine') || p.startsWith('/rewards') },
 ];
 const CHEF_TABS = [
-  { to: '/chef/orders', icon: '📥', label: '接单' },
+  { to: '/chef/orders', icon: '📥', label: '接单', match: (p: string) => p.startsWith('/chef/orders/') || ['/chef/dish-edit', '/chef/ingredients', '/chef/settings', '/chef/rewards'].some((x) => p.startsWith(x)) },
   { to: '/chef/bills', icon: '🧾', label: '账单' },
   { to: '/chef/inventory', icon: '🧊', label: '仓库' },
   { to: '/chef/shopping', icon: '🛒', label: '买菜' },
@@ -36,8 +45,19 @@ function resolve(path: string) {
   if (path === '/review') return { el: <ReviewPage />, tab: true };
   if (path === '/mine') return { el: <MinePage />, tab: true };
   if (path === '/rewards') return { el: <RewardsPage />, tab: true };
-  const chef = matchPath('/chef/:tab', path);
-  if (chef) return { el: <ChefPlaceholderPage tab={chef.tab ?? ''} />, tab: true };
+  // 大厨 5 Tab
+  if (path === '/chef/orders') return { el: <ChefOrdersPage />, tab: true };
+  if (path === '/chef/bills') return { el: <ChefBillsPage />, tab: true };
+  if (path === '/chef/inventory') return { el: <ChefWarehousePage />, tab: true };
+  if (path === '/chef/shopping') return { el: <ChefShoppingPage />, tab: true };
+  if (path === '/chef/kitchen') return { el: <ChefKitchenPage />, tab: true };
+  // 大厨子页（无 TabBar，底部只留安全区）
+  const order = matchPath('/chef/orders/:id', path);
+  if (order) return { el: <ChefOrderDetailPage />, tab: false };
+  if (path === '/chef/dish-edit') return { el: <ChefDishEditPage />, tab: false };
+  if (path === '/chef/ingredients') return { el: <ChefIngredientManagePage />, tab: false };
+  if (path === '/chef/settings') return { el: <ChefSettingsPage />, tab: false };
+  if (path === '/chef/rewards') return { el: <ChefRewardsPage />, tab: false };
   return null;
 }
 

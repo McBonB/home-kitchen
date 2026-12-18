@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { api, CHEF_STATUS_LABEL, MEAL_LABEL, PAYMENT_LABEL, INTIMATE_HINT, fmtHoursLeft, paymentEmoji, isPaymentType, ApiError, newIdempotencyKey, type MenuV2, type MenuDish, type RescueDish, type DailyCoinStatus } from '../services/api';
 import { useApp, type CartLine } from '../lib/app-context';
 import { useAsync, useLock } from '../lib/hooks';
@@ -8,7 +8,7 @@ import { DishCover } from '../components/DishCover';
 import { IngredientBadge } from '../components/IngredientBadge';
 import { toast, toastError } from '../components/Toast';
 
-export function PageHead({ title, sub, back }: { title: string; sub?: string; back?: string }) {
+export function PageHead({ title, sub, back, right }: { title: string; sub?: string; back?: string; right?: ReactNode }) {
   return (
     <div className="page-head row" style={{ gap: 10 }}>
       {back && <button type="button" className="sheet-close" aria-label="返回" onClick={() => navigate(back)}>‹</button>}
@@ -16,6 +16,7 @@ export function PageHead({ title, sub, back }: { title: string; sub?: string; ba
         <h1 className="page-title">{title}</h1>
         {sub && <p className="page-sub">{sub}</p>}
       </div>
+      {right && <div className="row" style={{ gap: 6, flexShrink: 0 }}>{right}</div>}
     </div>
   );
 }
@@ -29,12 +30,12 @@ export function ErrorBox({ msg, onRetry }: { msg: string; onRetry?: () => void }
   );
 }
 
-export function Stepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (n: number) => void }) {
+export function Stepper({ value, min, max, step = 1, onChange }: { value: number; min: number; max: number; step?: number; onChange: (n: number) => void }) {
   return (
     <div className="stepper">
-      <button type="button" aria-label="减一份" disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <button type="button" aria-label="减一份" disabled={value <= min} onClick={() => onChange(Math.round((value - step) * 100) / 100)}>−</button>
       <span>{value}</span>
-      <button type="button" aria-label="加一份" disabled={value >= max} onClick={() => onChange(value + 1)}>＋</button>
+      <button type="button" aria-label="加一份" disabled={value >= max} onClick={() => onChange(Math.round((value + step) * 100) / 100)}>＋</button>
     </div>
   );
 }
