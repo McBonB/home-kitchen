@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 echo "[fac-check] checking forbidden tracked files..."
-bad_files="$(git ls-files | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/' || true)"
+bad_files="$(git ls-files | grep -vE '(^|/)\.env\.example$' | grep -E '(^|/)\.env($|\.)|(^|/)data/kitchen\.db$|\.db-(wal|shm)$|(^|/)uploads/|(^|/)_tmp/|(^|/)web/public/assets/' || true)"
 if [ -n "$bad_files" ]; then
   echo "[fac-check] ERROR: forbidden private/runtime files tracked in git:" >&2
   echo "$bad_files" >&2
@@ -30,6 +30,15 @@ if [ -f "miniprogram/package.json" ]; then
   npm --prefix miniprogram run typecheck
 else
   echo "[fac-check] miniprogram/package.json not created yet; skipping miniprogram typecheck."
+fi
+
+# H5 / PWA（web/）：有 package.json 才检查；build 含 sync-assets（72 图标 + 占位图同步）+ 真 tsc --noEmit + vite build
+if [ -f "web/package.json" ]; then
+  echo "[fac-check] running web build (sync-assets + tsc --noEmit + vite build)..."
+  if [ -f "web/package-lock.json" ]; then npm --prefix web ci; else npm --prefix web install; fi
+  npm --prefix web run build
+else
+  echo "[fac-check] web/package.json not created yet; skipping web checks."
 fi
 
 echo "[fac-check] all checks passed."

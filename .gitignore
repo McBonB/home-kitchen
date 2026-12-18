@@ -5,6 +5,8 @@ _tmp/
 node_modules/
 dist/
 build/
+# H5 从 miniprogram/assets/ 同步来的图示（npm run dev/build 时自动生成，仓库存两份 SVG）
+web/public/assets/
 .turbo/
 *.tsbuildinfo
 

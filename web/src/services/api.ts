@@ -1,0 +1,367 @@
+/* H5 API 客户端：封装后端全部 v1–v4 接口（与 miniprogram/services/api.ts 同契约）。
+ * - 自动附带 Bearer token；401 清空 token 并跳回登录页（由 onUnauthorized 回调交给 App 处理）
+ * - 下单类接口自动生成唯一 Idempotency-Key（同一次提交重试复用同一个键）
+ * - uploadMedia(file) 走 multipart POST /media/upload
+ * 站内路径：/api/v1、/uploads 由同域反代（vite dev 用 server.proxy）；/kitchen/ 为本应用 base。 */
+export type { Role, PaymentType } from '../../../shared/constants';
+import { PAYMENT_TYPES, ROLES, type PaymentType, type Role } from '../../../shared/constants';
+
+export const BASE_URL = '/api/v1';
+export const ASSET_BASE = '/kitchen/assets';
+const K_TOKEN = 'hk_token';
+
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  constructor(status: number, payload: { code?: string; message?: string }) {
+    super(payload?.message || `请求失败（${status}）`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = payload?.code || 'UNKNOWN';
+  }
+}
+
+export function getToken(): string {
+  return localStorage.getItem(K_TOKEN) ?? '';
+}
+export function setToken(token: string): void {
+  if (token) localStorage.setItem(K_TOKEN, token);
+  else localStorage.removeItem(K_TOKEN);
+}
+export function newIdempotencyKey(): string {
+  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+export function isRole(v: unknown): v is Role {
+  return (ROLES as readonly string[]).includes(v as string);
+}
+export function isPaymentType(v: unknown): v is PaymentType {
+  return (PAYMENT_TYPES as readonly string[]).includes(v as string);
+}
+
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorized = fn;
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  data?: unknown;
+  idempotencyKey?: string;
+  auth?: boolean;
+}
+
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const method = opts.method ?? 'GET';
+  const useAuth = opts.auth !== false;
+  const headers: Record<string, string> = opts.data !== undefined ? { 'content-type': 'application/json' } : {};
+  if (useAuth) {
+    const token = getToken();
+    if (token) headers.authorization = `Bearer ${token}`;
+  }
+  if (opts.idempotencyKey) headers['idempotency-key'] = opts.idempotencyKey;
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { method, headers, body: opts.data === undefined ? undefined : JSON.stringify(opts.data) });
+  } catch {
+    throw new ApiError(0, { code: 'NETWORK_ERROR', message: '网络不给力，稍后再试' });
+  }
+  if (res.status === 401 && useAuth) {
+    setToken('');
+    onUnauthorized?.();
+    throw new ApiError(401, { code: 'UNAUTHORIZED', message: '登录已过期，请重新登录' });
+  }
+  return unwrap<T>(res);
+}
+
+async function unwrap<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let parsed: { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
+  if (res.status >= 200 && res.status < 300 && parsed && parsed.ok) return parsed.data as T;
+  throw new ApiError(res.status, parsed?.error ?? { code: 'HTTP_ERROR', message: `请求失败（${res.status}）` });
+}
+
+/** 站内图片地址：/uploads/… 与 http(s) 原样；空值返回 '' */
+export function resolveMediaUrl(url: string | null | undefined): string {
+  return url ? url : '';
+}
+
+export async function uploadMedia(file: File): Promise<UploadedMedia> {
+  const token = getToken();
+  const form = new FormData();
+  form.append('file', file, file.name || 'photo.jpg');
+  const doUpload = () => fetch(`${BASE_URL}/media/upload`, { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: form });
+  let res: Response;
+  try { res = await doUpload(); } catch { throw new ApiError(0, { code: 'NETWORK_ERROR', message: '网络不给力，稍后再试' }); }
+  if (res.status === 401) {
+    setToken('');
+    onUnauthorized?.();
+    throw new ApiError(401, { code: 'UNAUTHORIZED', message: '登录已过期，请重新登录' });
+  }
+  return unwrap<UploadedMedia>(res);
+}
+
+// ---------- 类型 ----------
+export interface Me {
+  user: { id: string; nickname: string | null; avatarUrl: string | null };
+  kitchen: { id: string; name: string; chefStatus: string; chefStatusNote: string | null };
+  currentRole: Role;
+  coinBalance: number;
+  allowedPaymentTypes: string[];
+}
+export interface LoginResult {
+  token: string;
+  user: { id: string; nickname: string | null; avatarUrl: string | null };
+  kitchen: { id: string; name: string };
+  kitchenId: string;
+  currentRole: Role;
+}
+export interface MenuCategory { id: string; name: string; slotType: string; sortOrder: number }
+export interface MenuDish {
+  id: string; categoryId: string; name: string; coverUrl: string | null; cookMinutes: number;
+  defaultPaymentType: string; defaultPrice: number; tasteOptions: string[]; isActive: boolean; ingredientCount: number; stepCount: number;
+}
+export interface RescueDish {
+  dishId: string; name: string; coverUrl: string | null; cookMinutes: number; categoryId: string; slotType: string | null;
+  originalPaymentType: string; originalPrice: number; rescuePaymentType: PaymentType; rescuePrice: number;
+  expiringIngredients: Array<{ ingredientId: string; name: string; iconKey: string | null; imageUrl: string | null; hoursLeft: number; remainingQty: number }>;
+  coverageRatio: number; expiringHits: number; minHoursLeft: number;
+}
+export interface MenuV2 {
+  kitchen: { id: string; name: string; chefStatus: string; chefStatusNote: string | null; rescueDiscountMode: string };
+  categories: MenuCategory[];
+  dishes: MenuDish[];
+  quickFirst: boolean; now: string; rescueDishes: RescueDish[];
+}
+export interface OrderItemInput { dishId: string; quantity?: number; tasteTags?: string[]; itemNote?: string; isRescueSpecial?: boolean }
+export interface OrderItem {
+  id: string; dishId: string; dishNameSnapshot: string; paymentTypeSnapshot: string; unitPriceSnapshot: number; quantity: number; tasteTags: string[]; itemNote: string | null;
+}
+export interface Order {
+  id: string; kitchenId: string; dinerId: string; chefId: string | null; mealType: string; status: string; note: string | null;
+  inventoryDeducted: boolean; createdAt: string; servedAt: string | null; items: OrderItem[];
+}
+export interface CreateOrderResult { order: Order; replayed: boolean; rescueFallbackDishIds: string[]; conversion: Array<{ dishId: string; from: string; to: string }> }
+export interface CustomerBillView {
+  id: string; orderId: string | null; dinerId: string; dinerNickname: string; creditorChefId: string | null; creditorChefNickname: string | null;
+  paymentType: PaymentType; amount: number; status: 'PENDING' | 'COMPLETED' | 'CONVERTED' | 'VOIDED'; remark: string | null; dishSummary: string;
+  canVerify: boolean; canUnverify: boolean; createdAt: string; completedAt: string | null;
+}
+export interface BillsView {
+  view: 'receivable' | 'payable'; pendingSummary: Record<PaymentType, number>; summary: Record<PaymentType, number>;
+  items: CustomerBillView[]; statuses: string[];
+}
+export interface CoinTx { id: string; delta: number; balanceAfter: number; reason: string; refId: string | null; createdAt: string }
+export interface DailyCoinStatus { claimDate: string; claimed: boolean; claimedToday: boolean; amount: number; coinBalance: number; allowCoinDebt: boolean }
+export interface DrawnDish { dishId: string; name: string; coverUrl: string | null; cookMinutes: number; defaultPaymentType: string; defaultPrice: number; slot: string; locked: boolean; weight: number; expiringHits: number; activeHits: number }
+export interface DrawResult { dishes: DrawnDish[]; mode: 'RANDOM' | 'CLEAR_FRIDGE'; slotResults: Array<{ slot: string; dishId: string | null; locked: boolean; relaxed: boolean }>; fridgeMatchSummary: { expiringDishCount: number; activeDishCount: number; avgWeight: number } }
+export interface KitchenStatusV2 { id: string; name: string; chefStatus: string; chefStatusNote: string | null; rescueDiscountMode: string; allowCoinDebt: boolean; expiryDigestHour: number }
+export type WishStatus = 'OPEN' | 'ACCEPTED' | 'DECLINED';
+export interface Wish {
+  id: string; dishName: string; referenceImageUrl: string | null; bountyPaymentType: PaymentType; bountyAmount: number; note: string | null;
+  status: WishStatus; chefReply: string | null; convertedDishId: string | null; createdAt: string; dinerId: string; dinerNickname: string;
+  convertedDish: { id: string; name: string; coverUrl: string | null; isActive: boolean } | null;
+}
+export interface WishList { items: Wish[]; openCount: number }
+export interface RewardItem { id: string; title: string; description: string | null; coinCost: number; isActive: boolean }
+export interface RewardList { items: RewardItem[]; coinBalance: number; allowCoinDebt: boolean }
+export interface RewardRedemption { id: string; rewardItemId: string; dinerId: string; status: 'PENDING' | 'USED'; verifiedByChefId: string | null; createdAt: string; usedAt: string | null; rewardTitle: string; coinCost: number; dinerNickname: string; verifiedByNickname: string | null }
+export interface PendingReviewOrder { id: string; servedAt: string | null; createdAt: string; chefId: string | null; chefNickname: string; dishes: Array<{ dishId: string; dishName: string; coverUrl: string | null; slotType: string; quantity: number; reviewed: boolean }> }
+export interface ReviewView { id: string; orderId: string; dishId: string; dishName: string; dishCoverUrl: string | null; dinerNickname: string; chefNickname: string; rating: number; praiseTags: string[]; comment: string | null; photoUrl: string | null; syncedToCover: boolean; dateKey: string; createdAt: string }
+export interface CalendarDay { date: string; mealCount: number; reviewCount: number; dishes: string[]; photos: string[] }
+export interface DiningStats {
+  calendar: { month: string; totalMeals: number; totalReviews: number; avgRating: number; days: CalendarDay[] };
+  rankings: {
+    mostOrdered: Array<{ dishId: string; name: string; coverUrl: string | null; slotType: string; totalQuantity: number; orderTimes: number }>;
+    topRated: Array<{ dishId: string; name: string; coverUrl: string | null; slotType: string; avgRating: number; reviewCount: number }>;
+    longTimeNoCook: Array<{ dishId: string; name: string; coverUrl: string | null; slotType: string; lastOrderedAt: string | null; daysSince: number | null }>;
+  };
+  chefBadges: Array<{
+    userId: string; nickname: string | null; avatarUrl: string | null; currentRole: string; servedOrderCount: number; reviewCount: number; fiveStarCount: number; avgRating: number; maxFiveStarStreak: number;
+    title: string; level: 1 | 2 | 3 | 4; nextMilestoneText: string;
+    dishMasteries: Array<{ dishId: string; dishName: string; count: number; tier: string; tierLabel: string; threshold: number }>;
+    upcoming: Array<{ dishId: string; dishName: string; count: number; nextThreshold: number }>;
+  }>;
+}
+export interface UploadedMedia { url: string; width: number; height: number; size: number }
+export interface Ingredient { id: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; trackingMode: string; defaultShelfLifeDays: number; expiryWarnDays: number; stockStatus: string; dishCount: number }
+export interface DishIngredient { id: string; ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; quantity: number; isOptional: boolean }
+export interface RecipeStep { id: string; stepOrder: number; instruction: string; imageUrl: string | null }
+export interface DishDetail {
+  id: string; kitchenId: string; categoryId: string; categoryName: string | null; slotType: string | null; name: string; coverUrl: string | null; cookMinutes: number;
+  defaultPaymentType: string; defaultPrice: number; tasteOptions: string[]; isActive: boolean; createdAt: string; ingredients: DishIngredient[]; steps: RecipeStep[];
+}
+export interface InventoryItem {
+  id: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; trackingMode: string; defaultShelfLifeDays: number; expiryWarnDays: number; stockStatus: string;
+  availableQty: number | null; earliestExpiresAt: string | null; hoursLeft: number | null; expiryBadge: string; isExpiring: boolean; hasLinkedDish: boolean; unlinkedExpiringTip: boolean;
+  batches: Array<{ id: string; initialQty: number; remainingQty: number; purchasedAt: string; expiresAt: string; isExpiring: boolean }>;
+}
+export interface Inventory { now: string; zone: string; summary: { total: number; expiringCount: number; outSeasoningCount: number; lowSeasoningCount: number; unlinkedExpiringCount: number }; zones: Array<{ zone: string; label: string; items: InventoryItem[] }> }
+export interface InventoryLogItem { id: string; kitchenId: string; ingredientId: string; batchId: string | null; deltaQty: number; reason: string; operatorId: string | null; note: string | null; createdAt: string; ingredient: { name: string; iconKey: string | null; imageUrl: string | null; unit: string; storageZone: string; trackingMode: string } }
+export interface ShoppingList {
+  deficitItems: Array<{ ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; defaultShelfLifeDays: number; totalNeeded: number; availableQty: number; netMissingQty: number }>;
+  seasoningItems: Array<{ ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; stockStatus: string }>;
+  manualItems: Array<{ id: string; customName: string | null; unit: string; neededQty: number; name: string; iconKey: string | null; imageUrl: string | null; ingredientId: string | null }>;
+  summary: { deficitCount: number; seasoningCount: number; manualCount: number; totalNeededKinds: number };
+}
+export interface ChefView {
+  order: { id: string; status: string; note: string | null; dinerNickname: string; statusLabel: string; inventoryDeducted?: boolean } & Record<string, unknown>;
+  items: Array<Record<string, unknown> & { steps: Array<{ stepOrder: number; instruction: string; imageUrl: string | null }>; ingredients: Array<Record<string, unknown>> }>;
+  ingredientSummary: { availableIngredients: Array<Record<string, unknown>>; missingIngredients: Array<Record<string, unknown>> };
+  bills: CustomerBillView[];
+}
+export interface KitchenMemberView { userId: string; nickname: string | null; currentRole: Role; coinBalance: number; allowedPaymentTypes: PaymentType[] }
+
+// ---------- 文案 ----------
+export const ORDER_STATUS_LABEL: Record<string, string> = { PENDING: '待接单', PREPARING: '备菜中', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消' };
+export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+export const PAYMENT_EMOJI: Record<string, string> = { COIN: '🪙', HUG: '🤗', KISS: '😘', SLEEP: '😴' };
+export const MEAL_LABEL: Record<string, string> = { BREAKFAST: '早餐', LUNCH: '午餐', DINNER: '晚餐', SUPPER: '夜宵' };
+export const CHEF_STATUS_LABEL: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·快手菜已置顶', STRIKE_SWAP: '罢工甩锅' };
+export const SLOT_LABEL: Record<string, string> = { MEAT: '荤菜', VEGGIE: '素菜', SOUP: '汤', STAPLE: '主食', DRINK: '饮品', OTHER: '其他' };
+export const WISH_STATUS_LABEL: Record<string, string> = { OPEN: '待接招', ACCEPTED: '已接招', DECLINED: '已退回' };
+export const COIN_REASON_LABEL: Record<string, string> = { DAILY_CLAIM: '每日领币', ORDER_PAY: '下单支付', ORDER_REFUND: '撤单退款', REWARD_REDEEM: '兑换特权券', CHEF_ADJUST: '大厨调整' };
+export const BILL_STATUS_LABEL: Record<string, string> = { PENDING: '待核销', COMPLETED: '已核销', CONVERTED: '已换算', VOIDED: '已作废' };
+export const INTIMATE_HINT = '3 🤗拥抱 = 1 😘亲吻，3 😘亲吻 = 1 😴睡觉';
+
+// ---------- 接口封装 ----------
+export const api = {
+  // ---- 登录 / 身份 ----
+  webLogin: (data: { passcode: string; nickname: string; role: Role }) =>
+    request<LoginResult>('/auth/web-login', { method: 'POST', data, auth: false }),
+  me: () => request<Me>('/auth/me'),
+  updateProfile: (nickname: string) => request<{ user: { id: string; nickname: string | null; avatarUrl: string | null } }>('/auth/profile', { method: 'PATCH', data: { nickname } }),
+  switchRole: (role: Role) => request<{ currentRole: Role; token: string; kitchenId: string }>('/auth/role', { method: 'PATCH', data: { role } }),
+
+  // ---- 菜单 / 分类 / 菜品 / 原材料 ----
+  menu: () => request<MenuV2>('/menu'),
+  menuWithInactive: () => request<MenuV2>('/menu?includeInactive=true'),
+  categories: () => request<{ items: MenuCategory[] }>('/categories'),
+  createCategory: (data: { name: string; slotType?: string; sortOrder?: number }) => request<MenuCategory>('/categories', { method: 'POST', data }),
+  updateCategory: (id: string, data: Partial<{ name: string; slotType: string; sortOrder: number }>) => request<MenuCategory>(`/categories/${id}`, { method: 'PATCH', data }),
+  deleteCategory: (id: string) => request<{ id: string }>(`/categories/${id}`, { method: 'DELETE' }),
+  dish: (id: string) => request<DishDetail>(`/dishes/${id}`),
+  createDish: (data: unknown) => request<DishDetail>('/dishes', { method: 'POST', data }),
+  updateDish: (id: string, data: unknown) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
+  deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
+  ingredients: (q: { storageZone?: string; trackingMode?: string; q?: string } = {}) => {
+    const qs = Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
+    return request<{ items: Ingredient[] }>(`/ingredients${qs ? `?${qs}` : ''}`);
+  },
+  createIngredient: (data: unknown) => request<Ingredient>('/ingredients', { method: 'POST', data }),
+  updateIngredient: (id: string, data: unknown) => request<Ingredient>(`/ingredients/${id}`, { method: 'PATCH', data }),
+
+  // ---- 订单 ----
+  orders: () => request<{ items: Order[] }>('/orders'),
+  createOrder: (items: OrderItemInput[], extra: { mealType?: string; note?: string; paymentType?: PaymentType } = {}, idempotencyKey = newIdempotencyKey()) =>
+    request<CreateOrderResult>('/orders', { method: 'POST', data: { items, ...extra }, idempotencyKey }),
+  addOrderItems: (orderId: string, items: OrderItemInput[]) => request<{ order: Order; addedCount: number }>(`/orders/${orderId}/items`, { method: 'POST', data: { items } }),
+  cancelOrder: (orderId: string) => request<{ order: Order }>(`/orders/${orderId}/cancel`, { method: 'PATCH' }),
+  chefView: (orderId: string) => request<ChefView>(`/orders/${orderId}/chef-view`),
+  updateOrderStatus: (orderId: string, status: string, extra: { deductInventory?: boolean; consumptions?: Array<{ ingredientId: string; qty: number }> } = {}) =>
+    request<{ order: Order; deduction?: unknown }>(`/orders/${orderId}/status`, { method: 'PATCH', data: { status, ...extra } }),
+  reassignBill: (orderId: string, data: { paymentType: PaymentType; amount: number; remark?: string }) => request<{ bill: CustomerBillView }>(`/orders/${orderId}/bill`, { method: 'PATCH', data }),
+
+  // ---- 厨房 / 营业牌 / 成员 / Webhook ----
+  kitchenStatus: () => request<KitchenStatusV2>('/kitchen/status'),
+  setChefStatus: (data: { chefStatus: string; chefStatusNote?: string }) => request<KitchenStatusV2>('/kitchen/chef-status', { method: 'PATCH', data }),
+  setV2Settings: (data: { rescueDiscountMode?: string; expiryDigestHour?: number }) => request<{ id: string; rescueDiscountMode: string; expiryDigestHour: number }>('/kitchen/settings/v2', { method: 'PATCH', data }),
+  kitchenMembers: () => request<{ items: KitchenMemberView[] }>('/kitchen/members'),
+  setMemberPaymentMethods: (userId: string, allowedPaymentTypes: PaymentType[]) => request<{ userId: string; allowedPaymentTypes: PaymentType[] }>(`/chef/members/${userId}/payment-methods`, { method: 'PATCH', data: { allowedPaymentTypes } }),
+  setCoinDebt: (allowCoinDebt: boolean) => request<{ allowCoinDebt: boolean }>('/kitchen/settings/coin-debt', { method: 'PATCH', data: { allowCoinDebt } }),
+  getWebhooks: () => request<{ webhookUrls: string[]; recentLogs: Array<{ id: string; eventType: string; status: string; retryCount: number; errorMessage: string | null; createdAt: string }> }>('/kitchen/webhooks'),
+  setWebhooks: (webhookUrls: string[]) => request<{ webhookUrls: string[] }>('/kitchen/webhooks', { method: 'PATCH', data: { webhookUrls } }),
+  testWebhook: () => request<{ sent: boolean; results: Array<{ url: string; status: string; retryCount: number; errorMessage?: string }> }>('/kitchen/webhooks/test', { method: 'POST' }),
+
+  // ---- 金币 ----
+  dailyCoinStatus: () => request<DailyCoinStatus>('/coins/daily-status'),
+  claimDailyCoin: () => request<{ claimDate: string; amount: number; coinBalance: number; allowCoinDebt: boolean }>('/coins/daily-claim', { method: 'POST' }),
+  coinLedger: () => request<{ items: CoinTx[] }>('/coins/ledger'),
+
+  // ---- 账单 ----
+  bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') => request<BillsView>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
+  updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
+  convertBills: (payload: unknown) => request<unknown>('/bills/convert', { method: 'POST', data: payload }),
+
+  // ---- 仓库 / 买菜 ----
+  inventory: (zone?: string) => request<Inventory>(`/inventory${zone ? `?zone=${zone}` : ''}`),
+  addInventoryBatch: (payload: { ingredientId: string; qty: number; shelfLifeDays?: number; expiresAt?: string; purchasedAt?: string; note?: string }) => request<{ batch: unknown }>('/inventory/batches', { method: 'POST', data: payload }),
+  updateInventoryBatch: (id: string, payload: { remainingQty: number; discard?: boolean; expiresAt?: string; note?: string }) => request<{ batch: unknown }>(`/inventory/batches/${id}`, { method: 'PATCH', data: payload }),
+  updateIngredientStockStatus: (id: string, stockStatus: string) => request<{ ingredient: { id: string; stockStatus: string } }>(`/inventory/ingredients/${id}/status`, { method: 'PATCH', data: { stockStatus } }),
+  inventoryLogs: (q?: { ingredientId?: string; reason?: string; limit?: number }) => {
+    const parts: string[] = [];
+    if (q?.ingredientId) parts.push(`ingredientId=${encodeURIComponent(q.ingredientId)}`);
+    if (q?.reason) parts.push(`reason=${encodeURIComponent(q.reason)}`);
+    if (q?.limit) parts.push(`limit=${q.limit}`);
+    return request<{ items: InventoryLogItem[]; now: string }>(`/inventory/logs${parts.length ? `?${parts.join('&')}` : ''}`);
+  },
+  shoppingList: () => request<ShoppingList>('/shopping-list'),
+  addManualItem: (data: { customName: string; unit?: string; neededQty?: number; ingredientId?: string }) => request<{ item: unknown }>('/shopping-list/items', { method: 'POST', data }),
+  deleteManualItem: (id: string) => request<{ id: string }>(`/shopping-list/items/${id}`, { method: 'DELETE' }),
+  checkout: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) => request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data }),
+
+  // ---- 盲盒 ----
+  drawBlindbox: (data: { mode?: 'RANDOM' | 'CLEAR_FRIDGE'; slots?: string[]; avoidRecentDays?: number; lockedDishIds?: string[] }) => request<DrawResult>('/blindbox/draw', { method: 'POST', data }),
+
+  // ---- 许愿池 ----
+  wishes: {
+    list: (status?: WishStatus) => request<WishList>(`/wishes${status ? `?status=${status}` : ''}`),
+    create: (data: { dishName: string; referenceImageUrl?: string | null; bountyPaymentType?: PaymentType; bountyAmount?: number; note?: string | null }) => request<{ wish: Wish }>('/wishes', { method: 'POST', data }),
+    resolve: (id: string, data: unknown) => request<{ wish: Wish }>(`/wishes/${id}/resolve`, { method: 'PATCH', data }),
+  },
+
+  // ---- 奖励商店 ----
+  rewards: {
+    list: (activeOnly = false) => request<RewardList>(`/rewards${activeOnly ? '?activeOnly=true' : ''}`),
+    create: (data: { title: string; description?: string | null; coinCost: number; isActive?: boolean }) => request<{ item: RewardItem }>('/rewards', { method: 'POST', data }),
+    update: (id: string, data: unknown) => request<{ item: RewardItem }>(`/rewards/${id}`, { method: 'PATCH', data }),
+    redeem: (id: string) => request<{ redemption: RewardRedemption; coinBalance: number }>(`/rewards/${id}/redeem`, { method: 'POST' }),
+    redemptions: (q?: { view?: 'mine' | 'all'; status?: 'PENDING' | 'USED' }) => {
+      const p: Array<[string, string]> = [];
+      if (q?.view) p.push(['view', q.view]);
+      if (q?.status) p.push(['status', q.status]);
+      const qs = p.map(([k, v]) => `${k}=${v}`).join('&');
+      return request<{ items: RewardRedemption[] }>(`/rewards/redemptions${qs ? `?${qs}` : ''}`);
+    },
+    verify: (id: string) => request<{ redemption: RewardRedemption }>(`/rewards/redemptions/${id}/verify`, { method: 'PATCH' }),
+  },
+
+  // ---- 打卡 / 日历 / 榜单 / 徽章 ----
+  pendingReviewOrders: () => request<{ items: PendingReviewOrder[] }>('/reviews/pending-orders'),
+  createOrderReview: (orderId: string, payload: { dishId: string; rating: number; praiseTags?: string[]; comment?: string | null; photoUrl?: string | null; syncToCover?: boolean }) =>
+    request<{ review: { id: string }; dishAvgRating: number; coverSynced: boolean }>(`/orders/${orderId}/reviews`, { method: 'POST', data: payload }),
+  reviews: (q: { month?: string; dishId?: string; limit?: number } = {}) => {
+    const parts: string[] = [];
+    if (q.month) parts.push(`month=${encodeURIComponent(q.month)}`);
+    if (q.dishId) parts.push(`dishId=${encodeURIComponent(q.dishId)}`);
+    if (q.limit) parts.push(`limit=${q.limit}`);
+    return request<{ items: ReviewView[] }>(`/reviews${parts.length ? `?${parts.join('&')}` : ''}`);
+  },
+  diningStats: (month?: string) => request<DiningStats>(`/stats/dining${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+};
+
+export function paymentLabel(type: string): string {
+  return PAYMENT_LABEL[type] ?? type;
+}
+export function paymentEmoji(type: string): string {
+  return PAYMENT_EMOJI[type] ?? '';
+}
+export function fmtTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function fmtHoursLeft(h: number | null | undefined): string {
+  if (h === null || h === undefined) return '';
+  if (h < 1) return '不到 1 小时';
+  if (h < 24) return `剩 ${Math.floor(h)} 小时`;
+  return `剩 ${Math.floor(h / 24)} 天`;
+}

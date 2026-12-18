@@ -39,5 +39,15 @@ jobs:
             fi
           fi
 
+      - name: Install web dependencies (if present)
+        run: |
+          if [ -f web/package.json ]; then
+            if [ -f web/package-lock.json ]; then
+              npm --prefix web ci
+            else
+              npm --prefix web install
+            fi
+          fi
+
       - name: Run full check gate
         run: ./scripts/fac-check.sh
