@@ -45,3 +45,21 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   return params;
 }
 export { BASE };
+
+/** 当前地址的查询参数（裸路径，不含 hash）；地址变化时重渲染 */
+let qCacheKey = '';
+let qCache: Record<string, string> = {};
+export function currentQuery(): Record<string, string> {
+  // getSnapshot 必须在地址不变时返回同一个引用，否则 useSyncExternalStore 会无限重渲染
+  const key = window.location.search;
+  if (key !== qCacheKey) {
+    const out: Record<string, string> = {};
+    new URLSearchParams(key).forEach((v, k) => { out[k] = v; });
+    qCacheKey = key;
+    qCache = out;
+  }
+  return qCache;
+}
+export function useQuery(): Record<string, string> {
+  return useSyncExternalStore(subscribe, currentQuery, () => ({}));
+}

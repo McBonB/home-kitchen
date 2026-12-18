@@ -13,11 +13,14 @@ const K_TOKEN = 'hk_token';
 export class ApiError extends Error {
   code: string;
   status: number;
-  constructor(status: number, payload: { code?: string; message?: string }) {
+  /** Zod 校验失败时后端放在 details 里的逐字段说明（如「Webhook 地址不允许指向回环…」） */
+  details: string[];
+  constructor(status: number, payload: { code?: string; message?: string; details?: Array<{ message?: string }> }) {
     super(payload?.message || `请求失败（${status}）`);
     this.name = 'ApiError';
     this.status = status;
     this.code = payload?.code || 'UNKNOWN';
+    this.details = (payload?.details ?? []).map((d) => d?.message ?? '').filter(Boolean);
   }
 }
 
@@ -76,7 +79,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
 async function unwrap<T>(res: Response): Promise<T> {
   const text = await res.text();
-  let parsed: { ok?: boolean; data?: T; error?: { code?: string; message?: string } } | null = null;
+  let parsed: { ok?: boolean; data?: T; error?: { code?: string; message?: string; details?: Array<{ message?: string }> } } | null = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
   if (res.status >= 200 && res.status < 300 && parsed && parsed.ok) return parsed.data as T;
   throw new ApiError(res.status, parsed?.error ?? { code: 'HTTP_ERROR', message: `请求失败（${res.status}）` });
@@ -147,10 +150,22 @@ export interface CustomerBillView {
   id: string; orderId: string | null; dinerId: string; dinerNickname: string; creditorChefId: string | null; creditorChefNickname: string | null;
   paymentType: PaymentType; amount: number; status: 'PENDING' | 'COMPLETED' | 'CONVERTED' | 'VOIDED'; remark: string | null; dishSummary: string;
   canVerify: boolean; canUnverify: boolean; createdAt: string; completedAt: string | null;
+  orderStatus?: string | null; canSplit?: boolean; canPartialComplete?: boolean; convertLockedReason?: string | null;
 }
 export interface BillsView {
   view: 'receivable' | 'payable'; pendingSummary: Record<PaymentType, number>; summary: Record<PaymentType, number>;
   items: CustomerBillView[]; statuses: string[];
+  orderStatus?: 'PENDING' | 'COMPLETED' | null;
+  convertibleByDiner: ConvertibleDiner[] | null;
+  receiptSummary: ReceiptSummary | null;
+}
+export interface ConvertibleDiner {
+  dinerId: string; nickname: string; hug: number; kiss: number; sleep: number; base: number;
+  canMergeHugToKiss: boolean; canMergeKissToSleep: boolean; mergeHugToKissCount: number; mergeKissToSleepCount: number; equivalentText: string;
+}
+export interface ReceiptSummary {
+  kitchenName: string; exportedAt: string; hug: number; kiss: number; sleep: number; base: number; equivalentText: string;
+  diners: Array<{ dinerId: string; nickname: string; hug: number; kiss: number; sleep: number; base: number; equivalentText: string; lines: Array<{ billId: string; paymentType: PaymentType; amount: number; remark: string | null; createdAt: string; dishSummary: string }> }>;
 }
 export interface CoinTx { id: string; delta: number; balanceAfter: number; reason: string; refId: string | null; createdAt: string }
 export interface DailyCoinStatus { claimDate: string; claimed: boolean; claimedToday: boolean; amount: number; coinBalance: number; allowCoinDebt: boolean }
@@ -206,11 +221,29 @@ export interface ShoppingList {
   summary: { deficitCount: number; seasoningCount: number; manualCount: number; totalNeededKinds: number };
 }
 export interface ChefView {
-  order: { id: string; status: string; note: string | null; dinerNickname: string; statusLabel: string; inventoryDeducted?: boolean } & Record<string, unknown>;
-  items: Array<Record<string, unknown> & { steps: Array<{ stepOrder: number; instruction: string; imageUrl: string | null }>; ingredients: Array<Record<string, unknown>> }>;
-  ingredientSummary: { availableIngredients: Array<Record<string, unknown>>; missingIngredients: Array<Record<string, unknown>> };
+  order: ChefOrderView;
+  items: ChefOrderItem[];
+  ingredientSummary: { availableIngredients: ChefViewIngredient[]; missingIngredients: (ChefViewIngredient & { missingQty: number })[]; checkedAt: string };
+  /** FIFO 扣库确认弹窗用：已扣过库则为空数组 */
+  plannedConsumptions: PlannedConsumption[];
   bills: CustomerBillView[];
 }
+export interface ChefViewIngredient { ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; trackingMode: string; stockStatus: string; requiredQty: number; availableQty: number }
+export interface PlannedConsumption { ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; plannedQty: number; availableQty: number }
+export interface Deduction { deductedDetails: Array<{ ingredientId: string; plannedQty: number; deductedQty: number; shortfallQty: number }>; shortfalls: Array<{ ingredientId: string; plannedQty: number; deductedQty: number; shortfallQty: number }> }
+export interface ChefOrderItem {
+  id: string; dishId: string; dishNameSnapshot: string; paymentTypeSnapshot: string; unitPriceSnapshot: number; quantity: number; tasteTags: string[]; itemNote: string | null;
+  coverUrl: string | null; slotType: string;
+  steps: Array<{ stepOrder: number; instruction: string; imageUrl: string | null }>;
+  ingredients: Array<{ ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; quantityPerServing: number; requiredQty: number; isOptional: boolean }>;
+}
+export interface ChefOrderView { id: string; status: string; note: string | null; dinerNickname: string; statusLabel: string; mealType: string; inventoryDeducted: boolean; createdAt: string }
+export interface CategoryDetail { id: string; name: string; slotType: string; sortOrder: number; dishCount?: number }
+export interface ConvertResult { action: 'MERGE_UP' | 'SPLIT_DOWN' | 'PARTIAL_COMPLETE'; conversionId: string; sourceBillIds: string[]; targetBillIds: string[]; base: number; bills: CustomerBillView[] }
+export type ConvertPayload =
+  | { action: 'MERGE_UP'; dinerId: string; fromType: 'HUG' | 'KISS'; targetCount?: number; billIds?: string[] }
+  | { action: 'SPLIT_DOWN'; billId: string; splitCount?: number }
+  | { action: 'PARTIAL_COMPLETE'; billId: string; completeAmount: number };
 export interface KitchenMemberView { userId: string; nickname: string | null; currentRole: Role; coinBalance: number; allowedPaymentTypes: PaymentType[] }
 
 // ---------- 文案 ----------
@@ -226,6 +259,16 @@ export const BILL_STATUS_LABEL: Record<string, string> = { PENDING: '待核销',
 export const INTIMATE_HINT = '3 🤗拥抱 = 1 😘亲吻，3 😘亲吻 = 1 😴睡觉';
 
 // ---------- 接口封装 ----------
+const ZONE_LABEL: Record<string, string> = { FRIDGE: '冷藏', FREEZER: '冷冻', PANTRY: '常温', SEASONING: '调料' };
+const STOCK_LABEL: Record<string, string> = { SUFFICIENT: '充足', LOW: '快用完', OUT: '缺货' };
+const LOG_REASON_LABEL: Record<string, string> = { PURCHASE_IN: '采购入库', MANUAL_IN: '手工入库', ORDER_DEDUCT: '做菜扣库', MANUAL_ADJUST: '盘点调整', EXPIRED_DESTROYED: '过期销毁' };
+
+/** 买菜清单一键入库（唯一实现；api.checkout 是同一函数的旧名） */
+export function checkoutShopping(data: CheckoutShoppingInput) {
+  return request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data });
+}
+type CheckoutShoppingInput = { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] };
+
 export const api = {
   // ---- 登录 / 身份 ----
   webLogin: (data: { passcode: string; nickname: string; role: Role }) =>
@@ -260,7 +303,7 @@ export const api = {
   cancelOrder: (orderId: string) => request<{ order: Order }>(`/orders/${orderId}/cancel`, { method: 'PATCH' }),
   chefView: (orderId: string) => request<ChefView>(`/orders/${orderId}/chef-view`),
   updateOrderStatus: (orderId: string, status: string, extra: { deductInventory?: boolean; consumptions?: Array<{ ingredientId: string; qty: number }> } = {}) =>
-    request<{ order: Order; deduction?: unknown }>(`/orders/${orderId}/status`, { method: 'PATCH', data: { status, ...extra } }),
+    request<{ order: Order; deduction?: Deduction }>(`/orders/${orderId}/status`, { method: 'PATCH', data: { status, ...extra } }),
   reassignBill: (orderId: string, data: { paymentType: PaymentType; amount: number; remark?: string }) => request<{ bill: CustomerBillView }>(`/orders/${orderId}/bill`, { method: 'PATCH', data }),
 
   // ---- 厨房 / 营业牌 / 成员 / Webhook ----
@@ -282,7 +325,8 @@ export const api = {
   // ---- 账单 ----
   bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') => request<BillsView>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
   updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
-  convertBills: (payload: unknown) => request<unknown>('/bills/convert', { method: 'POST', data: payload }),
+  /** 亲密账单 3:1 换算：合成升级 / 向下拆分 / 部分核销（仅大厨；防自销账与守恒断言在后端） */
+  convertBills: (payload: ConvertPayload) => request<ConvertResult>('/bills/convert', { method: 'POST', data: payload }),
 
   // ---- 仓库 / 买菜 ----
   inventory: (zone?: string) => request<Inventory>(`/inventory${zone ? `?zone=${zone}` : ''}`),
@@ -299,7 +343,10 @@ export const api = {
   shoppingList: () => request<ShoppingList>('/shopping-list'),
   addManualItem: (data: { customName: string; unit?: string; neededQty?: number; ingredientId?: string }) => request<{ item: unknown }>('/shopping-list/items', { method: 'POST', data }),
   deleteManualItem: (id: string) => request<{ id: string }>(`/shopping-list/items/${id}`, { method: 'DELETE' }),
-  checkout: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) => request<{ batches: unknown[]; seasoningUpdated: number; manualBought: number; list: ShoppingList }>('/shopping-list/checkout', { method: 'POST', data }),
+  /** 任务书别名：采购完成一键入库（单事务） */
+  checkoutShopping,
+  /** 与 checkoutShopping 同一实现（旧名保留） */
+  checkout: checkoutShopping,
 
   // ---- 盲盒 ----
   drawBlindbox: (data: { mode?: 'RANDOM' | 'CLEAR_FRIDGE'; slots?: string[]; avoidRecentDays?: number; lockedDishIds?: string[] }) => request<DrawResult>('/blindbox/draw', { method: 'POST', data }),
@@ -341,6 +388,9 @@ export const api = {
   diningStats: (month?: string) => request<DiningStats>(`/stats/dining${month ? `?month=${encodeURIComponent(month)}` : ''}`),
 };
 
+export function zoneLabel(z: string | null | undefined): string { return (z && ZONE_LABEL[z]) || z || ''; }
+export function stockLabel(s: string | null | undefined): string { return (s && STOCK_LABEL[s]) || s || ''; }
+export function logReasonLabel(r: string): string { return LOG_REASON_LABEL[r] ?? r; }
 export function paymentLabel(type: string): string {
   return PAYMENT_LABEL[type] ?? type;
 }
