@@ -655,3 +655,73 @@ export const v2 = {
   setChefStatus: (data: { chefStatus: ChefStatus; chefStatusNote?: string }) => request<KitchenStatusV2>('/kitchen/chef-status', { method: 'PATCH', data }),
   setV2Settings: (data: { rescueDiscountMode?: RescueDiscountMode; expiryDigestHour?: number }) => request<{ id: string; rescueDiscountMode: RescueDiscountMode; expiryDigestHour: number }>('/kitchen/settings/v2', { method: 'PATCH', data }),
 };
+
+// ================= v3-01：✨ 想吃许愿池 + 🎁 金币奖励商店 =================
+export type WishStatus = 'OPEN' | 'ACCEPTED' | 'DECLINED';
+export interface Wish {
+  id: string;
+  dishName: string;
+  referenceImageUrl: string | null;
+  bountyPaymentType: PaymentType;
+  bountyAmount: number;
+  note: string | null;
+  status: WishStatus;
+  chefReply: string | null;
+  convertedDishId: string | null;
+  createdAt: string;
+  dinerId: string;
+  dinerNickname: string;
+  convertedDish: { id: string; name: string; coverUrl: string | null; isActive: boolean } | null;
+}
+export interface WishList { items: Wish[]; openCount: number }
+/** 大厨处理许愿：ACCEPTED 可带 convertedDishId（绑定已建菜品）或一键建菜参数；DECLINED 可带 chefReply。未传的字段不会进请求体。 */
+export interface WishResolveInput {
+  action: 'ACCEPTED' | 'DECLINED';
+  chefReply?: string;
+  convertedDishId?: string;
+  categoryId?: string;
+  cookMinutes?: number;
+  defaultPaymentType?: PaymentType;
+  defaultPrice?: number;
+  coverUrl?: string | null;
+}
+export interface CreateWishInput { dishName: string; referenceImageUrl?: string | null; bountyPaymentType?: PaymentType; bountyAmount?: number; note?: string | null }
+
+export interface RewardItem { id: string; title: string; description: string | null; coinCost: number; isActive: boolean }
+export interface RewardList { items: RewardItem[]; coinBalance: number; allowCoinDebt: boolean }
+export interface RewardRedemption {
+  id: string; rewardItemId: string; dinerId: string; status: 'PENDING' | 'USED'; verifiedByChefId: string | null; createdAt: string; usedAt: string | null;
+  rewardTitle: string; coinCost: number; dinerNickname: string; verifiedByNickname: string | null;
+}
+
+export const wishes = {
+  list: (status?: WishStatus) => request<WishList>(`/wishes${status ? `?status=${status}` : ''}`),
+  create: (data: CreateWishInput) => request<{ wish: Wish }>('/wishes', { method: 'POST', data }),
+  /** 大厨处理：接招（可一键建菜或绑定已建菜品）/ 退回 */
+  resolve: (id: string, data: WishResolveInput) => request<{ wish: Wish }>(`/wishes/${id}/resolve`, { method: 'PATCH', data }),
+};
+/** 别名：页面里读起来更顺（wishes.resolveWish） */
+export const resolveWish = wishes.resolve;
+export const createWish = wishes.create;
+
+export const rewards = {
+  list: (activeOnly = false) => request<RewardList>(`/rewards${activeOnly ? '?activeOnly=true' : ''}`),
+  create: (data: { title: string; description?: string | null; coinCost: number; isActive?: boolean }) => request<{ item: RewardItem }>('/rewards', { method: 'POST', data }),
+  update: (id: string, data: { title?: string; description?: string | null; coinCost?: number; isActive?: boolean }) => request<{ item: RewardItem }>(`/rewards/${id}`, { method: 'PATCH', data }),
+  redeem: (id: string) => request<{ redemption: RewardRedemption; coinBalance: number }>(`/rewards/${id}/redeem`, { method: 'POST' }),
+  redemptions: (q?: { view?: 'mine' | 'all'; status?: 'PENDING' | 'USED' }) => {
+    const p: Array<[string, string]> = [];
+    if (q?.view) p.push(['view', q.view]);
+    if (q?.status) p.push(['status', q.status]);
+    const qs = p.map(([k, v]) => `${k}=${v}`).join('&');
+    return request<{ items: RewardRedemption[] }>(`/rewards/redemptions${qs ? `?${qs}` : ''}`);
+  },
+  verify: (id: string) => request<{ redemption: RewardRedemption }>(`/rewards/redemptions/${id}/verify`, { method: 'PATCH' }),
+};
+export const createReward = rewards.create;
+export const updateReward = rewards.update;
+export const redeemReward = rewards.redeem;
+export const rewardRedemptions = rewards.redemptions;
+export const verifyRedemption = rewards.verify;
+
+export const WISH_STATUS_LABEL: Record<string, string> = { OPEN: '待接招', ACCEPTED: '已接招', DECLINED: '已退回' };

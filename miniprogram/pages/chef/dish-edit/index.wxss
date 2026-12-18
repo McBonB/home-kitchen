@@ -32,3 +32,5 @@
 .sheet-list { height: 60vh; }
 .picker-item { display: flex; align-items: center; gap: 16rpx; padding: 14rpx 0; border-bottom: 1rpx solid #f5f0e8; }
 .picker-name { flex: 1; }
+
+.wish-tip { background: #fff7ed; border: 2rpx solid #fdba74; color: #9a3412; font-size: 26rpx; }

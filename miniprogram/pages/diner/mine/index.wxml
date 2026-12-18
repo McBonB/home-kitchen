@@ -52,7 +52,7 @@
   <view wx:if="{{ledger.length === 0 && !loading}}" class="muted small">还没有金币记录</view>
 </view>
 
-<view class="card row"><text>🎁 奖励商店</text><text class="muted">v3 开放 ›</text></view>
+<view class="card row" hover-class="card-hover" bindtap="onGoRewards"><text>🎁 奖励商店</text><text class="link">兑换特权券 · 我的卡包 ›</text></view>
 <view class="card">
   <button class="btn" disabled="{{switching}}" bindtap="onSwitchChef">{{switching ? '切换中…' : '👨‍🍳 今日我来掌勺（切换大厨视角）'}}</button>
 </view>

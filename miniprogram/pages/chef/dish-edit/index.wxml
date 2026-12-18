@@ -13,6 +13,8 @@
     </view>
   </view>
 
+  <view wx:if="{{wishTip}}" class="card wish-tip">✨ 正在为许愿「{{wishTip}}」补菜谱，保存后自动接招上架</view>
+
   <!-- 基础信息 -->
   <view class="card">
     <view class="title">基础信息</view>

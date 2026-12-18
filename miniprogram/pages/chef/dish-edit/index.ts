@@ -1,5 +1,5 @@
 import { PAYMENT_TYPES } from '../../../shared/constants';
-import { api, ApiError, DishInput, DishIngredientInput, Ingredient, MenuCategory, RecipeStepInput, resolveMediaUrl, uploadMedia } from '../../../services/api';
+import { api, ApiError, DishInput, DishIngredientInput, Ingredient, MenuCategory, RecipeStepInput, resolveMediaUrl, uploadMedia, wishes, resolveWish, type Wish } from '../../../services/api';
 
 const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
 const PAYMENT_LABELS = PAYMENT_TYPES.map((t) => PAYMENT_LABEL[t]);
@@ -29,9 +29,12 @@ Page({
     pickerQuery: '',
     pickerItems: [] as Array<Ingredient & { added: boolean }>,
     saving: false,
+    wishTip: '',
   },
   /** 保存成功后延迟 navigateBack 的定时器；非空即「已在退出中」，与 saving 一起构成终态锁。 */
   navTimer: null as ReturnType<typeof setTimeout> | null,
+  /** 从「待接招许愿」进来：接招的许愿（保存新菜成功后自动回写 ACCEPTED + convertedDishId） */
+  wish: null as Wish | null,
 
   onUnload() {
     if (this.navTimer) {
@@ -77,8 +80,19 @@ Page({
     } else {
       const [cat, ings] = await Promise.all([catPromise, ingPromise]);
       this.setCategories(cat.items, '');
-      this.setData({ allIngredients: ings.items });
-      wx.setNavigationBarTitle({ title: '新增菜品' });
+      // 许愿接招：按 wishId 预填菜名 / 封面 / 默认支付与标价
+      const wish = query.wishId ? await wishes.list().then((r) => r.items.find((w) => w.id === query.wishId && w.status === 'OPEN') ?? null).catch(() => null) : null;
+      this.wish = wish ?? null;
+      this.setData({ wishTip: wish?.dishName ?? '' });
+      this.setData({
+        allIngredients: ings.items,
+        form: wish
+          ? { ...emptyForm(), name: wish.dishName, coverUrl: wish.referenceImageUrl, defaultPaymentType: wish.bountyPaymentType, defaultPrice: wish.bountyAmount }
+          : emptyForm(),
+        coverSrc: resolveMediaUrl(wish?.referenceImageUrl),
+        paymentIndex: wish ? Math.max(0, PAYMENT_TYPES.indexOf(wish.bountyPaymentType)) : 1,
+      });
+      wx.setNavigationBarTitle({ title: wish ? '补菜谱并接招' : '新增菜品' });
     }
   },
 
@@ -235,8 +249,22 @@ Page({
     };
     this.setData({ saving: true });
     try {
-      await (f.id ? api.updateDish(f.id, payload) : api.createDish(payload));
-      wx.showToast({ title: f.id ? '已保存' : '已创建', icon: 'success' });
+      const saved = await (f.id ? api.updateDish(f.id, payload) : api.createDish(payload));
+      // 许愿接招：新菜建好后把许愿标记为已接招并绑定这道菜（失败只提示，不拦退出，大厨可在接单台重试）
+      let wishWritebackFailed = false;
+      if (!f.id && this.wish) {
+        try {
+          await resolveWish(this.wish.id, { action: 'ACCEPTED', convertedDishId: saved.id });
+        } catch {
+          wishWritebackFailed = true;
+        }
+      }
+      // 许愿回写失败时保留「菜已建好但回写失败」的提示，不被下面的成功 Toast 顶掉；大厨可到接单台重试
+      if (wishWritebackFailed) {
+        wx.showToast({ title: '菜已保存，但许愿回写失败，请回接单台重试', icon: 'none', duration: 2500 });
+      } else {
+        wx.showToast({ title: f.id ? '已保存' : this.wish ? '接招成功，新菜已上架' : '已创建', icon: 'success' });
+      }
       // 成功即终态：saving 绝不复原为 false，直到 500ms 后 navigateBack 退出页面，
       // 否则请求返回到真正退出之间的窗口里再点一下会发第 2 次请求、再退一层。
       this.scheduleNavigateBack(500);

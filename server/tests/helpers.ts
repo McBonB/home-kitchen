@@ -8,7 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { createPrisma } from '../src/lib/prisma';
 import { buildApp } from '../src/app';
 import type { FetchLike } from '../src/modules/notify/webhook-channel';
-import type { NotifyService } from '../src/modules/notify/service';
+import type { NotifyService, NotifyServiceOptions } from '../src/modules/notify/service';
 
 export const PASSCODE = 'verify-local-passcode';
 export type Joined = { token: string; userId: string; kitchenId: string; currentRole: string; user: { id: string } };
@@ -52,7 +52,7 @@ export function fakeWebhook(failTimes = 0): FakeWebhook {
   return fw;
 }
 
-export async function setupHarness(opts: { fetch?: FetchLike } = {}): Promise<Harness> {
+export async function setupHarness(opts: { fetch?: FetchLike; notify?: NotifyServiceOptions } = {}): Promise<Harness> {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hk-v104-'));
   setEnv('DATABASE_URL', `file:${path.join(tmp, 'kitchen.db')}`);
   setEnv('JWT_SECRET', 'verify-local-secret-0123456789abcdef');
@@ -64,7 +64,7 @@ export async function setupHarness(opts: { fetch?: FetchLike } = {}): Promise<Ha
   fs.mkdirSync(path.join(tmp, 'catalog'), { recursive: true });
   fs.copyFileSync(path.resolve(__dirname, '../../data/catalog.json'), path.join(tmp, 'catalog', 'catalog.json'));
   const prisma = await createPrisma({ wal: true });
-  const app = await buildApp({ prisma, notify: { fetch: opts.fetch, retryDelayMs: 0, sleep: async () => undefined } });
+  const app = await buildApp({ prisma, notify: { fetch: opts.fetch, retryDelayMs: 0, sleep: async () => undefined, ...(opts.notify ?? {}) } });
 
   const joined = async (code: string, role: 'CHEF' | 'DINER') => {
     const pre = await app.inject({ method: 'POST', url: '/api/v1/auth/wx-login', payload: { code } });

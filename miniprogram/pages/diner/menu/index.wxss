@@ -13,6 +13,7 @@
 .board-tip.strike { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; background: #fef2f2; color: #991b1b; }
 .take-btn { background: #c2410c; color: #fff; line-height: 2.2; flex-shrink: 0; }
 .blind-btn { line-height: 2; font-size: 22rpx; }
+.top-btns { display: flex; gap: 10rpx; flex-shrink: 0; }
 .rescue { margin-top: 0; }
 .rescue-scroll { white-space: nowrap; margin-top: 12rpx; }
 .rescue-row { display: inline-flex; gap: 16rpx; }

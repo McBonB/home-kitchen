@@ -2,9 +2,12 @@ import type { PrismaClient } from '@prisma/client';
 import { safeJson } from '../menu/view';
 import { createWebhookChannel, type FetchLike, type WebhookChannel, type WebhookChannelOptions } from './webhook-channel';
 import type { DeliveryResult, NotificationEvent, NotifyMessage } from './channel';
+import { createWechatSubscribeChannel, type WechatSubscribeChannel, type WechatSubscribeChannelOptions } from './wechat-subscribe-channel';
 
 export interface NotifyServiceOptions extends WebhookChannelOptions {
   fetch?: FetchLike;
+  /** 可选微信订阅消息通道：默认读环境变量；未配置时完全静默。测试可注入假 fetch 与模板。 */
+  wechatSubscribe?: WechatSubscribeChannelOptions;
 }
 
 /** 读厨房 webhookUrls：兼容 JSON 数组或 { CHEF: [], DINER: [] } 按角色分组，坏数据兜底为空数组。 */
@@ -34,7 +37,31 @@ export interface NotifyService {
 
 export function createNotifyService(prisma: PrismaClient, opts: NotifyServiceOptions = {}): NotifyService {
   const channel: WebhookChannel = createWebhookChannel(opts);
+  const wxChannel: WechatSubscribeChannel = createWechatSubscribeChannel(opts.wechatSubscribe ?? {});
   const pending = new Set<Promise<unknown>>();
+
+  /**
+   * 可选微信订阅消息：与 Webhook 并联、互不影响。
+   * 未配置凭证 / 该事件无模板 / 解析不到可投递的 openid → 完全静默（不发请求、不写日志）；只有真正发出去的尝试才落 NotificationLog。
+   */
+  async function deliverSubscribe(kitchenId: string, msg: NotifyMessage): Promise<DeliveryResult[]> {
+    if (!wxChannel.isConfiguredFor(msg.event)) return [];
+    let targetUserIds: string[];
+    if (msg.targetUserId) {
+      targetUserIds = [msg.targetUserId];
+    } else {
+      // 没指定目标（下单 / 许愿 / 兑换 → 大厨）：投给本厨房当前大厨视角的成员
+      const chefs = await prisma.kitchenMember.findMany({ where: { kitchenId, currentRole: 'CHEF' }, select: { userId: true } });
+      targetUserIds = chefs.map((c) => c.userId);
+    }
+    if (targetUserIds.length === 0) return [];
+    const users = await prisma.user.findMany({ where: { id: { in: targetUserIds } }, select: { id: true, openid: true } });
+    const openids = users.map((u) => u.openid).filter((o) => wxChannel.canDeliverTo(o));
+    if (openids.length === 0) return [];
+    const results = await Promise.all(openids.map((openid) => wxChannel.deliver(openid, msg)));
+    await Promise.all(results.map((r) => prisma.notificationLog.create({ data: logData(kitchenId, msg, r) })));
+    return results;
+  }
 
   async function deliverAll(kitchenId: string, msg: NotifyMessage): Promise<DeliveryResult[]> {
     const kitchen = await prisma.kitchen.findUnique({ where: { id: kitchenId }, select: { webhookUrls: true } });
@@ -59,7 +86,9 @@ export function createNotifyService(prisma: PrismaClient, opts: NotifyServiceOpt
       track(
         (async () => {
           const body = typeof msg === 'function' ? await msg() : msg;
-          await deliverAll(kitchenId, { event, ...body, targetUserId: o?.targetUserId ?? null });
+          const message: NotifyMessage = { event, ...body, targetUserId: o?.targetUserId ?? null };
+          // 并联执行：订阅消息的成败都不能影响 Webhook
+          await Promise.all([deliverAll(kitchenId, message), deliverSubscribe(kitchenId, message).catch(() => undefined)]);
         })().catch(() => undefined),
       );
     },
