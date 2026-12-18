@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { api, SLOT_LABEL, PAYMENT_LABEL, paymentEmoji, isPaymentType, type DishDetail, type Ingredient, type MenuCategory, type Wish, type PaymentType } from '../../services/api';
+import { api, ApiError, SLOT_LABEL, PAYMENT_LABEL, paymentEmoji, isPaymentType, type DishDetail, type Ingredient, type MenuCategory, type Wish, type PaymentType } from '../../services/api';
 import { useApp } from '../../lib/app-context';
 import { useAsync, useLock } from '../../lib/hooks';
 import { navigate, useQuery } from '../../lib/router';
@@ -56,11 +56,11 @@ function IngredientPicker({ open, all, chosen, onToggle, onClose, onQty, onOptio
   );
 }
 
-/** 许愿回写没成时把已建菜品 id 记到 sessionStorage：刷新页面再点保存也复用这道菜，不重复新建；回写成功即清掉 */
+/** 许愿回写没成时把已建菜品 id 记到 localStorage：关掉标签页重开同一 ?wishId= 再点保存也复用这道菜，不重复新建；回写成功即清掉 */
 const wishDishKey = (wishId: string) => `hk:wish-dish:${wishId}`;
-const storageGet = (k: string): string => { try { return sessionStorage.getItem(k) ?? ''; } catch { return ''; } };
-const storageSet = (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* 隐私模式等存不进去：退回只靠内存记 */ } };
-const storageDel = (k: string) => { try { sessionStorage.removeItem(k); } catch { /* 同上 */ } };
+const storageGet = (k: string): string => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+const storageSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式等存不进去：退回只靠内存记 */ } };
+const storageDel = (k: string) => { try { localStorage.removeItem(k); } catch { /* 同上 */ } };
 const readSavedWishDish = (wishId: string) => (wishId ? storageGet(wishDishKey(wishId)) : '');
 const writeSavedWishDish = (wishId: string, dishId: string) => storageSet(wishDishKey(wishId), dishId);
 const clearSavedWishDish = (wishId: string) => storageDel(wishDishKey(wishId));
@@ -72,36 +72,49 @@ export function ChefDishEditPage() {
   const { me } = useApp();
   const cats = useAsync(() => api.categories(), []);
   const ings = useAsync(() => api.ingredients(), []);
-  const dish = useAsync<DishDetail | null>(() => (id ? api.dish(id) : Promise.resolve(null)), [id]);
+  const [savedDishId, setSavedDishId] = useState(() => readSavedWishDish(wishId));
+  /** 编辑已有菜 / 恢复许愿已建菜：都要先把菜品读回来填表；读回之前不许保存（否则空表单会把菜谱覆盖掉） */
+  const targetDishId = id || savedDishId;
+  const dish = useAsync<DishDetail | null>(() => {
+    if (!targetDishId) return Promise.resolve(null);
+    return api.dish(targetDishId).catch((e: unknown) => {
+      // 缓存的那道菜已被删：丢缓存，回到普通的新建许愿预填
+      if (e instanceof ApiError && e.status === 404 && savedDishId) { clearSavedWishDish(wishId); setSavedDishId(''); return null; }
+      throw e;
+    });
+  }, [targetDishId]);
+  /** 表单是否被用户改过：回填 / 新建成功后为 false；只有 false 时「保存」才只重试回写 */
+  const [dirty, setDirty] = useState(false);
   const wish = useAsync<Wish | null>(() => (wishId ? api.wishes.list('OPEN').then((w) => w.items.find((x) => x.id === wishId) ?? null) : Promise.resolve(null)), [wishId]);
   const [form, setForm] = useState<Form>(EMPTY);
   const [picker, setPicker] = useState(false);
   const [taste, setTaste] = useState('');
   const [viewer, setViewer] = useState<string | null>(null);
   const [wishFail, setWishFail] = useState('');
-  /** 新菜已建好但许愿回写失败时记下菜品 id：再点保存只重试回写（或更新这道菜），不再建第二道 */
-  const [savedDishId, setSavedDishId] = useState(() => readSavedWishDish(wishId));
   const [busy, run] = useLock();
   const categories = (cats.data?.items ?? []) as MenuCategory[];
   const allIngs = ings.data?.items ?? [];
 
   useEffect(() => {
-    if (dish.data) setForm(fromDish(dish.data));
+    if (dish.data) { setForm(fromDish(dish.data)); setDirty(false); }
   }, [dish.data]);
   useEffect(() => {
     const w = wish.data;
-    if (!w || id) return;
+    if (!w || id || savedDishId) return;
     // 许愿预填：菜名 / 参考图 / 悬赏方式与数量；分类取第一个
     setForm((f) => ({ ...f, name: f.name || w.dishName, coverUrl: f.coverUrl ?? w.referenceImageUrl, defaultPaymentType: f.defaultPaymentType === 'HUG' && isPaymentType(w.bountyPaymentType) ? w.bountyPaymentType : f.defaultPaymentType, defaultPrice: f.defaultPrice === 1 ? w.bountyAmount : f.defaultPrice }));
-  }, [wish.data, id]);
+  }, [wish.data, id, savedDishId]);
   useEffect(() => { if (categories.length && !form.categoryId) setForm((f) => ({ ...f, categoryId: categories[0]!.id })); }, [categories, form.categoryId]);
-  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<Form>) => { setDirty(true); setForm((f) => ({ ...f, ...patch })); };
+  const dishReady = !targetDishId || dish.data?.id === targetDishId;
+  const cannotSave = busy || !dishReady;
   const ingName = (iid: string) => allIngs.find((i) => i.id === iid)?.name ?? '食材';
   const ingOf = (iid: string) => allIngs.find((i) => i.id === iid);
 
   const toggleIng = (i: Ingredient) => set({ ingredients: form.ingredients.some((c) => c.ingredientId === i.id) ? form.ingredients.filter((c) => c.ingredientId !== i.id) : [...form.ingredients, { ingredientId: i.id, quantity: 1, isOptional: false }] });
   const save = () => run(async () => {
     try {
+      if (!dishReady) { toast(dish.error ? '菜品没读出来，先重试' : '菜品还在读取，稍等一下', 'err'); return; }
       const payload = {
         name: form.name.trim(), categoryId: form.categoryId, coverUrl: form.coverUrl, cookMinutes: form.cookMinutes, defaultPaymentType: form.defaultPaymentType, defaultPrice: form.defaultPrice,
         tasteOptions: form.tasteOptions, isActive: form.isActive,
@@ -110,32 +123,42 @@ export function ChefDishEditPage() {
       };
       if (!payload.name) { toast('先给菜起个名', 'err'); return; }
       if (!payload.categoryId) { toast('先建一个分类', 'err'); return; }
-      const editId = id || savedDishId;
-      const saved = editId ? await api.updateDish(editId, payload) : await api.createDish(payload);
       if (wishId && !id) {
-        // 新菜建好后回写许愿；回写失败保留失败提示并记下菜品 id，绝不覆盖成成功、也绝不重复建菜
+        // 接招许愿：菜品建好（或上次已建好并读回）后回写许愿。回写失败保留提示并记下菜品 id，绝不覆盖成成功、也绝不重复建菜
+        const reused = !!savedDishId;
+        const saved = reused
+          ? (dirty ? { id: savedDishId, name: (await api.updateDish(savedDishId, payload)).name } : { id: savedDishId, name: payload.name }) // 没改过：表单就是读回来的菜谱，只重试回写
+          : await api.createDish(payload);
         setSavedDishId(saved.id);
         writeSavedWishDish(wishId, saved.id);
+        setDirty(false);
+        setWishFail('');
         try {
           await api.wishes.resolve(wishId, { action: 'ACCEPTED', convertedDishId: saved.id });
-          clearSavedWishDish(wishId);
-          toast(`「${saved.name}」建好并接招成功`, 'ok');
         } catch (e) {
           setWishFail(`菜品已保存，但许愿回写失败：${e instanceof Error ? e.message : String(e)}。再点一次「保存」会只重试回写，不会重复建菜。`);
           toast('菜品已保存，许愿回写失败', 'err', 3500);
           return;
         }
-      } else toast(id || savedDishId ? '菜品已更新' : `「${saved.name}」建好了`, 'ok');
-      if (!id) navigate(wishId ? '/chef/kitchen' : `/chef/dish-edit?id=${saved.id}`, true);
+        clearSavedWishDish(wishId);
+        setSavedDishId('');
+        toast(`「${saved.name}」建好并接招成功`, 'ok');
+        navigate('/chef/kitchen', true);
+        return;
+      }
+      const saved = id ? await api.updateDish(id, payload) : await api.createDish(payload);
+      toast(id ? '菜品已更新' : `「${saved.name}」建好了`, 'ok');
+      if (!id) navigate(`/chef/dish-edit?id=${saved.id}`, true);
     } catch (e) { toastError(e); }
   });
 
   const w = wish.data;
   return (
     <>
-      <PageHead title={id ? '编辑菜品' : '新增菜品'} sub={w ? `接招许愿：${w.dishName} · 悬赏 ${paymentEmoji(w.bountyPaymentType)}${w.bountyAmount}` : '菜谱写清楚，谁掌勺都不慌'} back="/chef/kitchen" right={<button type="button" className="btn sm" disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button>} />
+      <PageHead title={id ? '编辑菜品' : '新增菜品'} sub={w ? `接招许愿：${w.dishName} · 悬赏 ${paymentEmoji(w.bountyPaymentType)}${w.bountyAmount}` : '菜谱写清楚，谁掌勺都不慌'} back="/chef/kitchen" right={<button type="button" className="btn sm" disabled={cannotSave} onClick={save}>{busy ? '保存中…' : '保存'}</button>} />
       <div className="stack">
         {wishFail && <div className="error-box" role="alert">{wishFail}</div>}
+        {wishId && !id && savedDishId && dishReady && <div className="card small" role="status" style={{ background: 'var(--brand-softer)' }}>↩️ 已恢复上次为该许愿建好的菜品，直接点保存可继续完成许愿回写，不会重复建菜或覆盖菜谱。</div>}
         {dish.error && <ErrorBox msg={dish.error} onRetry={dish.reload} />}
         {cats.error && <ErrorBox msg={cats.error} onRetry={cats.reload} />}
         {w?.note && <div className="card small" style={{ background: 'var(--brand-softer)' }}>📝 许愿备注：{w.note}</div>}
@@ -204,7 +227,7 @@ export function ChefDishEditPage() {
             </div>
           ))}
         </section>
-        <button type="button" className="btn lg" disabled={busy} onClick={save}>{busy ? '保存中…' : '保存菜品'}</button>
+        <button type="button" className="btn lg" disabled={cannotSave} onClick={save}>{busy ? '保存中…' : '保存菜品'}</button>
       </div>
 
       <IngredientPicker open={picker} all={allIngs} chosen={form.ingredients} onClose={() => setPicker(false)}

@@ -49,6 +49,7 @@ export function friendlyErrorText(raw: string): string {
   s = s
     .replace(/\s*[（(][^()（）]*DEV_ALLOW_[A-Z_]+\s*=\s*\S*[^()（）]*[)）]/g, '')
     .replace(/\s*[^，。；;：:]*DEV_ALLOW_[A-Z_]+\s*=\s*\S+/g, '')
+    .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b/g, '相关配置') // 其余带下划线的环境变量名（WX_APPID / WX_MOCK_… 等）不让普通用户看见；不带下划线的 JPG / HEIC 是图片格式名，保留
     .trim();
   // 还夹着连续英文（校验原文、环境变量名）且整句没有中文可留：整条换成中文兜底，不向用户吐英文
   if (/[A-Za-z]{3,}/.test(s) && !/[\u4e00-\u9fff]/.test(s)) return FALLBACK_TEXT;
