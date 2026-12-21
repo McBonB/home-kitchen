@@ -20,7 +20,12 @@ export function DiningOutPage() {
   const [view, setView] = useState<View>('restaurants');
   /** 记一笔 / 改店后让店卡列表重拉（去过次数、招牌菜） */
   const [refreshKey, setRefreshKey] = useState(0);
-  const done = () => { setRestSheet({ open: false, restaurant: null }); setRecSheet({ open: false, record: null }); setRefreshKey((k) => k + 1); };
+  /** 自然日记录视图的月统计 / 时间轴重拉信号：记一笔、改删记录、改删餐厅后 +1 */
+  const [recordsVersion, setRecordsVersion] = useState(0);
+  const done = () => {
+    setRestSheet({ open: false, restaurant: null }); setRecSheet({ open: false, record: null });
+    setRefreshKey((k) => k + 1); setRecordsVersion((v) => v + 1);
+  };
   const [restSheet, setRestSheet] = useState<{ open: boolean; restaurant: Restaurant | null }>({ open: false, restaurant: null });
   const [recSheet, setRecSheet] = useState<{ open: boolean; restaurant?: Restaurant; record: DiningRecord | null }>({ open: false, record: null });
 
@@ -37,7 +42,7 @@ export function DiningOutPage() {
         </div>
         {view === 'restaurants'
           ? <RestaurantsView refreshKey={refreshKey} onEdit={(r) => setRestSheet({ open: true, restaurant: r })} onRecord={(r) => setRecSheet({ open: true, restaurant: r, record: null })} />
-          : <RecordsView onEdit={(rec) => setRecSheet({ open: true, record: rec })} />}
+          : <RecordsView refreshKey={recordsVersion} onEdit={(rec) => setRecSheet({ open: true, record: rec })} />}
       </div>
 
       {restSheet.open && (

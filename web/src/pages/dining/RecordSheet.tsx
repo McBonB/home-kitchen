@@ -22,7 +22,7 @@ export function splitExtraNames(raw: string): string[] {
 /** 记一笔吃了 / 补录 / 编辑：自然日、点过的招牌菜、选填金额、买单人、点评、实拍图 */
 export function RecordSheet({ restaurant, record, onClose, onDone }: Props) {
   const [rid, setRid] = useState(record?.restaurantId ?? restaurant?.id ?? '');
-  const [date, setDate] = useState(record?.visitDate ?? shanghaiTodayKey());
+  const [visitDate, setVisitDate] = useState(record?.visitDate ?? shanghaiTodayKey());
   const [picked, setPicked] = useState<string[]>(record?.orderedDishes ?? []);
   const [extra, setExtra] = useState('');
   const [cost, setCost] = useState(record?.costCents === null || record?.costCents === undefined ? '' : String(record.costCents / 100));
@@ -38,13 +38,17 @@ export function RecordSheet({ restaurant, record, onClose, onDone }: Props) {
   const members = useAsync<{ items: KitchenMemberView[] }>(() => (chef ? api.kitchenMembers() : Promise.resolve({ items: [] })), [chef]);
   const current = useMemo(() => all.data?.restaurants.find((r) => r.id === rid) ?? null, [all.data, rid]);
 
+  const todayKey = shanghaiTodayKey();
+  /** 原生 max 只让 validity 为 false，手填明天照样能提交，这里显式拦 */
+  const isFutureDate = Boolean(visitDate && visitDate > todayKey);
   const costYuan = parseYuanInput(cost);
   const names = [...picked, ...splitExtraNames(extra)];
-  const bad = !rid || !date || costYuan === undefined || names.length > 50;
+  const bad = !rid || !visitDate || isFutureDate || costYuan === undefined || names.length > 50;
   const toggle = (n: string) => setPicked((ps) => (ps.includes(n) ? ps.filter((x) => x !== n) : [...ps, n]));
 
   const submit = () => run(async () => {
-    const body: RecordInput = { restaurantId: rid, visitDate: date, orderedDishes: names, costYuan, payerUserId: payer || null, note: note.trim() || null, photoUrl: photo || null };
+    if (visitDate > todayKey) { toast('不能记录未来的外出日期', 'err'); return; }
+    const body: RecordInput = { restaurantId: rid, visitDate, orderedDishes: names, costYuan, payerUserId: payer || null, note: note.trim() || null, photoUrl: photo || null };
     try {
       if (record) await api.dining.updateRecord(record.id, body);
       else await api.dining.createRecord(body);
@@ -67,7 +71,8 @@ export function RecordSheet({ restaurant, record, onClose, onDone }: Props) {
           </select>
           {all.data && all.data.restaurants.length === 0 && <div className="tiny muted">还没记过餐厅，先去「＋ 记餐厅」。</div>}
         </div>
-        <div className="field"><label htmlFor="v-date">哪天吃的（按自然日）</label><input id="v-date" className="input" type="date" max={shanghaiTodayKey()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div className="field"><label htmlFor="v-date">哪天吃的（按自然日）</label><input id="v-date" className="input" type="date" max={todayKey} value={visitDate} onChange={(e) => setVisitDate(e.target.value)} />
+          {isFutureDate && <div className="tiny debt">不能选择未来日期，最多选到今天</div>}</div>
         {current && current.dishes.length > 0 && (
           <div className="field"><label>点了哪些招牌菜</label>
             <div className="chip-wrap">{current.dishes.map((d) => (

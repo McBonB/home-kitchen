@@ -6,16 +6,20 @@ import { toast, toastError } from '../../components/Toast';
 import { ErrorBox } from '../Menu';
 import { fmtDay } from './RestaurantsView';
 
-interface Props { onEdit: (rec: DiningRecord) => void }
+interface Props {
+  onEdit: (rec: DiningRecord) => void;
+  /** 外层记一笔 / 改删记录 / 改删餐厅后 +1，重新拉当月统计与时间轴 */
+  refreshKey?: number;
+}
 
 const monthLabel = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5))}月`;
 
 /** 自然日记录视图：自然月切换 + 汇总卡 + 按东八区自然日倒序分组 */
-export function RecordsView({ onEdit }: Props) {
+export function RecordsView({ onEdit, refreshKey = 0 }: Props) {
   const [month, setMonth] = useState(shanghaiTodayKey().slice(0, 7));
   const [all, setAll] = useState(false);
   const [del, setDel] = useState<DiningRecord | null>(null);
-  const list = useAsync<DiningRecords>(() => api.dining.listRecords({ month: all ? 'ALL' : month }), [month, all]);
+  const list = useAsync<DiningRecords>(() => api.dining.listRecords({ month: all ? 'ALL' : month }), [month, all, refreshKey]);
   const data = list.data;
   const s = data?.summary;
   const today = data?.todayDateKey ?? shanghaiTodayKey();
