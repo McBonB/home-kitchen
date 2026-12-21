@@ -7,7 +7,7 @@ import { INTIMATE_BASE } from '../../shared/constants';
 import { setupHarness, fakeWebhook, data, expectError, PASSCODE, type Harness, type Joined } from './helpers';
 import { deductInventoryFifo } from '../src/modules/inventory/fifo';
 import { runDailyExpiryDigest } from '../src/jobs/expiry-job';
-import { shanghaiDayStart, shanghaiDateKey, shanghaiHour } from '../src/lib/time';
+import { shanghaiDayStart, shanghaiDateKey, shanghaiHour, shanghaiShelfLifeExpiresAt } from '../src/lib/time';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -132,7 +132,8 @@ describe('1. 净缺口买菜清单与按实买一键入库', () => {
     }));
     expect(r.batches).toHaveLength(1);
     expect(r.batches[0].remainingQty).toBe(6);
-    expect(new Date(r.batches[0].expiresAt).getTime() - Date.now()).toBeGreaterThan(3 * DAY - 10_000);
+    // v5：未传 expiresAt 的入库按东八区自然日对齐（入库当天 + 3 天的 00:00）
+    expect(new Date(r.batches[0].expiresAt).getTime()).toBe(shanghaiShelfLifeExpiresAt(new Date(), 3).getTime());
     const purchaseLogs = await logs(K, 'PURCHASE_IN');
     expect(purchaseLogs).toHaveLength(1);
     expect(purchaseLogs[0]).toMatchObject({ ingredientId: tomato.id, deltaQty: 6, operatorId: chef.userId, note: '超市特价', batchId: r.batches[0].id });

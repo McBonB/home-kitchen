@@ -1,4 +1,4 @@
-// 私家小馆（home-kitchen）数据模型 —— 设计规格书 §4，共 22 张 SQLite 实体表。
+// 私家小馆（home-kitchen）数据模型 —— 设计规格书 §4，共 25 张 SQLite 实体表。
 // 所有业务表统一带 kitchenId 外键做多家庭隔离（User 自身不带厨房）。
 
 generator client {
@@ -41,6 +41,9 @@ model Kitchen {
   rewardItems        RewardItem[]
   rewardRedemptions  RewardRedemption[]
   notificationLogs   NotificationLog[]
+  restaurants        Restaurant[]
+  restaurantDishes   RestaurantDish[]
+  diningOutRecords   DiningOutRecord[]
 }
 
 model User {
@@ -190,12 +193,14 @@ model InventoryBatch {
   purchasedAt  DateTime @default(now())
   expiresAt    DateTime
   status       String   @default("ACTIVE") // ACTIVE | DEPLETED | EXPIRED_DESTROYED
+  tidiedAt     DateTime? // 一键整理确认时间；EXPIRED_DESTROYED 且为空 = 已过期待整理
   createdAt    DateTime @default(now())
 
   kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
   ingredient Ingredient @relation(fields: [ingredientId], references: [id])
 
   @@index([kitchenId, ingredientId, status, expiresAt])
+  @@index([kitchenId, status, tidiedAt, expiresAt])
 }
 
 model InventoryLog {
@@ -413,4 +418,70 @@ model NotificationLog {
   kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
 
   @@index([kitchenId, eventType, createdAt])
+}
+
+// ============ 出去吃：宝藏餐厅、招牌菜与就餐记录（v5，私人数据不入公开目录库） ============
+model Restaurant {
+  id              String            @id @default(cuid())
+  kitchenId       String
+  name            String
+  cuisine         String            @default("其他")
+  area            String?
+  avgPriceYuan    Int?
+  rating          Int               @default(5) // 1~5
+  isFavorite      Boolean           @default(false)
+  coverUrl        String?
+  note            String?
+  createdByUserId String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  kitchen Kitchen           @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  dishes  RestaurantDish[]
+  records DiningOutRecord[]
+
+  @@unique([kitchenId, name])
+  @@index([kitchenId, isFavorite, rating])
+  @@index([kitchenId, cuisine])
+}
+
+model RestaurantDish {
+  id           String   @id @default(cuid())
+  kitchenId    String
+  restaurantId String
+  name         String
+  nameLower    String
+  isMustOrder  Boolean  @default(true)
+  priceYuan    Int?
+  note         String?
+  photoUrl     String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, nameLower])
+  @@index([kitchenId, nameLower])
+  @@index([restaurantId, sortOrder])
+}
+
+model DiningOutRecord {
+  id              String   @id @default(cuid())
+  kitchenId       String
+  restaurantId    String
+  visitDate       String   // 东八区自然日 YYYY-MM-DD
+  orderedDishes   String   @default("[]") // JSON 字符串数组：本次点过的招牌菜名快照
+  costCents       Int?     // 选填消费金额（分），不填为 null
+  payerUserId     String?
+  note            String?
+  photoUrl        String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  kitchen    Kitchen    @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, visitDate])
+  @@index([kitchenId, restaurantId, visitDate])
 }

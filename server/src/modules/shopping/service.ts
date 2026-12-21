@@ -1,11 +1,11 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 
 import { AppError } from '../../lib/errors';
+import { shanghaiShelfLifeExpiresAt } from '../../lib/time';
 import { getActiveInventoryMap } from '../inventory/service';
 import type { addManualItemSchema, CheckoutInput } from './schema';
 
 type Tx = Prisma.TransactionClient;
-const DAY_MS = 86_400_000;
 
 function round(n: number): number {
   return Math.round(n * 1000) / 1000;
@@ -132,7 +132,7 @@ export async function checkout(prisma: PrismaClient, kitchenId: string, operator
       const ing = await tx.ingredient.findFirstOrThrow({ where: { id: b.ingredientId, kitchenId }, select: { defaultShelfLifeDays: true } });
       const days = b.shelfLifeDays ?? ing.defaultShelfLifeDays;
       const created = await tx.inventoryBatch.create({
-        data: { kitchenId, ingredientId: b.ingredientId, initialQty: b.actualBoughtQty, remainingQty: b.actualBoughtQty, purchasedAt: now, expiresAt: new Date(now.getTime() + days * DAY_MS), status: 'ACTIVE' },
+        data: { kitchenId, ingredientId: b.ingredientId, initialQty: b.actualBoughtQty, remainingQty: b.actualBoughtQty, purchasedAt: now, expiresAt: shanghaiShelfLifeExpiresAt(now, days), status: 'ACTIVE' },
       });
       await tx.inventoryLog.create({ data: { kitchenId, ingredientId: b.ingredientId, batchId: created.id, deltaQty: b.actualBoughtQty, reason: 'PURCHASE_IN', operatorId, note: b.note ?? null } });
       batches.push({ id: created.id, ingredientId: b.ingredientId, remainingQty: b.actualBoughtQty, expiresAt: created.expiresAt });
