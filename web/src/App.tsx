@@ -6,6 +6,7 @@ import { Toaster } from './components/Toast';
 import { TabBar } from './components/TabBar';
 import { LoginPage, installUnauthorizedHandler } from './pages/Login';
 import { MenuPage } from './pages/Menu';
+import { DiningOutPage } from './pages/DiningOut';
 import { BlindboxPage } from './pages/Blindbox';
 import { WishPage } from './pages/Wish';
 import { OrdersPage } from './pages/Orders';
@@ -25,6 +26,7 @@ import { ChefRewardsPage } from './pages/chef/ChefRewards';
 
 const DINER_TABS = [
   { to: '/', icon: '🍽️', label: '点菜', match: (p: string) => p === '/' || p.startsWith('/blindbox') || p.startsWith('/wish') },
+  { to: '/dining', icon: '🍜', label: '出去吃' },
   { to: '/orders', icon: '🧾', label: '订单' },
   { to: '/review', icon: '📸', label: '打卡' },
   { to: '/mine', icon: '👤', label: '我的', match: (p: string) => p.startsWith('/mine') || p.startsWith('/rewards') },
@@ -41,6 +43,7 @@ function resolve(path: string) {
   if (path === '/' || path === '/menu') return { el: <MenuPage />, tab: true };
   if (path === '/blindbox') return { el: <BlindboxPage />, tab: true };
   if (path === '/wish') return { el: <WishPage />, tab: true };
+  if (path === '/dining') return { el: <DiningOutPage />, tab: true };
   if (path === '/orders') return { el: <OrdersPage />, tab: true };
   if (path === '/review') return { el: <ReviewPage />, tab: true };
   if (path === '/mine') return { el: <MinePage />, tab: true };
@@ -68,15 +71,17 @@ function Shell() {
   const page = resolve(path);
   useEffect(() => {
     if (!page) navigate(chef ? '/chef/orders' : '/', true);
-    else if (chef && !path.startsWith('/chef/')) navigate('/chef/orders', true);
+    // /dining 是双视角共享页：大厨进得去（页内自带返回 /chef/kitchen），其余非 /chef/ 路径才踢回接单
+    else if (chef && !path.startsWith('/chef/') && path !== '/dining') navigate('/chef/orders', true);
     else if (!chef && path.startsWith('/chef/')) navigate('/', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, chef, !!page]);
   const tabs = chef ? CHEF_TABS : DINER_TABS;
+  const showTabs = !!page?.tab && !(chef && path === '/dining');
   return (
     <div className="app">
-      <main className={`page ${page?.tab ? '' : 'no-tab'}`} key={path}>{page?.el ?? <div className="empty">页面不存在，正在回首页…</div>}</main>
-      {page?.tab && <TabBar tabs={tabs} />}
+      <main className={`page ${showTabs ? '' : 'no-tab'}`} key={path}>{page?.el ?? <div className="empty">页面不存在，正在回首页…</div>}</main>
+      {showTabs && <TabBar tabs={tabs} />}
     </div>
   );
 }

@@ -1,19 +1,23 @@
 import { useState } from 'react';
-import { api, fmtHoursLeft, fmtTime, logReasonLabel, stockLabel, zoneLabel, type Inventory, type InventoryItem, type InventoryLogItem, } from '../../services/api';
+import { api, fmtHoursLeft, fmtNaturalDaysLeft, fmtTime, logReasonLabel, stockLabel, zoneLabel, type Inventory, type InventoryItem, type InventoryLogItem, } from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
 import { BottomSheet } from '../../components/BottomSheet';
 import { IngredientBadge } from '../../components/IngredientBadge';
+import { FridgeAlertBanner } from '../../components/FridgeAlertBanner';
 import { toast, toastError } from '../../components/Toast';
 import { ErrorBox, PageHead, Stepper } from '../Menu';
 
 const ZONES = ['FRIDGE', 'FREEZER', 'PANTRY', 'SEASONING'] as const;
 type Zone = (typeof ZONES)[number];
-const BADGE: Record<string, { cls: string; text: string }> = { RED: { cls: 'danger', text: '红' }, WARNING: { cls: 'warn', text: '黄' }, FRESH: { cls: 'ok', text: '绿' }, EMPTY: { cls: 'gray', text: '空' } };
+/** 后端 ExpiryBadge：24 小时内到期 CRITICAL（红）、临期窗口 WARNING（黄）、其余 FRESH（绿）、无有效批次 EMPTY */
+const BADGE: Record<string, { cls: string; text: string }> = { CRITICAL: { cls: 'danger', text: '红' }, WARNING: { cls: 'warn', text: '黄' }, FRESH: { cls: 'ok', text: '绿' }, EMPTY: { cls: 'gray', text: '空' } };
 
 function ExpiryBadge({ it }: { it: InventoryItem }) {
   const b = BADGE[it.expiryBadge] ?? BADGE.FRESH!;
-  return <span className={`badge ${b.cls}`}>{b.text} · {it.hoursLeft !== null ? fmtHoursLeft(it.hoursLeft) : '—'}</span>;
+  // 有最早到期时刻就按东八区自然日倒计时；没有（已无有效批次 / 调料）退回小时数或「—」
+  const left = it.earliestExpiresAt ? fmtNaturalDaysLeft(it.earliestExpiresAt) : it.hoursLeft !== null ? fmtHoursLeft(it.hoursLeft) : '—';
+  return <span className={`badge ${b.cls}`}>{b.text} · {left}</span>;
 }
 
 /** 盘点调整：改余量 / 销毁 */
@@ -117,6 +121,7 @@ export function ChefWarehousePage() {
         <button type="button" className="btn sm secondary" onClick={() => setLogsOpen(true)}>📋 流水</button>
         <button type="button" className="btn sm" onClick={() => setInOpen(true)}>＋ 入库</button>
       </>} />
+      <FridgeAlertBanner mode="expired-only" onTidied={reload} />
       <div className="stack">
         <div className="chip-row">
           <button type="button" className={`chip ${zone === 'ALL' ? 'on' : ''}`} onClick={() => setZone('ALL')}>全部</button>
@@ -146,7 +151,7 @@ export function ChefWarehousePage() {
             {i.trackingMode === 'BATCH' && i.batches.map((b) => (
               <button type="button" key={b.id} className="list-row row" style={{ gap: 8, width: '100%', textAlign: 'left' }} onClick={() => setAdjust({ ing: i, batch: b })}>
                 <span className="small grow">剩 <b>{b.remainingQty}</b> / {b.initialQty} {i.unit}<span className="tiny muted"> · {fmtTime(b.purchasedAt)} 入</span></span>
-                <span className={`badge ${b.isExpiring ? 'warn' : 'ok'}`}>{b.isExpiring ? '临期' : '新鲜'} · {fmtTime(b.expiresAt)} 到期</span>
+                <span className={`badge ${b.isExpiring ? 'warn' : 'ok'}`}>{b.isExpiring ? '临期' : '新鲜'} · {fmtNaturalDaysLeft(b.expiresAt)}</span>
               </button>
             ))}
             {i.trackingMode === 'BATCH' && i.batches.length === 0 && <div className="tiny muted">没有有效批次，去「买菜」或「入库」</div>}

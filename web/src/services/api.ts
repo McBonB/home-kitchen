@@ -245,6 +245,27 @@ export type ConvertPayload =
   | { action: 'SPLIT_DOWN'; billId: string; splitCount?: number }
   | { action: 'PARTIAL_COMPLETE'; billId: string; completeAmount: number };
 export interface KitchenMemberView { userId: string; nickname: string | null; currentRole: Role; coinBalance: number; allowedPaymentTypes: PaymentType[] }
+// ---- v5 冰箱自然日 + 出去吃 ----
+export interface ExpiredBatchView { id: string; ingredientId: string; ingredientName: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; qty: number; expiryDateKey: string; expiresAt: string; expiredDays: number; alreadySwept: boolean }
+export interface ExpiringItemView { ingredientId: string; ingredientName: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; availableQty: number; expiryDateKey: string; daysLeft: number }
+export interface FridgeStatus { todayDateKey: string; expiredPendingCount: number; expiredBatches: ExpiredBatchView[]; expiringSoonCount: number; expiringItems: ExpiringItemView[] }
+export interface TidyResult { tidiedCount: number; tidiedBatchIds: string[]; expiredPendingCount: number }
+export interface RestaurantDish { id: string; restaurantId: string; name: string; nameLower: string; isMustOrder: boolean; priceYuan: number | null; note: string | null; photoUrl: string | null; sortOrder: number; createdAt: string }
+export interface Restaurant {
+  id: string; name: string; cuisine: string; area: string | null; avgPriceYuan: number | null; rating: number; isFavorite: boolean; coverUrl: string | null; note: string | null; createdAt: string; updatedAt: string;
+  dishes: RestaurantDish[]; matchedDishes: RestaurantDish[]; visitCount: number; lastVisitDate: string | null;
+}
+export interface PopularDish { name: string; restaurantCount: number; mustOrderCount: number }
+export interface RestaurantList { todayDateKey: string; restaurants: Restaurant[]; popularDishes: PopularDish[]; cuisines: string[] }
+export interface RestaurantListQuery { q?: string; dish?: string; cuisine?: string; favoriteOnly?: '1' }
+export type RestaurantDishInput = { name: string; isMustOrder?: boolean; priceYuan?: number | null; note?: string | null; photoUrl?: string | null };
+export type RestaurantInput = { name: string; cuisine: string; area?: string | null; avgPriceYuan?: number | null; rating?: number; isFavorite?: boolean; coverUrl?: string | null; note?: string | null };
+export interface DiningRecord {
+  id: string; restaurantId: string; visitDate: string; restaurantName: string; cuisine: string; area: string | null; orderedDishes: string[];
+  costCents: number | null; payerUserId: string | null; payerName: string | null; note: string | null; photoUrl: string | null; createdByUserId: string | null; createdAt: string;
+}
+export interface DiningRecords { todayDateKey: string; month: string; summary: { visitCount: number; restaurantCount: number; totalCostCents: number; recordedCostCount: number }; days: Array<{ dateKey: string; records: DiningRecord[] }> }
+export type RecordInput = { restaurantId: string; visitDate?: string; orderedDishes?: string[]; costYuan?: number | null; payerUserId?: string | null; note?: string | null; photoUrl?: string | null };
 
 // ---------- 文案 ----------
 export const ORDER_STATUS_LABEL: Record<string, string> = { PENDING: '待接单', PREPARING: '备菜中', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消' };
@@ -386,7 +407,85 @@ export const api = {
     return request<{ items: ReviewView[] }>(`/reviews${parts.length ? `?${parts.join('&')}` : ''}`);
   },
   diningStats: (month?: string) => request<DiningStats>(`/stats/dining${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+
+  // ---- v5 冰箱自然日状态 / 一键整理 ----
+  fridgeStatus: () => request<FridgeStatus>('/inventory/fridge-status'),
+  /** 一键整理冰箱：不传 batchIds 整理本厨房全部未整理过期批次（后端单事务，未过期的好菜不会被碰） */
+  tidyFridge: (batchIds?: string[]) => request<TidyResult>('/inventory/tidy', { method: 'POST', data: batchIds?.length ? { batchIds } : {} }),
+
+  // ---- v5 出去吃：宝藏餐厅 / 招牌菜 / 自然日记录 ----
+  dining: {
+    listRestaurants: (q: RestaurantListQuery = {}) => {
+      const qs = Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
+      return request<RestaurantList>(`/dining/restaurants${qs ? `?${qs}` : ''}`);
+    },
+    createRestaurant: (data: RestaurantInput & { dishes?: RestaurantDishInput[] }) => request<{ todayDateKey: string; restaurant: Restaurant }>('/dining/restaurants', { method: 'POST', data }),
+    updateRestaurant: (id: string, data: RestaurantInput) => request<{ restaurant: Restaurant }>(`/dining/restaurants/${id}`, { method: 'PATCH', data }),
+    deleteRestaurant: (id: string) => request<{ id: string }>(`/dining/restaurants/${id}`, { method: 'DELETE' }),
+    createDish: (restaurantId: string, data: RestaurantDishInput) => request<{ dish: RestaurantDish }>(`/dining/restaurants/${restaurantId}/dishes`, { method: 'POST', data }),
+    updateDish: (id: string, data: Partial<RestaurantDishInput>) => request<{ dish: RestaurantDish }>(`/dining/dishes/${id}`, { method: 'PATCH', data }),
+    deleteDish: (id: string) => request<{ id: string }>(`/dining/dishes/${id}`, { method: 'DELETE' }),
+    listRecords: (q: { month?: string; restaurantId?: string } = {}) => {
+      const qs = Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
+      return request<DiningRecords>(`/dining/records${qs ? `?${qs}` : ''}`);
+    },
+    createRecord: (data: RecordInput) => request<{ todayDateKey: string; record: DiningRecord }>('/dining/records', { method: 'POST', data }),
+    updateRecord: (id: string, data: RecordInput) => request<{ record: DiningRecord }>(`/dining/records/${id}`, { method: 'PATCH', data }),
+    deleteRecord: (id: string) => request<{ id: string }>(`/dining/records/${id}`, { method: 'DELETE' }),
+  },
 };
+
+// ---------- 东八区自然日 ----------
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 86_400_000;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** 东八区自然日键 YYYY-MM-DD（UTC+8 固定偏移，不依赖宿主机时区；绝不用 toISOString().slice(0,10)） */
+export function shanghaiTodayKey(date: Date = new Date()): string {
+  const w = new Date(date.getTime() + SHANGHAI_OFFSET_MS);
+  return `${w.getUTCFullYear()}-${pad2(w.getUTCMonth() + 1)}-${pad2(w.getUTCDate())}`;
+}
+function keyToUtc(key: string): number { return new Date(`${key}T00:00:00Z`).getTime(); }
+/** 两个东八区日期键相差的整天数（to - from） */
+export function shanghaiDayDiff(fromKey: string, toKey: string): number {
+  return Math.round((keyToUtc(toKey) - keyToUtc(fromKey)) / DAY_MS);
+}
+/** 月份键 YYYY-MM 加减整数月，返回 YYYY-MM */
+export function shiftMonthKey(key: string, n: number): string {
+  const [y, m] = key.split('-').map(Number);
+  const idx = y! * 12 + (m! - 1) + n;
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, '0')}`;
+}
+/** 日期键加减整数天，返回日期键 */
+export function shiftDateKey(key: string, days: number): string {
+  const d = new Date(keyToUtc(key) + days * DAY_MS);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+/**
+ * 保质期自然日倒计时：expiresAt 是「次日 00:00 起不可用」，减 1 毫秒回到最后可用日。
+ * 输出「今日到期」/「明日到期」/「剩 N 天」；已经过去则「已过期 N 天」。
+ */
+export function fmtNaturalDaysLeft(expiresAtIso: string | null | undefined, todayDateKey: string = shanghaiTodayKey()): string {
+  if (!expiresAtIso) return '';
+  const lastUsable = shanghaiTodayKey(new Date(new Date(expiresAtIso).getTime() - 1));
+  const d = shanghaiDayDiff(todayDateKey, lastUsable);
+  if (d < 0) return `已过期 ${-d} 天`;
+  if (d === 0) return '今日到期';
+  if (d === 1) return '明日到期';
+  return `剩 ${d} 天`;
+}
+/** 分 → 元：整元不带 .00，有角分留两位 */
+export function fmtYuanFromCents(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return '';
+  return Number.isInteger(cents / 100) ? String(cents / 100) : (cents / 100).toFixed(2);
+}
+/** 元（用户输入串）→ 合法数字；空串/null 表示没填；不合法返回 undefined */
+export function parseYuanInput(raw: string): number | null | undefined {
+  const s = raw.trim();
+  if (!s) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return undefined;
+  const n = Number(s);
+  return n > 10_000_000 ? undefined : n;
+}
 
 export function zoneLabel(z: string | null | undefined): string { return (z && ZONE_LABEL[z]) || z || ''; }
 export function stockLabel(s: string | null | undefined): string { return (s && STOCK_LABEL[s]) || s || ''; }

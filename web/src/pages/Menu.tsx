@@ -5,6 +5,7 @@ import { useAsync, useLock } from '../lib/hooks';
 import { navigate } from '../lib/router';
 import { BottomSheet } from '../components/BottomSheet';
 import { DishCover } from '../components/DishCover';
+import { FridgeAlertBanner } from '../components/FridgeAlertBanner';
 import { IngredientBadge } from '../components/IngredientBadge';
 import { toast, toastError } from '../components/Toast';
 
@@ -94,6 +95,7 @@ export function MenuPage() {
   return (
     <>
       <PageHead title="点菜" sub={data ? `${data.kitchen.name} · 今天想吃点啥` : '加载中…'} />
+      <FridgeAlertBanner mode="expired-only" onTidied={() => void menu.reload()} />
       {menu.error && <ErrorBox msg={menu.error} onRetry={menu.reload} />}
       {data && (
         <div className="stack">
