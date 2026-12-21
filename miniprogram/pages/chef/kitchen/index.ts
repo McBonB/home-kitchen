@@ -3,7 +3,7 @@ import { api, setRole, setToken, goRoleHome, Menu, MenuCategory, MenuDish } from
 
 const SLOT_LABEL: Record<string, string> = { MEAT: '荤菜', VEGGIE: '素菜', SOUP: '汤羹', STAPLE: '主食', DRINK: '饮品', OTHER: '其他' };
 const SLOT_LABELS = SLOT_TYPES.map((s) => SLOT_LABEL[s]);
-const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 
 interface UiDish extends MenuDish {
   priceText: string;

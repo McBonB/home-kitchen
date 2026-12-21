@@ -13,7 +13,7 @@ vi.mock('../../miniprogram/services/api', () => ({
     updateBillStatus: calls.updateStatus,
   },
   api: {},
-  PAYMENT_LABEL: { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' },
+  PAYMENT_LABEL: { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' },
   setRole: vi.fn(),
   setToken: vi.fn(),
   goRoleHome: vi.fn(),
@@ -136,7 +136,7 @@ describe('v2-02 账单页守卫', () => {
       row({ id: 's1', paymentType: 'SLEEP', amount: 1 }),
     ];
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items, convertibleByDiner: [], receiptSummary: null });
-    expect(page.data.items.map((r: any) => r.amountText)).toEqual(['4 拥抱', '2 亲吻', '1 睡觉']);
+    expect(page.data.items.map((r: any) => r.amountText)).toEqual(['4 拥抱', '2 亲吻', '1 哄睡']);
     expect(page.data.items[1].paymentText).toBe('亲吻');
     expect(page.data.items[0].canPartial).toBe(true);
     expect(page.data.items[0].canSplit).toBe(false);

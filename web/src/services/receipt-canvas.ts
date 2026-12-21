@@ -3,7 +3,7 @@
 // 本文件的布局（computeReceiptLayout）是纯函数；绘制与导出（renderReceiptDataUrl 等）需要浏览器 document。
 
 /** 亲密货币中文名（仅展示层；COIN 不上小票） */
-const INTIMATE_TO_TEXT: Record<string, string> = { HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+const INTIMATE_TO_TEXT: Record<string, string> = { HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 
 export type ReceiptPaymentType = 'HUG' | 'KISS' | 'SLEEP';
 export interface ReceiptBillLine {
@@ -167,7 +167,7 @@ export function computeReceiptLayout(input: ReceiptPayload, measure?: Measure): 
   blocks.push({ type: 'stamp', x: RECEIPT_WIDTH - PAD - stampW, y: stampY, w: stampW, h: stampH, text: '请尽快结清', fontPx: 20 });
   y = stampY + stampH;
   gap(14);
-  text('footer', '凭此票到厨房结清 · 拥抱亲吻睡觉皆可 😘', 11);
+  text('footer', '凭此票到厨房结清 · 拥抱亲吻哄睡皆可 😘', 11);
   text('footer', '本小票由私家小馆出图，仅供催账', 10);
   gap(10);
   return { width: RECEIPT_WIDTH, height: Math.ceil(y + TOOTH), empty, tooth: TOOTH, blocks };

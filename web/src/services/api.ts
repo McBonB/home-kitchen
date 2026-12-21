@@ -248,7 +248,7 @@ export interface KitchenMemberView { userId: string; nickname: string | null; cu
 
 // ---------- 文案 ----------
 export const ORDER_STATUS_LABEL: Record<string, string> = { PENDING: '待接单', PREPARING: '备菜中', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消' };
-export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 export const PAYMENT_EMOJI: Record<string, string> = { COIN: '🪙', HUG: '🤗', KISS: '😘', SLEEP: '😴' };
 export const MEAL_LABEL: Record<string, string> = { BREAKFAST: '早餐', LUNCH: '午餐', DINNER: '晚餐', SUPPER: '夜宵' };
 export const CHEF_STATUS_LABEL: Record<string, string> = { OPEN: '火力全开', TIRED_QUICK_ONLY: '有点累·快手菜已置顶', STRIKE_SWAP: '罢工甩锅' };
@@ -256,7 +256,7 @@ export const SLOT_LABEL: Record<string, string> = { MEAT: '荤菜', VEGGIE: '素
 export const WISH_STATUS_LABEL: Record<string, string> = { OPEN: '待接招', ACCEPTED: '已接招', DECLINED: '已退回' };
 export const COIN_REASON_LABEL: Record<string, string> = { DAILY_CLAIM: '每日领币', ORDER_PAY: '下单支付', ORDER_REFUND: '撤单退款', REWARD_REDEEM: '兑换特权券', CHEF_ADJUST: '大厨调整' };
 export const BILL_STATUS_LABEL: Record<string, string> = { PENDING: '待核销', COMPLETED: '已核销', CONVERTED: '已换算', VOIDED: '已作废' };
-export const INTIMATE_HINT = '3 🤗拥抱 = 1 😘亲吻，3 😘亲吻 = 1 😴睡觉';
+export const INTIMATE_HINT = '3 🤗拥抱 = 1 😘亲吻，3 😘亲吻 = 1 😴哄睡';
 
 // ---------- 接口封装 ----------
 const ZONE_LABEL: Record<string, string> = { FRIDGE: '冷藏', FREEZER: '冷冻', PANTRY: '常温', SEASONING: '调料' };

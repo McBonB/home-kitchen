@@ -259,7 +259,7 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
   SERVED: '已开饭',
   CANCELLED: '已取消',
 };
-export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 
 // ---------- 接口封装 ----------
 export const api = {
@@ -270,6 +270,7 @@ export const api = {
       auth: false,
     }),
   me: () => request<Me>('/auth/me'),
+  updateProfile: (nickname: string) => request<{ user: { id: string; nickname: string | null } }>('/auth/profile', { method: 'PATCH', data: { nickname } }),
   switchRole: (role: Role) => request<{ currentRole: Role; token: string; kitchenId: string }>('/auth/role', { method: 'PATCH', data: { role } }),
   menu: () => request<Menu>('/menu'),
   orders: () => request<{ items: Order[] }>('/orders'),

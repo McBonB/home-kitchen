@@ -79,6 +79,9 @@ Page({
     summaryRows: [] as SummaryRow[],
     pendingTotal: 0,
     loading: true,
+    nickOpen: false,
+    nickDraft: '',
+    savingNick: false,
   },
   onShow() {
     // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
@@ -130,6 +133,40 @@ Page({
       }
     } finally {
       this.setData({ claiming: false });
+    }
+  },
+
+  // ---------- 修改昵称 ----------
+  noop() {
+    /* 阻止点击穿透关闭弹层 */
+  },
+  onOpenNick() {
+    this.setData({ nickOpen: true, nickDraft: this.data.me?.user.nickname ?? '' });
+  },
+  onCloseNick() {
+    if (this.data.savingNick) return;
+    this.setData({ nickOpen: false });
+  },
+  onNickInput(e: WechatMiniprogram.Input) {
+    this.setData({ nickDraft: e.detail.value });
+  },
+  async onSaveNick() {
+    if (this.data.savingNick) return;
+    const nick = this.data.nickDraft.trim();
+    if (!nick) {
+      wx.showToast({ title: '先写个昵称吧', icon: 'none' });
+      return;
+    }
+    this.setData({ savingNick: true });
+    try {
+      await api.updateProfile(nick);
+      wx.showToast({ title: '昵称改好了', icon: 'success' });
+      this.setData({ nickOpen: false });
+      await this.refresh();
+    } catch {
+      /* api 层已 Toast（含 409 重名提示） */
+    } finally {
+      this.setData({ savingNick: false });
     }
   },
 

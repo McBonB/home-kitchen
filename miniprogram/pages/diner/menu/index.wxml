@@ -132,7 +132,7 @@
           <view wx:if="{{payOptions.length === 0}}" class="muted">大厨还没给你开支付方式，去「我的」看看</view>
         </view>
       </view>
-      <view wx:if="{{convertText}}" class="convert-tip">💞 {{convertText}}（1 亲吻 = 3 拥抱，1 睡觉 = 3 亲吻）</view>
+      <view wx:if="{{convertText}}" class="convert-tip">💞 {{convertText}}（1 亲吻 = 3 拥抱，1 哄睡 = 3 亲吻）</view>
       <view class="field">
         <text class="field-label">整单备注（可选）</text>
         <textarea class="field-textarea" maxlength="200" placeholder="比如：两份餐具、宝宝版不辣" value="{{orderNote}}" bindinput="onOrderNote" />

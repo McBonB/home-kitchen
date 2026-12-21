@@ -99,10 +99,10 @@ describe('纯计算模块 conversion.ts', () => {
     const a = s.find((x) => x.dinerId === 'a')!;
     expect(a).toMatchObject({ hug: 3, kiss: 1, sleep: 0, base: 6, canMergeHugToKiss: true, canMergeKissToSleep: false, mergeHugToKissCount: 1, equivalentText: '折合 2 亲吻' });
     const b = s.find((x) => x.dinerId === 'b')!;
-    expect(b).toMatchObject({ hug: 0, kiss: 3, sleep: 1, base: 18, canMergeHugToKiss: false, canMergeKissToSleep: true, mergeKissToSleepCount: 1, equivalentText: '折合 2 睡觉' });
+    expect(b).toMatchObject({ hug: 0, kiss: 3, sleep: 1, base: 18, canMergeHugToKiss: false, canMergeKissToSleep: true, mergeKissToSleepCount: 1, equivalentText: '折合 2 哄睡' });
     expect(computeConvertibleSummary([{ dinerId: 'a', paymentType: 'HUG', amount: 2 }])[0]).toMatchObject({ canMergeHugToKiss: false, equivalentText: '折合 2 拥抱' });
     expect(computeConvertibleSummary([])).toEqual([]);
-    expect(formatEquivalent(15)).toBe('折合 1 睡觉 + 2 亲吻');
+    expect(formatEquivalent(15)).toBe('折合 1 哄睡 + 2 亲吻');
     expect(formatEquivalent(0)).toBe('不欠啦');
   });
 });
@@ -703,9 +703,9 @@ function payload(n: number, name = '番茄炒蛋') {
   return {
     kitchenName: '老王私家小馆',
     dateText: '2026-12-18 12:00',
-    equivalentText: '折合 1 睡觉 + 2 亲吻',
+    equivalentText: '折合 1 哄睡 + 2 亲吻',
     diners: n === 0 ? [] : [{
-      nickname: '小饭', hug: 4, kiss: 2, sleep: 1, equivalentText: '折合 1 睡觉 + 2 亲吻 + 1 拥抱',
+      nickname: '小饭', hug: 4, kiss: 2, sleep: 1, equivalentText: '折合 1 哄睡 + 2 亲吻 + 1 拥抱',
       lines: Array.from({ length: n }, (_, i) => ({ paymentType: ['HUG', 'KISS', 'SLEEP'][i % 3] as 'HUG' | 'KISS' | 'SLEEP', amount: (i % 4) + 1, dishSummary: name, timeText: '12-18 12:00' })),
     }],
   };

@@ -26,7 +26,7 @@
     <view wx:if="{{convertible.length > 0}}" class="card convert">
       <view class="row">
         <view class="title">🔁 换个零钱（3 : 1，总额不变）</view>
-        <text class="muted small">3 拥抱 = 1 亲吻 · 3 亲吻 = 1 睡觉</text>
+        <text class="muted small">3 拥抱 = 1 亲吻 · 3 亲吻 = 1 哄睡</text>
       </view>
       <view wx:for="{{convertible}}" wx:key="dinerId" class="convert-row">
         <view class="convert-main">

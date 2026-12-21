@@ -23,7 +23,7 @@ const ADDABLE_STATUS = new Set(['PENDING', 'PREPARING']);
 export const STATUS_LABEL: Record<string, string> = {
   PENDING: '待接单', PREPARING: '备菜中', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消',
 };
-export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+export const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 
 export function assertDishesBelongToKitchen<T extends { id: string; kitchenId: string }>(found: T[], requestedIds: string[]): void {
   const have = new Set(found.map((d) => d.id));

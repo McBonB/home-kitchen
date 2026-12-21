@@ -1,7 +1,7 @@
 <view class="card" wx:if="{{me}}">
   <view class="row">
-    <view class="me-main">
-      <view class="title">{{me.user.nickname || '小馆成员'}}</view>
+      <view class="me-main" bindtap="onOpenNick">
+      <view class="title">{{me.user.nickname || '小馆成员'}} <text class="edit-nick">✎ 改昵称</text></view>
       <view class="muted">{{me.kitchen.name}} · {{roleText}}</view>
     </view>
     <view class="coin-box">
@@ -11,7 +11,7 @@
   </view>
   <button class="btn claim" disabled="{{claimed || claiming}}" bindtap="onClaim">{{claimed ? '今日已领 · 明天再来' : claiming ? '领取中…' : '领今日 1 金币'}}</button>
   <view class="muted small" wx:if="{{allowCoinDebt}}">本厨房已开放金币赊账：余额不够也能先点，欠账记在「我的账单」。</view>
-  <view class="muted small" wx:else>本厨房未开放金币赊账：金币不够时请改用拥抱 / 亲吻 / 睡觉。</view>
+  <view class="muted small" wx:else>本厨房未开放金币赊账：金币不够时请改用拥抱 / 亲吻 / 哄睡。</view>
 </view>
 <view wx:if="{{loading}}" class="empty">加载中…</view>
 
@@ -57,3 +57,16 @@
   <button class="btn" disabled="{{switching}}" bindtap="onSwitchChef">{{switching ? '切换中…' : '👨‍🍳 今日我来掌勺（切换大厨视角）'}}</button>
 </view>
 <view class="page-pad"></view>
+
+<!-- 修改昵称弹层（高于原生 TabBar，iOS 输入框显式高度） -->
+<view wx:if="{{nickOpen}}" class="mask" bindtap="onCloseNick">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">修改昵称</view>
+    <view class="muted small">改成好认的名字，和手机网页版用同一昵称可自动认出同一成员。</view>
+    <input class="nick-input" type="text" maxlength="24" placeholder="输入 1~24 个字的昵称" value="{{nickDraft}}" bindinput="onNickInput" />
+    <view class="sheet-actions">
+      <button class="btn ghost grow" bindtap="onCloseNick">取消</button>
+      <button class="btn grow" disabled="{{savingNick}}" bindtap="onSaveNick">{{savingNick ? '保存中…' : '保存'}}</button>
+    </view>
+  </view>
+</view>

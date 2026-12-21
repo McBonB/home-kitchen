@@ -62,7 +62,7 @@
         <text class="type-box">{{rescueMode === item.mode ? '✓' : ''}}</text>{{item.label}}
       </view>
     </view>
-    <view class="muted small">降一档：睡觉→1 亲吻 · 亲吻→1 拥抱 · 拥抱→免单 · 金币→免单</view>
+    <view class="muted small">降一档：哄睡→1 亲吻 · 亲吻→1 拥抱 · 拥抱→免单 · 金币→免单</view>
   </view>
   <view class="card row">
     <view class="member-main">

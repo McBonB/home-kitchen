@@ -230,7 +230,7 @@ Page({
   async onMerge(e: WechatMiniprogram.TouchEvent<{ dinerId: string; fromType: 'HUG' | 'KISS'; nickname: string }>) {
     const { dinerId, fromType, nickname } = e.currentTarget.dataset;
     if (this.data.view !== 'receivable' || !dinerId || !fromType || this.data.converting) return; // 防连点锁（确认框期间也锁）
-    const what = fromType === 'HUG' ? '3 个拥抱 → 1 个亲吻' : '3 个亲吻 → 1 次睡觉';
+    const what = fromType === 'HUG' ? '3 个拥抱 → 1 个亲吻' : '3 个亲吻 → 1 次哄睡';
     this.setData({ converting: `${dinerId}:${fromType}` });
     const ok = await confirm('合成账单', `把 ${nickname} 欠你的 ${what}？（总额守恒，只是换了零钱）`);
     if (!ok) {
@@ -266,7 +266,7 @@ Page({
   },
   async splitBill(bill: BillRow) {
     if (this.data.converting) return;
-    const what = bill.paymentType === 'SLEEP' ? '1 次睡觉 → 3 个亲吻' : '1 个亲吻 → 3 个拥抱';
+    const what = bill.paymentType === 'SLEEP' ? '1 次哄睡 → 3 个亲吻' : '1 个亲吻 → 3 个拥抱';
     this.patch(bill.id, { busy: true });
     this.setData({ converting: bill.id });
     const ok = await confirm('向下拆分', `把 ${bill.who} 欠你的 ${what}？（总额守恒）`);

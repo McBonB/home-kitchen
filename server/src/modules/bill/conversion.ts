@@ -54,7 +54,7 @@ export function formatEquivalent(base: number): string {
   const kiss = Math.floor((base - sleep * INTIMATE_BASE.SLEEP) / INTIMATE_BASE.KISS);
   const hug = base - sleep * INTIMATE_BASE.SLEEP - kiss * INTIMATE_BASE.KISS;
   const parts: string[] = [];
-  if (sleep > 0) parts.push(`${sleep} 睡觉`);
+  if (sleep > 0) parts.push(`${sleep} 哄睡`);
   if (kiss > 0) parts.push(`${kiss} 亲吻`);
   if (hug > 0) parts.push(`${hug} 拥抱`);
   return parts.length ? `折合 ${parts.join(' + ')}` : '不欠啦';

@@ -362,4 +362,4 @@ async function createTargets(tx: Tx, auth: AuthContext, src: BillRow, plan: Arra
   return created;
 }
 
-const PAYMENT_LABEL_CN: Record<string, string> = { HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉', COIN: '金币' };
+const PAYMENT_LABEL_CN: Record<string, string> = { HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡', COIN: '金币' };

@@ -1,7 +1,7 @@
 import { PAYMENT_TYPES } from '../../../shared/constants';
 import { api, ApiError, DishInput, DishIngredientInput, Ingredient, MenuCategory, RecipeStepInput, resolveMediaUrl, uploadMedia, wishes, resolveWish, type Wish } from '../../../services/api';
 
-const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '睡觉' };
+const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 const PAYMENT_LABELS = PAYMENT_TYPES.map((t) => PAYMENT_LABEL[t]);
 
 interface IngRow extends DishIngredientInput { name: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone?: string }

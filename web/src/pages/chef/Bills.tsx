@@ -234,7 +234,7 @@ export function ChefBillsPage() {
                 <div className="small" style={{ fontWeight: 600 }}>{c.nickname}：🤗 {c.hug} · 😘 {c.kiss} · 😴 {c.sleep}<span className="tiny muted"> · {c.equivalentText}</span></div>
                 <div className="row" style={{ flexWrap: 'wrap' }}>
                   <button type="button" className="btn sm secondary" disabled={!c.canMergeHugToKiss} onClick={() => setMerge({ diner: c, from: 'HUG' })}>🤗 3 拥抱 → 😘 1 亲吻</button>
-                  <button type="button" className="btn sm secondary" disabled={!c.canMergeKissToSleep} onClick={() => setMerge({ diner: c, from: 'KISS' })}>😘 3 亲吻 → 😴 1 睡觉</button>
+                  <button type="button" className="btn sm secondary" disabled={!c.canMergeKissToSleep} onClick={() => setMerge({ diner: c, from: 'KISS' })}>😘 3 亲吻 → 😴 1 哄睡</button>
                 </div>
               </div>
             ))}
