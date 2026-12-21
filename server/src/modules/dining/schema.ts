@@ -13,9 +13,13 @@ const nullableText = (max: number) => z.preprocess(
 const flag = z.preprocess((v) => v === 'true' ? '1' : v === 'false' ? '0' : v, z.enum(['1', '0']).optional());
 
 /** 金额（元）：非负、最多 2 位小数的有限数；空串/缺省视为没填 */
+/** 元 / 分的安全上限：costCents <= 1_000_000_000，绝不溢出 32 位有符号整数（Prisma Int） */
+export const YUAN_MAX = 10_000_000;
+
+/** 金额（元）：非负、最多 2 位小数的有限数；空串/缺省视为没填 */
 export const costYuan = z.preprocess(
   (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? null : v),
-  z.number().finite().nonnegative().refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, { message: '金额最多 2 位小数' }).nullable(),
+  z.number().finite().min(0, '金额不能是负数').max(YUAN_MAX, `金额最多 ${YUAN_MAX} 元`).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, { message: '金额最多 2 位小数' }).nullable(),
 );
 
 /** GET /dining/restaurants?dish=&cuisine=&q=&favoriteOnly=1 */
@@ -29,7 +33,7 @@ export const listRestaurantsQuerySchema = z.object({
 const dishInput = z.object({
   name: name('招牌菜名'),
   isMustOrder: z.boolean().default(true),
-  priceYuan: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  priceYuan: z.number().int().min(0).max(YUAN_MAX).nullable().default(null),
   note: nullableText(200),
   photoUrl: nullableText(500),
 }).strict();
@@ -39,7 +43,7 @@ export const createRestaurantSchema = z.object({
   name: name('餐厅名'),
   cuisine: z.string().trim().min(1).max(NAME_MAX).default('其他'),
   area: nullableText(NAME_MAX),
-  avgPriceYuan: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  avgPriceYuan: z.number().int().min(0).max(YUAN_MAX).nullable().default(null),
   rating: z.number().int().min(1).max(5).default(5),
   isFavorite: z.boolean().default(false),
   coverUrl: nullableText(500),
@@ -48,7 +52,7 @@ export const createRestaurantSchema = z.object({
 }).strict();
 
 /** PATCH /dining/restaurants/:id（餐厅各字段可选，dishes 另走招牌菜接口） */
-export const updateRestaurantSchema = createRestaurantSchema.partial();
+export const updateRestaurantSchema = createRestaurantSchema.omit({ dishes: true }).partial().strict();
 
 /** POST /dining/restaurants/:id/dishes */
 export const createDishSchema = dishInput;

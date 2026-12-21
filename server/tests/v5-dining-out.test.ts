@@ -197,6 +197,45 @@ describe('v5 出去吃', () => {
     expect((await records('', t)).summary.visitCount).toBe(0);
   });
 
+  it('改记录切换餐厅落库（同厨房成功 / 跨厨房 404 / 记录不动）', async () => {
+    const before = (await records('?month=ALL', chef.token)).days.flatMap((d: any) => d.records).find((r: any) => r.restaurantId === A.id);
+    expect(before).toBeTruthy();
+    // 同厨房：从店 A 切到店 C，餐厅快照信息跟着变
+    const okRes = await h.call('PATCH', `${REC}/${before.id}`, diner.token, { restaurantId: C.id });
+    expect(okRes.statusCode, okRes.body).toBe(200);
+    expect(okRes.json().data.record).toMatchObject({ id: before.id, restaurantId: C.id, restaurantName: '全聚德', cuisine: '京菜', area: '前门' });
+    expect((await h.prisma.diningOutRecord.findUnique({ where: { id: before.id } }))?.restaurantId).toBe(C.id);
+    // 跨厨房：切到厨房 B 的店 → 404，记录仍挂在店 C
+    const bShop = (await list('', chefB.token)).restaurants.find((r: any) => r.name === 'B 的店');
+    expectError(await h.call('PATCH', `${REC}/${before.id}`, diner.token, { restaurantId: bShop.id }), 404, 'NOT_FOUND');
+    expect((await h.prisma.diningOutRecord.findUnique({ where: { id: before.id } }))?.restaurantId).toBe(C.id);
+    // 切回店 A，后面的用例沿用原计数
+    expect((await h.call('PATCH', `${REC}/${before.id}`, diner.token, { restaurantId: A.id })).statusCode).toBe(200);
+    expect((await records('?month=ALL', chef.token)).summary.visitCount).toBe(3);
+  });
+
+  it('金额上限：costYuan 超 10_000_000 元 POST / PATCH 一律 400', async () => {
+    expectError(await h.call('POST', REC, diner.token, { restaurantId: A.id, costYuan: 10_000_000.01 }), 400, 'VALIDATION_ERROR');
+    expectError(await h.call('POST', REC, diner.token, { restaurantId: A.id, costYuan: 21_474_836.48 }), 400, 'VALIDATION_ERROR'); // 刚好撑爆 Int32 分
+    expectError(await h.call('POST', REC, diner.token, { restaurantId: A.id, costYuan: Number.MAX_SAFE_INTEGER }), 400, 'VALIDATION_ERROR');
+    const recA = (await records('', chef.token)).days.flatMap((d: any) => d.records)[0];
+    expectError(await h.call('PATCH', `${REC}/${recA.id}`, diner.token, { costYuan: 10_000_001 }), 400, 'VALIDATION_ERROR');
+    expect((await h.prisma.diningOutRecord.findUnique({ where: { id: recA.id } }))?.costCents).toBe(recA.costCents);
+    // 上限本身放行；餐厅 / 招牌菜单价同样设限
+    const cap = await h.call('POST', REC, diner.token, { restaurantId: A.id, visitDate: '2026-10-01', costYuan: 10_000_000 });
+    expect(cap.statusCode, cap.body).toBe(201);
+    expect(cap.json().data.record.costCents).toBe(1_000_000_000);
+    expectError(await create({ name: 'y', avgPriceYuan: 10_000_001 }, chefB.token), 400, 'VALIDATION_ERROR');
+    expectError(await h.call('POST', `${R}/${A.id}/dishes`, diner.token, { name: 'z', priceYuan: 10_000_001 }), 400, 'VALIDATION_ERROR');
+    expect((await h.call('DELETE', `${REC}/${cap.json().data.record.id}`, diner.token)).statusCode).toBe(200);
+  });
+
+  it('改餐厅不收 dishes：传了 400 且餐厅不变', async () => {
+    expectError(await h.call('PATCH', `${R}/${A.id}`, diner.token, { dishes: [{ name: '偷偷加菜' }] }), 400, 'VALIDATION_ERROR');
+    expectError(await h.call('PATCH', `${R}/${A.id}`, diner.token, { note: 'x', foo: 1 }), 400, 'VALIDATION_ERROR');
+    expect((await list('', chef.token)).restaurants.find((x: any) => x.id === A.id).dishes.length).toBe(2);
+  });
+
   it('改餐厅：重名 409、改最爱与评分反映到排序；删餐厅级联', async () => {
     expectError(await h.call('PATCH', `${R}/${C.id}`, diner.token, { name: '蜀大侠' }), 409, 'DUPLICATE_NAME');
     const u = await h.call('PATCH', `${R}/${C.id}`, diner.token, { name: '全聚德', rating: 5, note: '排队久' });

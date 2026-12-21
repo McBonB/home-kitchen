@@ -98,8 +98,9 @@ async function assertPayer(tx: Tx, kitchenId: string, payerUserId: string | null
 }
 
 /** 把请求字段翻成落库字段（只含传了的）。 */
-function recordData(body: UpdateRecordInput): Prisma.DiningOutRecordUpdateInput {
-  const data: Prisma.DiningOutRecordUpdateInput = {};
+function recordData(body: UpdateRecordInput): Prisma.DiningOutRecordUncheckedUpdateInput {
+  const data: Prisma.DiningOutRecordUncheckedUpdateInput = {};
+  if (body.restaurantId !== undefined) data.restaurantId = body.restaurantId;
   if (body.visitDate !== undefined) data.visitDate = body.visitDate;
   if (body.orderedDishes !== undefined) data.orderedDishes = JSON.stringify(normalizeOrderedDishes(body.orderedDishes));
   if (body.costYuan !== undefined) data.costCents = body.costYuan === null ? null : Math.round(body.costYuan * 100);

@@ -162,17 +162,16 @@ export async function createRestaurant(prisma: PrismaClient, auth: Auth, body: C
 }
 
 export async function updateRestaurant(prisma: PrismaClient, auth: Auth, id: string, body: UpdateRestaurantInput) {
-  const { dishes: _dishesNotEditableHere, ...patch } = body;
   const data: Prisma.RestaurantUpdateInput = {};
-  const newName = patch.name?.trim();
+  const newName = body.name?.trim();
   if (newName !== undefined) data.name = newName;
-  if (patch.cuisine !== undefined) data.cuisine = patch.cuisine;
-  if (patch.area !== undefined) data.area = patch.area;
-  if (patch.avgPriceYuan !== undefined) data.avgPriceYuan = patch.avgPriceYuan;
-  if (patch.rating !== undefined) data.rating = patch.rating;
-  if (patch.isFavorite !== undefined) data.isFavorite = patch.isFavorite;
-  if (patch.coverUrl !== undefined) data.coverUrl = patch.coverUrl;
-  if (patch.note !== undefined) data.note = patch.note;
+  if (body.cuisine !== undefined) data.cuisine = body.cuisine;
+  if (body.area !== undefined) data.area = body.area;
+  if (body.avgPriceYuan !== undefined) data.avgPriceYuan = body.avgPriceYuan;
+  if (body.rating !== undefined) data.rating = body.rating;
+  if (body.isFavorite !== undefined) data.isFavorite = body.isFavorite;
+  if (body.coverUrl !== undefined) data.coverUrl = body.coverUrl;
+  if (body.note !== undefined) data.note = body.note;
   try {
     const restaurant = await prisma.$transaction(async (tx) => {
       const cur = await ownedRestaurant(tx, auth.kitchenId, id);
