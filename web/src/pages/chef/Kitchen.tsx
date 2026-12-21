@@ -63,6 +63,7 @@ export function ChefKitchenPage() {
           <button type="button" className="quick" onClick={() => navigate('/chef/ingredients')}><span>🥬</span>原材料字典</button>
           <button type="button" className="quick" onClick={() => navigate('/chef/rewards')}><span>🎁</span>奖励商店</button>
           <button type="button" className="quick" onClick={() => navigate('/chef/settings')}><span>⚙️</span>小馆设置</button>
+          <button type="button" className="quick" onClick={() => navigate('/dining')}><span>🍜</span>出去吃</button>
           <button type="button" className="quick" disabled={switchBusy} onClick={toDiner}><span>😋</span>切回食客视角</button>
         </div>
 
