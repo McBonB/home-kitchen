@@ -1,6 +1,21 @@
 # 更新日志
 
-> 版本号与发版由主幕僚定；`1.0.0` 为 `v1`（PR #2–#5），`2.0.0` 为 `v2`（PR #6–#7），`3.0.0` 为 `v3`（PR #8–#9），`4.0.0` 为 `v4` 手机 H5/PWA 版（PR #10–#11）全量收官版本。
+> 版本号与发版由主幕僚定；`1.0.0` 为 `v1`（PR #2–#5），`2.0.0` 为 `v2`（PR #6–#7），`3.0.0` 为 `v3`（PR #8–#9），`4.0.0` 为 `v4` 手机 H5/PWA 版（PR #10–#11），`5.0.0` 为 `v5` 「出去吃」与冰箱自然日一键整理 H5 测试版（PR #12–#14，待用户在 H5 测试环境实测回复后再同步微信小程序）。
+
+## [5.0.0] - 2026-12-21
+
+### 新增
+- **冰箱东八区自然日保质期对齐与「🧹 一键整理冰箱」**（PR #12）：
+  - Prisma 迁移 `0002_v5_fridge_tidy_dining`：`InventoryBatch` 新增 `tidiedAt`，新增 `Restaurant`、`RestaurantDish`、`DiningOutRecord` 3 张带 `kitchenId` 隔离的实体表；
+  - `server/src/lib/time.ts` 新增东八区自然日工具 `isValidDateKey`、`addShanghaiDays`、`shanghaiDayDiff`、`shanghaiShelfLifeExpiresAt`、`calcExpiredDays`、`calcDaysLeft`；手工入库与买菜一键入库未传显式 `expiresAt` 时默认对齐东八区自然日 00:00 到期边界；
+  - 新增 `GET /api/v1/inventory/fridge-status`（食客与大厨均可调，实时统计待整理过期批次与今/明到期临期食材）与 `POST /api/v1/inventory/tidy`（单事务幂等一键整理，已 sweep 批次不重记损耗日志，绝不误伤未过期好菜，强带 `kitchenId` 隔离）。
+- **「出去吃」宝藏餐厅、招牌菜反筛与自然日轻量记录后端**（PR #13）：
+  - 新增 `/api/v1/dining/{restaurants,dishes,records}` 全套接口（食客与大厨平等读写，强带 `kitchenId` 隔离），支持按招牌菜名反筛餐厅并高亮 `matchedDishes[]`、聚合全厨房 `popularDishes[]` 热门招牌菜胶囊、自然月/全量外出记录与整数分 `costCents` 精确汇总（严格防非法公历日与 Int32 溢出），删除招牌菜保留历史就餐快照；
+  - `server/src/lib/catalog.ts` `PRIVATE_TABLES` 纳入新增 3 张 `dining` 表，防止私人餐厅与消费记录误入公开 Git 目录库。
+- **H5/PWA「出去吃」第 5 Tab、大厨入口与三处冰箱联动**（PR #14）：
+  - 食客端底部升级为 5 Tab（`点菜 / 出去吃 / 订单 / 打卡 / 我的`），大厨端 `厨房` 快捷区新增 `🍜 出去吃` 入口直达 `/dining` 且保留大厨身份；
+  - 新增 `DiningOut` 单页双视图（「🏪 宝藏餐厅」菜品反筛/热门胶囊/菜系/最爱/🎲 随机挑一家/餐厅与招牌菜弹层 + 「📅 自然日记录」自然月切换/汇总/按自然日分组时间轴/禁选未来日期）；
+  - 新增可复用 `FridgeAlertBanner`，在「点菜」「出去吃」「仓库」三处联动提示已过期食材并支持「🧹 一键整理冰箱」，同步修复 `Warehouse.tsx` `CRITICAL` 高危红牌配色并升级自然日倒计时展示。
 
 ## [4.0.0] - 2026-12-19
 
