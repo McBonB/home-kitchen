@@ -41,7 +41,7 @@ export async function importCatalogTo(prisma: PrismaClient, kitchenId: string, s
 
 /**
  * 从运行库读出干净菜单与食材库 → 写 data/catalog.json + data/catalog.db。
- * catalog.db 是全新空库（只跑迁移建 22 张空表）再只写目录表，私人表天然 0 行；导出后二次校验并确保无 -wal/-shm。
+ * catalog.db 是全新空库（只跑迁移建 25 张空表）再只写目录表，私人表天然 0 行；导出后二次校验并确保无 -wal/-shm。
  */
 export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): Promise<Catalog> {
   let catalog: Catalog;
@@ -66,7 +66,7 @@ export async function exportCatalog(prisma: PrismaClient, kitchenId?: string): P
   }
   fs.writeFileSync(paths.json, JSON.stringify(catalog, null, 2) + '\n');
 
-  // 全新空库：只在这里跑迁移建 22 张空表，再只写目录表；不开 WAL（产物保持 DELETE 日志模式、字节稳定）
+  // 全新空库：只在这里跑迁移建 25 张空表，再只写目录表；不开 WAL（产物保持 DELETE 日志模式、字节稳定）
   for (const suffix of ['', '-wal', '-shm']) fs.rmSync(paths.db + suffix, { force: true });
   migrateDeploy(paths.dbUrl);
   const cat = await createPrisma({ url: paths.dbUrl, migrate: false, pragmas: false });

@@ -45,7 +45,7 @@ export const CATALOG_TABLES = ['Category', 'Ingredient', 'Dish', 'DishIngredient
 export const PRIVATE_TABLES = [
   'User', 'KitchenMember', 'Order', 'OrderItem', 'CustomerBill', 'BillConversion', 'CoinTransaction',
   'DailyCoinClaim', 'Review', 'RewardItem', 'RewardRedemption', 'NotificationLog', 'InventoryBatch',
-  'InventoryLog', 'ShoppingItem', 'DishWish',
+  'InventoryLog', 'ShoppingItem', 'DishWish', 'Restaurant', 'RestaurantDish', 'DiningOutRecord',
 ] as const;
 
 export function loadCatalog(file: string = catalogPaths().json): Catalog {
