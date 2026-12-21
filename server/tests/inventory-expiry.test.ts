@@ -9,6 +9,7 @@ import { buildApp } from '../src/app';
 import { signToken } from '../src/lib/jwt';
 import { getActiveInventoryMap } from '../src/modules/inventory/service';
 import { runExpirySweep } from '../src/jobs/expiry-job';
+import { shanghaiShelfLifeExpiresAt } from '../src/lib/time';
 
 const PASSCODE = 'verify-local-passcode';
 const DAY = 86_400_000;
@@ -295,17 +296,17 @@ describe('手工入库、盘点、报废与调料三态', () => {
     expect(r.statusCode, r.body).toBe(200);
     const b = r.json().data.batch;
     expect(b).toMatchObject({ kitchenId: A, ingredientId: ingSolo.id, initialQty: 2.5, remainingQty: 2.5, status: 'ACTIVE' });
+    // v5：默认保质期按东八区自然日对齐 = 入库当天 + 7 天的东八区 00:00（不再是从此刻起满 7×24h）
+    expect(new Date(b.expiresAt).getTime()).toBe(shanghaiShelfLifeExpiresAt(new Date(before), 7).getTime());
     const days = (new Date(b.expiresAt).getTime() - before) / DAY;
-    expect(days).toBeGreaterThan(6.99);
-    expect(days).toBeLessThan(7.01);
+    expect(days).toBeGreaterThan(6);
+    expect(days).toBeLessThanOrEqual(7);
     const logs = await prisma.inventoryLog.findMany({ where: { batchId: b.id } });
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ kitchenId: A, ingredientId: ingSolo.id, deltaQty: 2.5, reason: 'MANUAL_IN', operatorId: chefA.user.id, note: '早上买的' });
 
     const r2 = await app.inject({ method: 'POST', url: '/api/v1/inventory/batches', headers: auth(chefA.token), payload: { ingredientId: ingSolo.id, qty: 1, shelfLifeDays: 3 } });
-    const days2 = (new Date(r2.json().data.batch.expiresAt).getTime() - before) / DAY;
-    expect(days2).toBeGreaterThan(2.99);
-    expect(days2).toBeLessThan(3.01);
+    expect(new Date(r2.json().data.batch.expiresAt).getTime()).toBe(shanghaiShelfLifeExpiresAt(new Date(before), 3).getTime());
     const r3 = await app.inject({ method: 'POST', url: '/api/v1/inventory/batches', headers: auth(chefA.token), payload: { ingredientId: ingSolo.id, qty: 1, expiresAt: at(new Date(before), 2 * DAY), purchasedAt: at(new Date(before), -HOUR) } });
     expect(r3.statusCode, r3.body).toBe(200);
     expect(new Date(r3.json().data.batch.expiresAt).getTime()).toBe(before + 2 * DAY);
