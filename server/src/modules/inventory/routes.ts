@@ -1,9 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import { AppError, ok } from '../../lib/errors';
-import { requireRole } from '../../plugins/auth';
+import { shanghaiShelfLifeExpiresAt } from '../../lib/time';
+import { requireAuth, requireRole } from '../../plugins/auth';
 import { getActiveInventoryMap, linkedIngredientIds } from './service';
 import { createBatchSchema, listInventorySchema, listLogsSchema, updateBatchSchema, updateStockStatusSchema } from './schema';
+import { fridgeStatus, tidyFridge } from './fridge';
+import { tidySchema } from './fridge-schema';
 
 const DAY_MS = 86_400_000;
 const ZONE_LABEL: Record<string, string> = { FRIDGE: '冷藏', FREEZER: '冷冻', PANTRY: '室温', SEASONING: '调料' };
@@ -31,7 +34,7 @@ function roundQty(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-/** 仓库：所有接口强带 req.auth.kitchenId 隔离，且只对大厨开放。 */
+/** 仓库：所有接口强带 req.auth.kitchenId 隔离；库存读写只对大厨开放，冰箱状态与一键整理食客也可用。 */
 export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClient }): void {
   const prisma = opts.prisma;
 
@@ -116,7 +119,8 @@ export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClie
     if (ingredient.trackingMode !== 'BATCH') throw AppError.validation('该食材按常备状态管理，不能按批次入库');
 
     const now = new Date();
-    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : new Date(now.getTime() + (body.shelfLifeDays ?? ingredient.defaultShelfLifeDays) * DAY_MS);
+    // 未显式传 expiresAt：按东八区自然日对齐（入库日算第 1 天，N 天后的 00:00 到期）；显式传则原样使用
+    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : shanghaiShelfLifeExpiresAt(now, body.shelfLifeDays ?? ingredient.defaultShelfLifeDays);
     if (Number.isNaN(expiresAt.getTime())) throw AppError.validation('expiresAt 不合法');
     if (expiresAt.getTime() <= now.getTime()) throw AppError.validation('保质期已过，不能入库');
 
@@ -189,6 +193,17 @@ export function inventoryRoutes(app: FastifyInstance, opts: { prisma: PrismaClie
     if (ingredient.trackingMode !== 'STATUS') throw AppError.validation('该食材按批次保质期管理，请盘点批次余量');
     const updated = await prisma.ingredient.update({ where: { id: ingredient.id }, data: { stockStatus: body.stockStatus }, select: { id: true, stockStatus: true } });
     return ok({ ingredient: updated });
+  });
+
+  /** 冰箱自然日状态：已过期待整理明细（含过期天数）与临期食材。食客与大厨均可查看，强带 kitchenId。 */
+  app.get('/inventory/fridge-status', { preHandler: requireAuth }, async (req) => {
+    return ok(await fridgeStatus(prisma, req.auth!.kitchenId, new Date()));
+  });
+
+  /** 一键整理冰箱：只清本厨房已过期批次，不碰任何未过期好菜；幂等，已自动销毁的不重复写日志。 */
+  app.post('/inventory/tidy', { preHandler: requireAuth }, async (req) => {
+    const body = tidySchema.parse(req.body ?? {});
+    return ok(await tidyFridge(prisma, req.auth!.kitchenId, req.auth!.userId, new Date(), body.batchIds));
   });
 
   /** 出入库与过期损耗日志（createdAt DESC）。 */
