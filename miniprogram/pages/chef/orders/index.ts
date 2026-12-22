@@ -123,6 +123,8 @@ Page({
     buyLock: '',
     // 阶段 2：临时加菜
     addOpen: false,
+    /** 加菜草稿绑定的订单：提交时必须仍等于 activeId，防止 A 单草稿写进 B 单 */
+    addOrderId: '',
     menuDishes: [] as AddDish[],
     addCount: 0,
     addSubmitting: false,
@@ -164,6 +166,7 @@ Page({
       const live = all.filter((o) => o.status in STAGE_RANK).sort((a, b) => STAGE_RANK[a.status as Stage] - STAGE_RANK[b.status as Stage] || a.createdAt.localeCompare(b.createdAt));
       const prev = this.data.activeId;
       const activeId = live.some((o) => o.id === prev) ? prev : (live[0]?.id ?? '');
+      if (prev && activeId !== prev) this.resetOrderModals(); // 自动换单：旧单的弹层与加菜草稿一律作废
       if (prev && prev !== activeId && !live.some((o) => o.id === prev)) this.clearChecks(prev); // 这单已上菜 / 取消：顺手清掉勾选缓存
       this.setData({
         segs: [
@@ -251,8 +254,15 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!id || id === this.data.activeId || this.data.advancing) return;
     this._activeSeq++; // 旧单在途回包立即作废
-    this.setData({ activeId: id, ...this.emptyActive(), addOpen: false, praiseOpen: false, fifoOpen: false, fifoSubmitting: false, fifoAllSkipped: false, activeLoading: true });
+    this.setData({ activeId: id, ...this.emptyActive(), fifoSubmitting: false, fifoAllSkipped: false, activeLoading: true, ...this.orderModalsReset() });
     void this.loadWorkbench(this._orders.find((o) => o.id === id) ?? null);
+  },
+  /** 依附于当前订单的弹层与草稿的空状态（手动切单 / 自动换单 / 加菜关闭与失配时统一用） */
+  orderModalsReset() {
+    return { praiseOpen: false, fifoOpen: false, addOpen: false, addOrderId: '', menuDishes: [] as AddDish[], addCount: 0 };
+  },
+  resetOrderModals() {
+    this.setData(this.orderModalsReset());
   },
 
   // ---------- 阶段 1 → 2：接单；阶段 2 → 3：开始做菜（不弹实耗确认） ----------
@@ -308,10 +318,12 @@ Page({
   // ---------- 阶段 2：临时加道菜（0 自由文本：步进器 + 预设口味） ----------
   async onOpenAdd() {
     if (this.data.addOpen || !this.canOperate()) return;
-    this.setData({ addOpen: true });
-    if (this.data.menuDishes.length) return;
+    const orderId = this.data.activeId;
+    // 每次打开都从空草稿开始，并记下绑定单；上一单 / 上一轮的勾选不带进来
+    this.setData({ addOpen: true, addOrderId: orderId, menuDishes: [], addCount: 0 });
     try {
       const m = await api.menu();
+      if (!this.data.addOpen || this.data.addOrderId !== orderId) return; // 菜单回包前已关掉或换了单：丢弃
       this.setData({ menuDishes: m.dishes.filter((d: MenuDish) => d.isActive).map((d) => ({ id: d.id, name: d.name, coverUrl: d.coverUrl, quantity: 0, tasteChips: (d.tasteOptions ?? []).map((tag) => ({ tag, on: false })) })) });
     } catch {
       /* handled */
@@ -335,9 +347,16 @@ Page({
     this.patchDish(id, (d) => ({ ...d, tasteChips: d.tasteChips.map((c) => (c.tag === tag ? { ...c, on: !c.on } : c)) }));
   },
   onAddClose() {
-    if (!this.data.addSubmitting) this.setData({ addOpen: false });
+    if (this.data.addSubmitting) return;
+    this.setData({ addOpen: false, addOrderId: '', menuDishes: [], addCount: 0 });
   },
   async onAddSubmit() {
+    // 草稿必须仍属于当前显示的这一单；对不上（切过单 / 没开过弹窗）就把草稿整个作废，绝不写到别的单上
+    const targetOrderId = this.data.addOrderId;
+    if (!targetOrderId || targetOrderId !== this.data.activeId || this.data.active?.id !== targetOrderId) {
+      this.resetOrderModals();
+      return;
+    }
     if (this.data.addSubmitting || !this.canOperate()) return; // 加载态守卫 + 防连点
     const items = this.data.menuDishes.filter((d) => d.quantity > 0).map((d) => ({ dishId: d.id, quantity: d.quantity, tasteTags: d.tasteChips.filter((c) => c.on).map((c) => c.tag) }));
     const bad = addItemsError(items);
@@ -347,8 +366,8 @@ Page({
     }
     this.setData({ addSubmitting: true });
     try {
-      await v104.addOrderItems(this.data.activeId, items);
-      this.setData({ addOpen: false, menuDishes: this.data.menuDishes.map((d) => ({ ...d, quantity: 0, tasteChips: d.tasteChips.map((c) => ({ ...c, on: false })) })), addCount: 0 });
+      await v104.addOrderItems(targetOrderId, items);
+      this.setData({ addOpen: false, addOrderId: '', menuDishes: [], addCount: 0 });
       wx.showToast({ title: `已加 ${items.length} 道菜`, icon: 'success' });
       await this.refresh();
     } catch {

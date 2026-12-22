@@ -407,35 +407,99 @@ describe('mp-22 返工第 2 轮：切单竞态 / 步骤图 URL / 加菜上限', 
     const chips = (n: number) => Array.from({ length: n }, (_, i) => ({ tag: `口味${i}`, on: true }));
     const dish = (i: string, quantity: number, tags = 0) => ({ id: i, name: `菜${i}`, coverUrl: null, quantity, tasteChips: chips(tags) });
     // 单项 21
-    page.setData({ menuDishes: [dish('a', 21)] });
+    page.setData({ addOrderId: 'r1', menuDishes: [dish('a', 21)] });
     await page.onAddSubmit();
     expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenLastCalledWith({ title: '每道菜一次最多加 20 份', icon: 'none' });
     // 0 份（非正整数）
-    page.setData({ menuDishes: [dish('a', 0)] });
+    page.setData({ addOrderId: 'r1', menuDishes: [dish('a', 0)] });
     await page.onAddSubmit();
     expect(showToast).toHaveBeenLastCalledWith({ title: '先选要加的菜和份数', icon: 'none' });
     // 21 项
-    page.setData({ menuDishes: Array.from({ length: 21 }, (_, i) => dish(String(i), 1)) });
+    page.setData({ addOrderId: 'r1', menuDishes: Array.from({ length: 21 }, (_, i) => dish(String(i), 1)) });
     await page.onAddSubmit();
     expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenLastCalledWith({ title: '一次最多加 20 道菜', icon: 'none' });
     // 20 项正好放行
-    page.setData({ menuDishes: Array.from({ length: 20 }, (_, i) => dish(String(i), 1)) });
+    page.setData({ addOrderId: 'r1', menuDishes: Array.from({ length: 20 }, (_, i) => dish(String(i), 1)) });
     await page.onAddSubmit();
     expect(calls.addOrderItems).toHaveBeenCalledTimes(2);
     await tick();
     // 6 个口味
-    page.setData({ menuDishes: [dish('a', 1, 6)] });
+    page.setData({ addOrderId: 'r1', menuDishes: [dish('a', 1, 6)] });
     await page.onAddSubmit();
     expect(calls.addOrderItems).toHaveBeenCalledTimes(2);
     expect(showToast).toHaveBeenLastCalledWith({ title: '每道菜最多选 5 个口味', icon: 'none' });
-    page.setData({ menuDishes: [dish('a', 1, 5)] });
+    page.setData({ addOrderId: 'r1', menuDishes: [dish('a', 1, 5)] });
     await page.onAddSubmit();
     expect(calls.addOrderItems).toHaveBeenCalledTimes(3);
     const wxml = readFileSync(MP('pages/chef/orders/index.wxml'), 'utf8');
     expect(wxml).toContain('加载本单详情中…');
     expect(wxml).toContain("item.quantity >= 20 ? 'off'");
+  });
+});
+
+describe('mp-22 返工第 3 轮：切单 / 自动换单隔离加菜草稿', () => {
+  it('⑪ 手动切单：A 单加菜弹窗里选好 2 份，切到 B 单后弹窗关闭、草稿清空；强行提交 0 次调用 addOrderItems；回到 A 单重新打开是空草稿且仍提交到 A', async () => {
+    installBackend([order('rA', 'PREPARING', '2026-12-18T02:00:00.000Z'), order('rB', 'PREPARING', '2026-12-18T02:30:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data.activeId).toBe('rA');
+    page.onOpenAdd();
+    await tick();
+    page.onAddPlus(ev({ id: 'd9' }));
+    page.onAddPlus(ev({ id: 'd9' }));
+    expect(page.data).toMatchObject({ addOpen: true, addCount: 2, addOrderId: 'rA', activeId: 'rA' });
+    page.onSwitchActive(ev({ id: 'rB' }));
+    expect(page.data).toMatchObject({ activeId: 'rB', addOpen: false, addOrderId: '', addCount: 0, praiseOpen: false, fifoOpen: false });
+    expect(page.data.menuDishes).toEqual([]);
+    vi.clearAllMocks();
+    await tick();
+    expect(page.data).toMatchObject({ activeId: 'rB', activeLoading: false }); // B 单详情已就位，只剩草稿失配这一道防线
+    page.onAddPlus(ev({ id: 'd9' })); // 草稿已空，步进器无从下手
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(0);
+    page.onSwitchActive(ev({ id: 'rA' }));
+    await tick();
+    page.onOpenAdd();
+    await tick();
+    expect(page.data).toMatchObject({ addOpen: true, addCount: 0, addOrderId: 'rA' });
+    expect(page.data.menuDishes.map((d: any) => d.quantity)).toEqual([0]); // 上一轮 2 份不带进来
+    page.onAddPlus(ev({ id: 'd9' }));
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
+    expect(calls.addOrderItems).toHaveBeenCalledWith('rA', [{ dishId: 'd9', quantity: 1, tasteTags: [] }]);
+    expect(page.data).toMatchObject({ addOpen: false, addOrderId: '', addCount: 0, menuDishes: [] });
+  });
+
+  it('⑫ 自动换单：A 单加菜弹窗选好菜，refresh 后 A 已不在进行中而自动换到 B → 弹窗关、草稿空；强行提交 0 次调用 addOrderItems；同一单 refresh 不动草稿，手动关掉后同样提交不了', async () => {
+    const byId = installBackend([order('rA', 'PREPARING', '2026-12-18T02:00:00.000Z'), order('rB', 'PREPARING', '2026-12-18T02:30:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data.activeId).toBe('rA');
+    page.onOpenAdd();
+    await tick();
+    page.onAddPlus(ev({ id: 'd9' }));
+    expect(page.data).toMatchObject({ addOpen: true, addCount: 1, addOrderId: 'rA' });
+    byId.get('rA')!.status = 'SERVED'; // 别处（订单详情页 / 另一台设备）把 A 单上菜了
+    await page.refresh();
+    expect(page.data).toMatchObject({ activeId: 'rB', stage: 'PREPARING', addOpen: false, addOrderId: '', addCount: 0 });
+    expect(page.data.menuDishes).toEqual([]);
+    vi.clearAllMocks();
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(0); // A 的草稿绝不写进 B
+    page.onOpenAdd();
+    await tick();
+    page.onAddPlus(ev({ id: 'd9' }));
+    await page.refresh();
+    expect(page.data).toMatchObject({ activeId: 'rB', addOpen: true, addOrderId: 'rB', addCount: 1 });
+    page.onAddClose();
+    expect(page.data).toMatchObject({ addOpen: false, addOrderId: '', addCount: 0, menuDishes: [] });
+    page.onAddPlus(ev({ id: 'd9' }));
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(0);
   });
 });
 
