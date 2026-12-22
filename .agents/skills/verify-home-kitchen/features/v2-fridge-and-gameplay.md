@@ -10,7 +10,7 @@
 | # | 形态 × 入口 | 怎么判断成了 |
 |---|---|---|
 | 1 | 净缺口清单：小程序「买菜」Tab → `GET /shopping-list` | 汇总 `PENDING/PREPARING 且 inventoryDeducted=false` 订单的配料需求 − 有效余量（过期批次不抵扣），只列 `netMissingQty > 0` 的 BATCH 食材，带 `iconKey/imageUrl/unit/defaultShelfLifeDays`；并入 `LOW/OUT` 常备调料与 `MANUAL` 手加杂项；每行有原材料图示 |
-| 2 | 手加 / 删杂项：`POST /shopping-list/items`、`DELETE /shopping-list/items/:id` | `neededQty` 默认 1 且 >0；`ingredientId` 不属于本厨房 → `404`；删别人的 / 别厨房的 → `404` |
+| 2 | 手加 / 删杂项（mp-21 起小程序无「手加」按钮，接口与 H5 照旧）：`POST /shopping-list/items`、`DELETE /shopping-list/items/:id` | `neededQty` 默认 1 且 >0；`ingredientId` 不属于本厨房 → `404`；删别人的 / 别厨房的 → `404` |
 | 3 | 一键入库：勾选后 `POST /shopping-list/checkout` | 至少 1 项否则 `400 VALIDATION_ERROR`；按 `actualBoughtQty`（缺 1 买 4 入 4）与 `shelfLifeDays` 单事务建 `ACTIVE` 批次 + `InventoryLog(PURCHASE_IN, deltaQty=+实买, operatorId)`；调料复位 `SUFFICIENT`；杂项 `BOUGHT`；回包 `list.deficitItems` 缺口归 0；STATUS 调料放 `batchItems` / BATCH 食材放 `seasoningIngredientIds` → `400`；跨厨房 id → `404` |
 | 4 | FIFO 扣库：小程序订单详情「开火 / 开饭啦」→ 弹实耗确认 → `PATCH /orders/:id/status` `{ status, deductInventory: true, consumptions? }` | 仅 `COOKING/SERVED` 可扣；按 `expiresAt ASC, purchasedAt ASC, id ASC` 跨批扣，扣空批次 `DEPLETED`，每批 1 条 `ORDER_DEDUCT`（带 `orderId/operatorId`）；`consumptions[].qty=0` = 跳过；`consumptions` 里出现非本单配料 → `400` |
 | 5 | 防重扣：同一订单再传 `deductInventory: true` | `409 INVENTORY_ALREADY_DEDUCTED`，不再写日志（原子条件更新 `inventoryDeducted=false→true` 抢占，并发两次只成功一个）；不传 `deductInventory` 的状态推进完全不碰库存 |
@@ -30,7 +30,7 @@
 
 - 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`。
 - 拿 token：`POST /auth/wx-login {"code":"chef-x"}` → `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。开两个 `code` 分别做大厨与食客。
-- 小程序：微信开发者工具导入 `miniprogram/`，接口地址改 `http://127.0.0.1:<PORT>/api/v1`；大厨 5 Tab 里的「买菜」「接单」「厨房 → 小馆设置」，食客「点菜」顶部横幅 / 急救区 / 🎲 入口。
+- 小程序：微信开发者工具导入 `miniprogram/`（mp-21 起入驻页「接口地址」修改框已移除，接口固定生产域名，本地联调办法见 `ordering-and-bills.md`「怎么到这里」）；大厨 5 Tab 里的「买菜」「接单」「厨房 → 小馆设置」，食客「点菜」顶部横幅 / 急救区 / 🎲 入口。
 
 ## 怎么操作
 
@@ -48,7 +48,7 @@ $S start && $S doctor      # doctor 自动跑 fac-check（含 v2-fridge-shopping
 5. **盲盒**（第 12 行）：食客 `POST /blindbox/draw {"slots":["MEAT","VEGGIE","SOUP"]}` → `dishes` 3 道且 `slotResults[].dishId` 不重复；带上一轮某道 `"lockedDishIds":["<id>"]` 再抽 → 它仍在对应槽位且 `locked:true`；`{"mode":"CLEAR_FRIDGE"}` → `fridgeMatchSummary.expiringDishCount` 优先命中急救区里的菜。
 6. **越权**（第 16 行）：用食客 token 打 `GET /shopping-list`、`PATCH /kitchen/chef-status`、`PATCH /kitchen/settings/v2` → 403；无 token 打 `POST /blindbox/draw` → 401。
 
-小程序（真机 / 开发者工具）：大厨「买菜」Tab 改实买数量与保质天数 → 勾选 → 「采购完成一键入库」（连点只发 1 次）；订单详情点「开火」先弹实耗确认，可改数量 / 跳过，确认后按钮区出现「已扣过库」；接单台顶部三态条切换并写备注；小馆设置里选急救区模式与播报时间；食客点菜页顶部营业牌横幅、🔥 横滑区一键加购、🎲 盲盒摇号后「全部加购」回到点菜页购物车。
+小程序（真机 / 开发者工具）：大厨「买菜」Tab 改实买数量与保质天数 → 勾选 → 「采购完成一键入库」（连点只发 1 次）；订单详情点「开火」先弹实耗确认，可改数量 / 跳过，确认后按钮区出现「已扣过库」；接单台顶部三态条一键切换（mp-21 起小程序无备注手写框，不带 `chefStatusNote`；H5 与接口照旧）；小馆设置里选急救区模式与播报时间；食客点菜页顶部营业牌横幅、🔥 横滑区一键加购、🎲 盲盒摇号后「全部加购」回到点菜页购物车。
 
 ## 容易看错的地方
 

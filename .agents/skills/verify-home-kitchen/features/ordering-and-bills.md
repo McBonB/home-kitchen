@@ -9,6 +9,8 @@ v1-01（底座件）已经盖住的：第 1、2、3 行（drive）；第 4 行�
 
 v1-04（收尾件）已经盖住的（接口半边，均为 Vitest 真 SQLite 集成测试）：第 4 行初始账单生成 + `paymentType` 配额校验 + 超长幂等键 400（`order-triview-notify.test.ts`、`four-pay-bills.test.ts`）；第 5 行加菜/烹饪后拒加菜；第 6 行 `GET /orders/:id/chef-view`（食客 403、已有/缺口精确拆分、过期批次不算可用、调料 LOW 入缺口）；第 7 行接单回填 `creditorChefId`（**FIFO 扣库仍未做，属 v2**）；第 9、10、11、12 行接口半边（含 `403 FORBIDDEN_SELF_BILL_VERIFY`、第三人 `403 FORBIDDEN_ROLE`）；第 13 行跨厨房 404；全链路双人互换 + 双厨房零越权见 `e2e-v1-lifecycle.test.ts`；Webhook 失败重试 2 次落库不阻塞见 `order-triview-notify.test.ts`。小程序页面半边（点菜领币胶囊、订单时间轴、大厨三联动详情页、账单双视角、设置页）**尚未实现/待验**，涉及的小程序行不算走完。
 
+**mp-21 合规收紧（小程序侧）：** 食客端 3 Tab「点菜 · 订单 · 我的」、大厨端 5 Tab；下单 / 改判 / 入库弹窗**无备注框**（提交体不带 `note` / `itemNote` / `remark`），买菜页**无「手加」杂项**，接单台**无营业牌手写框**（不带 `chefStatusNote`）。H5 与后端接口照旧，下表接口标准不变；小程序行按 `v5-mp-compliance.md` 第 5~11 行走。
+
 ## 子功能
 
 | # | 形态 × 入口 | 怎么判断成了 |
@@ -31,7 +33,7 @@ v1-04（收尾件）已经盖住的（接口半边，均为 Vitest 真 SQLite �
 ## 怎么到这里
 
 - 后端：在工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，然后 `drive`。端口在 `_tmp/evidence/server.env` 的 `PORT=`。
-- 小程序：微信开发者工具导入 `miniprogram/`（`project.config.json` 在 `miniprogram/`，TypeScript 由开发者工具编译），在「入驻」页最下方把接口地址改成 `http://127.0.0.1:<PORT>/api/v1` 并保存（存在本地存储，覆盖 `services/api.ts` 的默认 `https://xiaofan.store/api/v1`）；「家庭口令」输入 `verify-local-passcode`，选食客/大厨身份进馆（`start` 写进环境的 `FAMILY_JOIN_PASSCODE`；微信登录走 `DEV_MOCK_WX_LOGIN=true`，不连真微信）。
+- 小程序：微信开发者工具导入 `miniprogram/`（`project.config.json` 在 `miniprogram/`，TypeScript 由开发者工具编译），（**mp-21 起入驻页的「接口地址」修改框已移除**，`services/api.ts` 固定 `https://xiaofan.store/api/v1`；要在小程序里打本地服务，只在开发者工具里临时改 `services/api.ts` 的 `getBaseUrl()` 且**不提交**，或改用 H5 / 直接手打接口）；「家庭口令」输入 `verify-local-passcode`，选食客/大厨身份进馆（`start` 写进环境的 `FAMILY_JOIN_PASSCODE`；微信登录走 `DEV_MOCK_WX_LOGIN=true`，不连真微信）。
 - 拿 token 手打：`POST /auth/wx-login {"code":"任意串"}` → 未入驻回 `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。已入驻用户再打 `wx-login` 直接回 `token`。
 
 ## 怎么操作

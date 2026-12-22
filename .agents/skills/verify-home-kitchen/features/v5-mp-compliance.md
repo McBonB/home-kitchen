@@ -8,8 +8,9 @@
 
 | # | 形态 × 入口 | 怎么判断成了 |
 |---|---|---|
-| 1 | 合规门禁 `node scripts/check-mp-compliance.mjs`（已接 `./scripts/fac-check.sh` miniprogram 块） | 10 项全 `✓`、退出 0：① 0 媒体采集 / 上传 API（`chooseMedia` / `uploadFile` / `startRecord` …）；② 0 图片分享 / 转发（`showShareImageMenu` / `saveImageToPhotosAlbum` / `onShareAppMessage` / `open-type="share"`）；③ 0 `<textarea>`；④ 0 `wx.showModal` 带 `editable`；⑤ `<input>` 只许 `password`（登录口令）或 `type="number"` / `"digit"`；⑥ `.wxml` / `.ts` / `.json` 0 处 non-BMP / ZWJ / 变体选择符与高风险符号（`miniprogram/shared/` 是 `shared/` 的字节级镜像，只查硬性项）；⑦ `.wxml` 0 处 `http://` / `https://` / `xiaofan.store` / 「网页版」导流；⑧ `.wxml` 0 处反引号；⑨ `app.json` `pages` / `tabBar.list` / `usingComponents` / 代码内 `url: '/pages/…'` 全部对应真实文件，`pages/` 下无未登记页面；⑩ `miniprogram/**/*.wxml` 成对标签（`view` / `block` / `scroll-view` / `button` / `text` / `picker` / `template` …）开闭栈平衡，0 未闭合 / 0 多余闭合 |
+| 1 | 合规门禁 `node scripts/check-mp-compliance.mjs`（已接 `./scripts/fac-check.sh` miniprogram 块） | 10 项全 `✓`、退出 0：① 0 媒体采集 / 上传 API（`chooseMedia` / `uploadFile` / `startRecord` …）；② 0 图片分享 / 转发（`showShareImageMenu` / `saveImageToPhotosAlbum` / `onShareAppMessage` / `open-type="share"`）；③ 0 `<textarea>`；④ 0 `wx.showModal` 带 `editable`；⑤ `<input>` 按真实属性名精确判定：只许独立的 `password` 属性（值不是 `false` / `{{false}}` / `0` / `""`）或 `type="number"` / `"digit"` / `"password"` / `"safe-password"`，`placeholder="password"` / `name="password"` **不算**；⑥ `.wxml` / `.ts` / `.js` / `.json` 0 处 non-BMP / ZWJ / 变体选择符与高风险符号（`miniprogram/shared/` 是 `shared/` 的字节级镜像，只查硬性项）；⑦ `.wxml` 0 处 `http://` / `https://` / `xiaofan.store` / 「网页版」导流；⑧ `.wxml` 0 处反引号；⑨ `app.json` `pages` / `tabBar.list` / `usingComponents`（绝对路径按小程序根、相对路径按当前 JSON 目录解析，解析后必须仍在 `miniprogram/` 内） / 代码内 `url: '/pages/…'`（`.ts` 与 `.js`）全部对应真实文件，`pages/` 下无未登记页面；⑩ `miniprogram/**/*.wxml` 成对标签（`view` / `block` / `scroll-view` / `button` / `text` / `picker` / `template` …）开闭栈平衡，0 未闭合 / 0 多余闭合 |
 | 2 | 门禁真能拦：往任一 `.wxml` 塞一个 `<textarea>` 或 `🏠`、往 `.ts` 塞 `wx.uploadFile(`、删掉一个已登记页面的 `.wxml` | 对应项打 `✗` 并列出 `文件:行  片段`，脚本退出 1（`fac-check.sh` 随之 `set -e` 中止）；撤掉后恢复 10/10；往任一 `.wxml` 删掉一个 `</view>` 或在 `pages/*/index.json` 的标题里塞 `🎁` → 第 ⑩ / ⑥ 项 `✗` |
+| 2b | 门禁 3 处曾漏检的反例（`mp-compliance-guards.test.ts` 在 `os.tmpdir()` 隔离沙箱里真跑，不污染工作树）：`<input type="text" placeholder="password" />` / `password="false"`；新增 `utils/leak.js` 写 `wx.uploadFile`；`usingComponents` 指向不存在的相对路径或 `../` 越界 | 每个反例退出 1，且**只有**对应那一项打 `✗`（第 ⑤ / ① / ⑨ 项）；撤掉注入后沙箱 10/10 |
 | 3 | 路由与底部导航 `miniprogram/app.json` + `custom-tab-bar/` | `pages` 14 项、无 `diner/review` / `diner/wish` / `chef/dish-edit` / `chef/ingredient-manage`；`tabBar.list` 4 项（`diner/menu` / `diner/order` / `diner/mine` / `chef/orders`）；食客端 3 Tab「点菜 · 订单 · 我的」、大厨端 5 Tab「接单 · 账单 · 仓库 · 买菜 · 厨房」，Tab 图标是圆底单字（菜 / 单 / 我 / 接 / 账 / 库 / 买 / 厨），无任何 Emoji |
 | 4 | 登录入驻页 `pages/onboarding/index` | 顶部 logo 是本地矢量图 `/assets/brand-logo.svg`（暖橘色带盖小锅，`<image>` 引入）；身份选择是纯文字「食客」「大厨」；**没有**「接口地址（本地联调可改）」卡片；页面唯一 `<input>` 是 `password` 口令框；`services/api.ts` 的 `getBaseUrl()` 固定回 `https://xiaofan.store/api/v1`，无 `setBaseUrl`、无本地覆盖读取 |
 | 5 | 食客点菜 `pages/diner/menu`（`GET /api/v1/menu`、`POST /api/v1/orders`） | 无「许愿池」按钮；选菜弹窗只有份数步进器 + 预设口味标签多选（无单菜备注框）；结算弹窗只有餐次选择 + 支付方式选择（无整单备注框），提交体不带 `note` / `itemNote`；营业牌、急救区、每日领币、盲盒入口照旧 |
@@ -26,7 +27,7 @@
 
 ## 怎么到这里
 
-- 门禁：仓库根 `./scripts/fac-check.sh`，或单跑 `node scripts/check-mp-compliance.mjs`。
+- 门禁：仓库根 `./scripts/fac-check.sh`，或单跑 `node scripts/check-mp-compliance.mjs`；负向反例由 `npm --prefix server run test -- tests/mp-compliance-guards.test.ts` 走。
 - 小程序：微信开发者工具导入 `miniprogram/`（接口地址固定生产域名，页面内不再提供修改入口），冷启动落 `pages/onboarding/index`，输入家庭口令 → 选「食客」或「大厨」→「进馆」。
 
 ## 怎么操作

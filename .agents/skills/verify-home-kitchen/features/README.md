@@ -5,7 +5,7 @@
 
 ## 现在能走的
 
-- [微信小程序个人主体 2.1 纯工具合规版](v5-mp-compliance.md)（mp-21 已落）：删 UGC / 传图 / 小票页面与自由文本输入，10 项合规门禁 `node scripts/check-mp-compliance.mjs` 接进 `./scripts/fac-check.sh`；门禁与保留页面关键行为由 `server/tests/mp-compliance-guards.test.ts` 走，真机 / 审核机渲染待提审后看。
+- [微信小程序个人主体 2.1 纯工具合规版](v5-mp-compliance.md)（mp-21 已落）：删 UGC / 传图 / 小票页面与自由文本输入，10 项合规门禁 `node scripts/check-mp-compliance.mjs` 接进 `./scripts/fac-check.sh`（mp-21 返工 3 升级：扫描 `.js`、`<input>` 按属性名精确判定、`usingComponents` 相对路径与越界校验）；门禁正向 + 3 项隔离沙箱负向守卫与保留页面关键行为由 `server/tests/mp-compliance-guards.test.ts` 走，真机 / 审核机渲染待提审后看。
 
 - [🍜 出去吃（宝藏餐厅 + 招牌菜反筛 + 自然日记录）与冰箱自然日一键整理](v5-dining-out-and-fridge-tidy.md)（v5-01 表结构 + v5-02 出去吃接口已落）：出去吃接口行由 `v5-dining-out.test.ts` 走（餐厅 / 招牌菜 / 外出记录 CRUD、菜品反筛与命中高亮、热门胶囊、月统计、409 重名、400 非法日期金额、404 跨厨房隔离、目录隐私门禁），冰箱自然日接口行由 `v5-fridge-natural-day-tidy.test.ts` 走；H5 页面行等前端件落地后在真服务上用浏览器手机尺寸手打。
 
@@ -18,9 +18,9 @@
 ### v1 主流程
 
 - [点菜 → 接单 → 仓库 → 账单](ordering-and-bills.md)：食客点菜下单、大厨一页三联动接单、保质期仓库、四维支付与顾客账单。v1-01 已落底座（口令入驻、登录墙、`POST /orders` 幂等、状态机、跨厨房 404），其余行等后续件。
-- [菜品 / 菜谱 / 原材料字典 / 图示 / 图片上传](catalog-icons-media.md)：分类、菜品与菜谱 CRUD、下架可见性、原材料字典与自动图标、72 内置图标自匹配、图示单向兜底、Sharp WebP 上传与拒收、多厨房隔离、Git 托管菜单库（v1-02 已落，接口行由 `catalog-media.test.ts` 走，小程序行待开发者工具/真机）。
+- [菜品 / 菜谱 / 原材料字典 / 图示 / 图片上传](catalog-icons-media.md)：分类、菜品与菜谱 CRUD、下架可见性、原材料字典与自动图标、72 内置图标自匹配、图示单向兜底、Sharp WebP 上传与拒收、多厨房隔离、Git 托管菜单库（v1-02 已落，接口行由 `catalog-media.test.ts` 走；管理与传图入口 mp-21 起仅 H5 保留，小程序只剩上架 / 下架与图示）。
 
-- [✨ 许愿池 + 🎁 奖励商店 + 可选微信订阅消息](v3-wish-reward-wxsub.md)（v3-01 已落）：许愿提交 / 一键接招转新菜 / 温柔退回、特权券配置 / 金币兑换（防透支）/ 大厨核销、订阅消息通道静默降级。接口行由 `v3-wish-reward-wxsub.test.ts` 走，小程序行待开发者工具/真机。
+- [✨ 许愿池 + 🎁 奖励商店 + 可选微信订阅消息](v3-wish-reward-wxsub.md)（v3-01 已落）：许愿提交 / 一键接招转新菜 / 温柔退回、特权券配置 / 金币兑换（防透支）/ 大厨核销、订阅消息通道静默降级。接口行由 `v3-wish-reward-wxsub.test.ts` 走；小程序 mp-21 起只留兑换 / 核销 / 上下架，许愿池与特权券表单仅 H5。
 
 ## 还没建文件、改到哪个补哪个
 
