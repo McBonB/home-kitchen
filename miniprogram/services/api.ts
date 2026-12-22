@@ -509,7 +509,7 @@ export const v104 = {
   bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') =>
     request<BillsView & { statuses: string[] }>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
   updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
-  /** v2-02：3:1 合成升级 / 向下拆分 / 收下一部分（仅收账大厨；防自销账由后端 403 兜底） */
+  /** v2-02：3:1 合成升级 / 向下拆分 / 收下一部分（仅大厨视角；防自销账由后端 403 兜底） */
   convertBills: (payload: ConvertBillsPayload) => request<ConvertBillsResult>('/bills/convert', { method: 'POST', data: payload }),
 };
 
