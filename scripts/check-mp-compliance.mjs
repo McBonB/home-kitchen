@@ -4,7 +4,8 @@
 // 另外挡掉审核机（无彩色 Emoji 字体）会渲染成方框豆腐块 □ 的字符，以及真机 WXML 编译报错的反引号。
 //
 // 用法：node scripts/check-mp-compliance.mjs   （全部通过退出 0，任一项不通过退出 1）
-// 扫描 miniprogram/ 下的 .ts / .wxml / .json / .wxss（跳过 node_modules/ 与 assets/）。
+// 扫描 miniprogram/ 下的 .ts / .js / .wxml / .json / .wxss（跳过 node_modules/ 与 assets/）；
+// 可执行代码（.ts / .js）按 codeFiles 一起查，防止用 .js 后门绕过 API / 路由扫描。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,17 +18,27 @@ function walk(dir, out = []) {
     if (ent.name === 'node_modules' || ent.name === 'assets') continue;
     const p = path.join(dir, ent.name);
     if (ent.isDirectory()) walk(p, out);
-    else if (/\.(ts|wxml|json|wxss)$/.test(ent.name)) out.push(p);
+    else if (/\.(ts|js|wxml|json|wxss)$/.test(ent.name)) out.push(p);
   }
   return out;
 }
 
 const files = walk(MP);
 const tsFiles = files.filter((f) => f.endsWith('.ts'));
+const codeFiles = files.filter((f) => /\.(ts|js)$/.test(f)); // 小程序可执行代码（.ts + .js）
 const wxmlFiles = files.filter((f) => f.endsWith('.wxml'));
 const jsonFiles = files.filter((f) => f.endsWith('.json'));
 const rel = (f) => path.relative(ROOT, f);
 const read = (f) => fs.readFileSync(f, 'utf8');
+
+/** 解析 <input …> 标签内的属性：返回 Map(name, value)；无值布尔属性（`password`）的 value 为 null。属性值里的引号 / 空格 / password 字样不会被当成属性名。 */
+function parseAttrs(tag) {
+  const attrs = new Map();
+  const body = tag.replace(/^<\/?[a-zA-Z][\w-]*|\/?>$/g, '');
+  const re = /([^\s=/>"']+)(?:\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+  for (const m of body.matchAll(re)) attrs.set(m[1], m[2] === undefined ? null : (m[3] ?? m[4] ?? m[5]));
+  return attrs;
+}
 
 /** 在 source 里逐个匹配，返回 `文件:行  片段` */
 function hits(f, re) {
@@ -49,14 +60,14 @@ function check(title, bad) {
 // 1) 媒体采集 / 上传 API
 {
   const re = /\b(chooseMedia|chooseImage|chooseVideo|chooseMessageFile|uploadFile|startRecord|getRecorderManager|chooseAvatar|openDocument)\b/g;
-  const bad = tsFiles.flatMap((f) => hits(f, re));
+  const bad = codeFiles.flatMap((f) => hits(f, re));
   check('0 处媒体采集 / 上传 API（chooseMedia / chooseImage / uploadFile / startRecord …）', bad);
 }
 
 // 2) 图片分享 / 转发
 {
   const bad = [
-    ...tsFiles.flatMap((f) => hits(f, /\b(showShareImageMenu|saveImageToPhotosAlbum|onShareAppMessage|onShareTimeline|onShareTimeline)\b/g)),
+    ...codeFiles.flatMap((f) => hits(f, /\b(showShareImageMenu|saveImageToPhotosAlbum|onShareAppMessage|onShareTimeline|onShareTimeline)\b/g)),
     ...wxmlFiles.flatMap((f) => hits(f, /open-type\s*=\s*["']share["']/g)),
   ];
   check('0 处图片分享 / 转发（showShareImageMenu / saveImageToPhotosAlbum / onShareAppMessage / open-type="share"）', bad);
@@ -71,26 +82,30 @@ function check(title, bad) {
 // 4) wx.showModal({ editable: true }) —— 系统弹窗里的自由文本输入
 {
   const re = /wx\.showModal\s*\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*?\beditable\b/g;
-  const bad = tsFiles.flatMap((f) => hits(f, re));
+  const bad = codeFiles.flatMap((f) => hits(f, re));
   check('0 处 wx.showModal 带 editable（弹窗文本输入）', bad);
 }
 
-// 5) <input>：只许登录口令（password）或纯数字（type="number" / "digit"）
+// 5) <input>：只许登录口令（独立的 password 属性名）或纯数字（type="number" / "digit" / "password" / "safe-password"）
+//    属性名与属性值严格分开：placeholder="password" / name="password" 不算口令框；password="false" / {{false}} / 0 / "" 是明确假值，不放行。
 {
   const bad = [];
   for (const f of wxmlFiles) {
     const src = read(f);
     for (const m of src.matchAll(/<input\b[^>]*>/g)) {
       const tag = m[0];
-      const type = (tag.match(/\btype\s*=\s*["']([^"']*)["']/) ?? [])[1];
-      const ok = /\bpassword\b/.test(tag) || type === 'number' || type === 'digit';
+      const attrs = parseAttrs(tag);
+      const type = attrs.get('type');
+      const pwd = attrs.get('password'); // undefined = 没有该属性；null = 无值的布尔属性 <input password>
+      const pwdTruthy = attrs.has('password') && (pwd === null || !/^(false|\{\{\s*false\s*\}\}|0|)$/.test(pwd.trim()));
+      const ok = ['number', 'digit', 'password', 'safe-password'].includes(type ?? '') || pwdTruthy;
       if (!ok) {
         const line = src.slice(0, m.index).split('\n').length;
         bad.push(`${rel(f)}:${line}  ${tag.slice(0, 110)}`);
       }
     }
   }
-  check('<input> 只允许 password（登录口令）或 type="number" / "digit"（纯数字）', bad);
+  check('<input> 只允许独立 password 属性（登录口令）或 type="number" / "digit" / "password" / "safe-password"（纯数字）', bad);
 }
 
 // 6) 豆腐块字符：non-BMP（U+10000 以上）、ZWJ（U+200D）、变体选择符（U+FE0F），以及 BMP 里只有部分字体才有的符号
@@ -102,7 +117,7 @@ function check(title, bad) {
   // miniprogram/shared/ 是 shared/*.ts 的字节级镜像（sync-shared 门禁锁死，不能在小程序侧单改）：
   // 那里只查硬性项 non-BMP / ZWJ / 变体选择符，不查 BMP 扩展符号
   const isMirror = (f) => rel(f).startsWith('miniprogram/shared');
-  for (const f of [...wxmlFiles, ...tsFiles, ...jsonFiles]) {
+  for (const f of [...wxmlFiles, ...codeFiles, ...jsonFiles]) {
     const src = read(f);
     const lines = src.split('\n');
     let line = 1;
@@ -117,7 +132,7 @@ function check(title, bad) {
       }
     }
   }
-  check('0 处 non-BMP / ZWJ / 变体选择符 / 高风险符号（.wxml / .ts / .json，审核机无 Emoji 字体会出方框豆腐块）', bad);
+  check('0 处 non-BMP / ZWJ / 变体选择符 / 高风险符号（.wxml / .ts / .js / .json，审核机无 Emoji 字体会出方框豆腐块）', bad);
 }
 
 // 7) .wxml 里的外链导流文案
@@ -152,7 +167,12 @@ function check(title, bad) {
     let json;
     try { json = JSON.parse(read(f)); } catch { bad.push(`${rel(f)} 不是合法 JSON`); continue; }
     for (const [name, c] of Object.entries(json.usingComponents ?? {})) {
-      if (c.startsWith('/') && !fs.existsSync(path.join(MP, c + '.json'))) bad.push(`${rel(f)} 的组件 ${name} → ${c} 不存在`);
+      if (/^(plugin|ext):\/\//.test(c)) continue; // 插件 / 扩展库外链，不在仓库内
+      // 绝对路径按小程序根解析，相对路径按当前 JSON 所在目录解析；解析结果必须仍在 miniprogram/ 内且真有 <target>.json
+      const target = c.startsWith('/') ? path.join(MP, c) : path.resolve(path.dirname(f), c);
+      const inside = target === MP || target.startsWith(MP + path.sep);
+      if (!inside) bad.push(`${rel(f)} 的组件 ${name} → ${c} 解析后越出 miniprogram/ 目录`);
+      else if (!fs.existsSync(target + '.json') || !fs.statSync(target + '.json').isFile()) bad.push(`${rel(f)} 的组件 ${name} → ${c} 不存在`);
     }
   }
   // pages/ 目录下每个 index.wxml 都要在 app.json 里登记（防删页面漏登记 / 加页面漏登记）
@@ -161,7 +181,7 @@ function check(title, bad) {
     const r = path.relative(MP, f).replace(/\.wxml$/, '').replace(/\\/g, '/');
     if (r.startsWith('pages/') && !declared.has(r)) bad.push(`页面文件存在但 app.json 没登记：${r}`);
   }
-  for (const f of [...tsFiles, ...wxmlFiles]) {
+  for (const f of [...codeFiles, ...wxmlFiles]) {
     const src = read(f);
     const re = /url\s*[:=]\s*[`"'](\/pages\/[A-Za-z0-9_\/-]+)/g;
     for (const m of src.matchAll(re)) pageExists(m[1].slice(1));
