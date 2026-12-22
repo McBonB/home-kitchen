@@ -1,7 +1,7 @@
 <view class="page-with-tabbar wh">
   <!-- 顶部汇总 -->
   <view class="card summary">
-    <view class="summary-title">🧊 仓库</view>
+    <view class="summary-title">仓库</view>
     <view class="summary-row">
       <view class="stat {{summary.expiringCount ? 'stat-warn' : ''}}"><text class="stat-num">{{summary.expiringCount}}</text><text class="stat-label">临期</text></view>
       <view class="stat {{summary.outSeasoningCount ? 'stat-warn' : ''}}"><text class="stat-num">{{summary.outSeasoningCount}}</text><text class="stat-label">缺货调料</text></view>
@@ -10,7 +10,7 @@
     <view class="summary-actions">
       <button class="btn btn-sm" bindtap="onOpenStock">＋ 手工入库</button>
       <button class="btn-ghost btn btn-sm" bindtap="onOpenLogs">出入库日志</button>
-    </view>
+  </view>
   </view>
 
   <!-- 4 分区 Tab -->
@@ -38,14 +38,12 @@
         <view class="muted">
           <text wx:if="{{it.isBatch}}">可用 {{it.qtyText}}<text wx:if="{{it.leftText}}"> · {{it.leftText}}</text></text>
           <text wx:else>常备调料 · 按状态管理</text>
-        </view>
-      </view>
+    </view>
+    </view>
     </view>
 
     <!-- 临期且无在售菜品关联：温柔提醒 -->
-    <view wx:if="{{it.unlinkedExpiringTip}}" class="tip-soft" bindtap="onAddDish">
-      这份食材快到期了，暂无关联菜品，去录一道新菜？<text class="tip-arrow">›</text>
-    </view>
+    <view wx:if="{{it.unlinkedExpiringTip}}" class="tip-soft">这份食材快到期了，请尽快安排食用</view>
 
     <!-- BATCH：批次明细 + 盘点 / 报废 -->
     <view wx:if="{{it.isBatch}}">
@@ -57,8 +55,8 @@
         <view class="batch-ops">
           <text class="link" data-item="{{ii}}" data-batch="{{bi}}" bindtap="onOpenAdjust">盘点</text>
           <text class="link danger" data-item="{{ii}}" data-batch="{{bi}}" data-discard="1" bindtap="onOpenAdjust">报废</text>
-        </view>
-      </view>
+    </view>
+    </view>
       <view wx:if="{{it.batchViews.length === 0}}" class="muted small">暂无有效批次（过期批次已实时屏蔽）</view>
     </view>
 
@@ -67,7 +65,7 @@
       <view class="stock-opt {{it.stockStatus === 'SUFFICIENT' ? 'on' : ''}}" data-item="{{ii}}" data-status="SUFFICIENT" bindtap="onStockStatus">充足</view>
       <view class="stock-opt {{it.stockStatus === 'LOW' ? 'on-low' : ''}}" data-item="{{ii}}" data-status="LOW" bindtap="onStockStatus">快用完</view>
       <view class="stock-opt {{it.stockStatus === 'OUT' ? 'on-out' : ''}}" data-item="{{ii}}" data-status="OUT" bindtap="onStockStatus">已缺货</view>
-    </view>
+  </view>
   </view>
 
   <!-- 入库弹窗 -->
@@ -79,7 +77,7 @@
         <picker mode="selector" range="{{batchOptions}}" range-key="name" value="{{stockIndex}}" bindchange="onStockPick" disabled="{{batchOptions.length === 0}}">
           <view class="field-input picker">{{stockIndex >= 0 ? batchOptions[stockIndex].name + '（' + batchOptions[stockIndex].unit + '）' : '请选择食材'}}</view>
         </picker>
-      </view>
+        </view>
       <view class="field-row">
         <view class="field grow">
           <text class="field-label">数量</text>
@@ -88,17 +86,13 @@
         <view class="field grow">
           <text class="field-label">保质天数</text>
           <input class="field-input" type="number" placeholder="默认按食材" value="{{stockDays}}" bindinput="onStockDays" />
-        </view>
       </view>
-      <view class="field">
-        <text class="field-label">备注（可选）</text>
-        <input class="field-input" maxlength="200" placeholder="比如：早上买的" value="{{stockNote}}" bindinput="onStockNote" />
       </view>
       <view class="sheet-actions">
         <button class="btn-ghost btn" bindtap="onCloseStock" disabled="{{submitting}}">取消</button>
         <button class="btn" bindtap="onSubmitStock" disabled="{{submitting}}">{{submitting ? '提交中…' : '入库'}}</button>
-      </view>
     </view>
+  </view>
   </view>
 
   <!-- 盘点 / 报废弹窗 -->
@@ -114,16 +108,12 @@
         <text class="field-label">提前报废整批</text>
         <switch checked="{{adjustDiscard}}" bindchange="onAdjustDiscard" />
       </view>
-      <view class="field">
-        <text class="field-label">备注（可选）</text>
-        <input class="field-input" maxlength="200" value="{{adjustNote}}" bindinput="onAdjustNote" />
-      </view>
       <view class="sheet-actions">
         <button class="btn-ghost btn" bindtap="onCloseAdjust" disabled="{{submitting}}">取消</button>
         <button class="btn {{adjustDiscard ? 'btn-danger' : ''}}" bindtap="onSubmitAdjust" disabled="{{submitting}}">{{submitting ? '提交中…' : adjustDiscard ? '确认报废' : '保存'}}</button>
       </view>
-    </view>
-  </view>
+      </view>
+      </view>
 
   <!-- 日志弹窗 -->
   <view wx:if="{{logsOpen}}" class="mask" bindtap="onCloseLogs">
@@ -137,7 +127,7 @@
             <view class="log-line"><text class="log-name">{{item.ingredient.name}}</text><text class="log-delta {{item.deltaQty > 0 ? 'pos' : 'neg'}}">{{item.deltaText}}</text></view>
             <view class="muted small">{{item.reasonText}}<text wx:if="{{item.note}}"> · {{item.note}}</text> · {{item.timeText}}</view>
           </view>
-        </view>
+          </view>
       </scroll-view>
       <view class="sheet-actions">
         <button class="btn-ghost btn" bindtap="onCloseLogs">关闭</button>

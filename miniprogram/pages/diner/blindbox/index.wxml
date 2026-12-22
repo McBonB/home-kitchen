@@ -1,5 +1,5 @@
 <view class="card">
-  <view class="title">🎲 今天吃什么</view>
+  <view class="title">今天吃什么</view>
   <view class="muted small">先选模板，摇一摇；满意就全部加购，不满意锁住喜欢的再摇其余的。</view>
   <view class="sub">模板</view>
   <view class="chips">
@@ -20,12 +20,12 @@
     <text class="muted">避开最近已点</text>
     <picker range="{{avoidOptions}}" value="{{avoidIndex}}" bindchange="onAvoidChange"><view class="chip on">{{avoidOptions[avoidIndex]}} 天</view></picker>
   </view>
-  <button class="btn" disabled="{{drawing}}" bindtap="onDraw">{{drawing ? '摇号中…' : result.length ? '再摇一次（保留锁定的）' : '🎲 摇一个'}}</button>
+  <button class="btn" disabled="{{drawing}}" bindtap="onDraw">{{drawing ? '摇号中…' : result.length ? '再摇一次（保留锁定的）' : '摇一个'}}</button>
 </view>
 
 <view wx:if="{{result.length}}" class="card">
   <view class="row">
-    <view class="title">🍽 就吃这些</view>
+    <view class="title">就吃这些</view>
     <text class="muted small">{{summaryText}}</text>
   </view>
   <view wx:if="{{emptySlots.length}}" class="muted small">这些槽位暂时没菜：{{emptySlots}}</view>
@@ -33,10 +33,10 @@
     <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slot}}" width="120" height="120" />
     <view class="res-main">
       <view class="res-name">{{item.slotLabel}} · {{item.name}}</view>
-      <view class="muted">⏱ {{item.cookMinutes}} 分钟 · {{item.priceText}}</view>
+      <view class="muted">{{item.cookMinutes}} 分钟 · {{item.priceText}}</view>
       <view wx:if="{{item.fridgeText}}" class="fridge">{{item.fridgeText}}</view>
     </view>
-    <text class="lock {{item.locked ? 'on' : ''}}" data-id="{{item.dishId}}" bindtap="onToggleLock">{{item.locked ? '🔒 已锁' : '锁定'}}</text>
+    <text class="lock {{item.locked ? 'on' : ''}}" data-id="{{item.dishId}}" bindtap="onToggleLock">{{item.locked ? '已锁' : '锁定'}}</text>
   </view>
   <view class="actions">
     <button class="btn" disabled="{{adding}}" bindtap="onAddAll">全部加购，回点菜页</button>

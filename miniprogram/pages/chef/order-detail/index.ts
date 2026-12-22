@@ -106,7 +106,7 @@ Page({
     // 改判支付弹窗
     billOpen: false,
     billOptions: PAYMENT_TYPES.map((t) => ({ type: t, label: PAYMENT_LABEL[t] })),
-    billForm: { paymentType: 'HUG' as PaymentType, amount: '', remark: '' },
+    billForm: { paymentType: 'HUG' as PaymentType, amount: '' },
     billSubmitting: false,
   },
   onLoad(q: Record<string, string | undefined>) {
@@ -199,7 +199,7 @@ Page({
       } else {
         await v104.updateOrderStatus(this.data.id, next);
         wx.showToast({ title: next === 'SERVED' ? '开饭啦！' : '已推进', icon: 'success' });
-      }
+    }
       await this.refresh();
     } catch {
       /* handled */
@@ -230,9 +230,9 @@ Page({
       const qty = Number(r.qtyText);
       if (r.skipped || qty === 0) { consumptions.push({ ingredientId: r.ingredientId, qty: 0 }); continue; }
       if (!(qty > 0)) {
-        wx.showToast({ title: `「${r.name}」实耗要填 ≥ 0`, icon: 'none' });
+        wx.showToast({ title: `「${r.name}」实耗要填不小于 0 的数`, icon: 'none' });
         return;
-      }
+    }
       consumptions.push({ ingredientId: r.ingredientId, qty });
     }
     this.setData({ fifoSubmitting: true });
@@ -264,7 +264,7 @@ Page({
         } finally {
           this.setData({ cancelling: false });
         }
-      },
+  },
     });
   },
 
@@ -277,8 +277,7 @@ Page({
       billForm: {
         paymentType: (PAYMENT_TYPES as readonly string[]).includes(last?.paymentType ?? '') ? (last!.paymentType as PaymentType) : 'HUG',
         amount: last ? String(last.amount) : String(this.data.items.reduce((s, it) => s + it.quantity, 0)),
-        remark: last?.remark ?? '',
-      },
+  },
     });
   },
   onCloseBill() {
@@ -292,9 +291,6 @@ Page({
   onBillAmount(e: WechatMiniprogram.Input) {
     this.setData({ billForm: { ...this.data.billForm, amount: e.detail.value } });
   },
-  onBillRemark(e: WechatMiniprogram.TextareaInput) {
-    this.setData({ billForm: { ...this.data.billForm, remark: e.detail.value } });
-  },
   noop() {},
   async onSubmitBill() {
     if (this.data.billSubmitting) return; // 防连点
@@ -303,10 +299,9 @@ Page({
       wx.showToast({ title: '数量要填 0–9999 的整数', icon: 'none' });
       return;
     }
-    const remark = this.data.billForm.remark.trim();
     this.setData({ billSubmitting: true });
     try {
-      await v104.reassignBill(this.data.id, { paymentType: this.data.billForm.paymentType, amount, ...(remark ? { remark } : {}) });
+      await v104.reassignBill(this.data.id, { paymentType: this.data.billForm.paymentType, amount });
       this.setData({ billOpen: false });
       wx.showToast({ title: '账单已改判', icon: 'success' });
       await this.refresh();

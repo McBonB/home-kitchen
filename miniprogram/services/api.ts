@@ -1,8 +1,7 @@
 import { Role, ROLES, ORDER_STATUS, STORAGE_ZONES, STOCK_STATUS, PAYMENT_TYPES, type OrderStatus, type PaymentType } from '../shared/constants';
 
-/** 默认生产域名；本地联调可在 onboarding 页改成 http://127.0.0.1:<PORT>/api/v1（持久化在本地存储） */
-export const DEFAULT_BASE_URL = 'https://xiaofan.store/api/v1';
-const K_BASE = 'hk_api_base';
+/** 固定生产域名（小程序端不提供任何改接口地址的入口） */
+const DEFAULT_BASE_URL = 'https://xiaofan.store/api/v1';
 const K_TOKEN = 'hk_token';
 const K_ROLE = 'hk_role';
 
@@ -22,15 +21,11 @@ export class ApiError extends Error {
     this.status = status;
     this.code = payload?.code || 'UNKNOWN';
     this.details = payload?.details;
-  }
+}
 }
 
 export function getBaseUrl(): string {
-  const v = wx.getStorageSync<string>(K_BASE);
-  return typeof v === 'string' && v ? v : DEFAULT_BASE_URL;
-}
-export function setBaseUrl(url: string): void {
-  wx.setStorageSync(K_BASE, url.replace(/\/+$/, ''));
+  return DEFAULT_BASE_URL;
 }
 export function getToken(): string {
   const v = wx.getStorageSync<string>(K_TOKEN);
@@ -66,7 +61,7 @@ interface RequestOptions {
   silent?: boolean;
   /** true = 401 时不要 reLaunch 回入驻页（调用方就在入驻页，自己做后续处理） */
   noReenter?: boolean;
-}
+      }
 
 let reloginPromise: Promise<boolean> | null = null;
 
@@ -86,21 +81,21 @@ export async function silentRelogin(): Promise<boolean> {
         setToken(res.token);
         if (res.currentRole && isRole(res.currentRole)) setRole(res.currentRole);
         return true;
-      }
+}
       setToken('');
       return false;
     } catch {
       return false;
     } finally {
       reloginPromise = null;
-    }
+  }
   })();
   return reloginPromise;
-}
+  }
 
 function wxLogin(): Promise<WechatMiniprogram.LoginSuccessCallbackResult> {
   return new Promise((resolve, reject) => wx.login({ success: resolve, fail: reject }));
-}
+  }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const method = opts.method ?? 'GET';
@@ -109,13 +104,13 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (useAuth) {
     const token = getToken();
     if (token) header.authorization = `Bearer ${token}`;
-  }
+    }
   if (opts.idempotencyKey) header['idempotency-key'] = opts.idempotencyKey;
 
   const doRequest = () =>
     new Promise<WechatMiniprogram.RequestSuccessCallbackResult>((resolve, reject) =>
-      wx.request({ url: `${getBaseUrl()}${path}`, method: method as WechatMiniprogram.RequestOption['method'], data: opts.data as string | WechatMiniprogram.IAnyObject | ArrayBuffer | undefined, header, success: resolve, fail: reject }),
-    );
+        wx.request({ url: `${getBaseUrl()}${path}`, method: method as WechatMiniprogram.RequestOption['method'], data: opts.data as string | WechatMiniprogram.IAnyObject | ArrayBuffer | undefined, header, success: resolve, fail: reject }),
+      );
 
   let res: WechatMiniprogram.RequestSuccessCallbackResult;
   try {
@@ -123,7 +118,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   } catch (e) {
     if (!opts.silent) wx.showToast({ title: '网络不给力，稍后再试', icon: 'none' });
     throw new ApiError(0, { code: 'NETWORK_ERROR', message: '网络不给力，稍后再试' });
-  }
+}
 
   // 401：静默重登一次后重试；仍未登录则回入驻页
   if (res.statusCode === 401 && useAuth) {
@@ -134,7 +129,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         wx.request({ url: `${getBaseUrl()}${path}`, method: method as WechatMiniprogram.RequestOption['method'], data: opts.data as string | WechatMiniprogram.IAnyObject | ArrayBuffer | undefined, header, success: resolve, fail: reject }),
       );
       if (res.statusCode !== 401) return unwrap<T>(res, opts);
-    }
+}
     setToken('');
     if (!opts.noReenter) wx.reLaunch({ url: '/pages/onboarding/index' });
     throw new ApiError(401, { code: 'UNAUTHORIZED', message: '请先入驻小馆' });
@@ -156,7 +151,7 @@ function safeParse<T = unknown>(s: string): { ok?: boolean; data?: T; error?: Ap
     return JSON.parse(s) as { ok?: boolean; data?: T; error?: ApiErrorPayload } | null;
   } catch {
     return null;
-  }
+}
 }
 
 /** 把后端返回的站内图片地址（/uploads/…）拼成可访问的绝对地址；已是 http(s) 的原样返回 */
@@ -166,13 +161,12 @@ export function resolveMediaUrl(url: string | null | undefined): string {
   if (url.startsWith('/uploads/')) {
     const base = getBaseUrl().replace(/\/api\/v1\/?$/, '');
     return `${base}${url}`;
-  }
+}
   if (url.startsWith('/assets/')) return url;
   return url;
 }
 
 /** 服务端上传目录的站内路径前缀（后端 POST /media/upload 的 url 都以它开头） */
-export const UPLOAD_URL_PREFIX = '/uploads/';
 
 // ---------- 类型（与后端 /api/v1 契约对应，本件只用到最薄闭环的部分） ----------
 export interface Me {
@@ -214,7 +208,6 @@ export interface Ingredient {
   stockStatus: string;
   dishCount: number;
 }
-export type IngredientInput = Omit<Ingredient, 'id' | 'stockStatus' | 'dishCount'>;
 export interface DishIngredient { id: string; ingredientId: string; name: string; unit: string; iconKey: string | null; imageUrl: string | null; quantity: number; isOptional: boolean }
 export interface RecipeStep { id: string; stepOrder: number; instruction: string; imageUrl: string | null }
 export interface DishDetail {
@@ -222,12 +215,6 @@ export interface DishDetail {
   cookMinutes: number; defaultPaymentType: string; defaultPrice: number; tasteOptions: string[]; isActive: boolean; createdAt: string;
   ingredients: DishIngredient[]; steps: RecipeStep[];
 }
-export interface DishIngredientInput { ingredientId: string; quantity: number; isOptional: boolean }
-export interface RecipeStepInput { instruction: string; imageUrl: string | null }
-export type DishInput = Omit<DishDetail, 'id' | 'kitchenId' | 'categoryName' | 'slotType' | 'createdAt' | 'ingredients' | 'steps'> & {
-  ingredients: DishIngredientInput[]; steps: RecipeStepInput[];
-};
-export interface UploadedMedia { url: string; width: number; height: number; size: number }
 export interface OrderItem {
   id: string;
   dishId: string;
@@ -270,7 +257,6 @@ export const api = {
       auth: false,
     }),
   me: () => request<Me>('/auth/me'),
-  updateProfile: (nickname: string) => request<{ user: { id: string; nickname: string | null } }>('/auth/profile', { method: 'PATCH', data: { nickname } }),
   switchRole: (role: Role) => request<{ currentRole: Role; token: string; kitchenId: string }>('/auth/role', { method: 'PATCH', data: { role } }),
   menu: () => request<Menu>('/menu'),
   orders: () => request<{ items: Order[] }>('/orders'),
@@ -282,17 +268,13 @@ export const api = {
   // ---------- 菜单 / 分类 / 菜品 / 原材料 ----------
   menuWithInactive: () => request<Menu>('/menu?includeInactive=true'),
   categories: () => request<{ items: MenuCategory[] }>('/categories'),
-  createCategory: (data: { name: string; slotType?: string; sortOrder?: number }) => request<MenuCategory>('/categories', { method: 'POST', data }),
   updateCategory: (id: string, data: Partial<{ name: string; slotType: string; sortOrder: number }>) => request<MenuCategory>(`/categories/${id}`, { method: 'PATCH', data }),
-  deleteCategory: (id: string) => request<{ id: string }>(`/categories/${id}`, { method: 'DELETE' }),
   dish: (id: string) => request<DishDetail>(`/dishes/${id}`),
-  createDish: (data: DishInput) => request<DishDetail>('/dishes', { method: 'POST', data }),
-  updateDish: (id: string, data: Partial<DishInput>) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
   deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
+  /** 重新上架（小程序内只用它切 isActive，不做菜品内容编辑） */
+  updateDish: (id: string, data: { isActive: boolean }) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
   ingredients: (q: { storageZone?: string; trackingMode?: string; q?: string } = {}) =>
     request<{ items: Ingredient[] }>(`/ingredients?${Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&')}`),
-  createIngredient: (data: IngredientInput) => request<Ingredient>('/ingredients', { method: 'POST', data }),
-  updateIngredient: (id: string, data: Partial<IngredientInput>) => request<Ingredient>(`/ingredients/${id}`, { method: 'PATCH', data }),
   dailyCoinStatus: () => request<{ claimDate: string; claimed: boolean; amount: number; coinBalance: number }>('/coins/daily-status'),
   getInventory: (zone?: StorageZone) => request<Inventory>(`/inventory${zone ? `?zone=${zone}` : ''}`),
   addInventoryBatch: (payload: { ingredientId: string; qty: number; shelfLifeDays?: number; expiresAt?: string; purchasedAt?: string; note?: string }) =>
@@ -351,7 +333,7 @@ export interface InventoryItem {
   hasLinkedDish: boolean;
   unlinkedExpiringTip: boolean;
   batches: InventoryBatchView[];
-}
+  }
 export interface InventoryBatch {
   id: string;
   kitchenId: string;
@@ -393,41 +375,12 @@ export async function joinWithPreToken(preToken: string, passcode: string, role:
       success: resolve,
       fail: reject,
     }),
-  );
+    );
   const body = res.data as { ok?: boolean; data?: { token: string; kitchenId: string; currentRole: Role; user: { id: string } }; error?: ApiErrorPayload };
   if (res.statusCode === 200 && body?.ok && body.data?.token) return body.data;
   throw new ApiError(res.statusCode, body?.error ?? { code: 'HTTP_ERROR', message: `入驻失败（${res.statusCode}）` });
 }
 
-/**
- * 图片上传：POST /media/upload（multipart 字段 file）。自动带 JWT；401 先静默续登再重试一次；
- * 后端统一压缩成 WebP，返回 { url: "/uploads/YYYY-MM/<uuid>.webp", width, height, size }。
- */
-export async function uploadMedia(filePath: string): Promise<UploadedMedia> {
-  const doUpload = (token: string) =>
-    new Promise<WechatMiniprogram.UploadFileSuccessCallbackResult>((resolve, reject) =>
-      wx.uploadFile({ url: `${getBaseUrl()}/media/upload`, filePath, name: 'file', header: { authorization: `Bearer ${token}` }, success: resolve, fail: reject }),
-    );
-  let res: WechatMiniprogram.UploadFileSuccessCallbackResult;
-  try {
-    res = await doUpload(getToken());
-  } catch {
-    wx.showToast({ title: '网络不给力，稍后再试', icon: 'none' });
-    throw new ApiError(0, { code: 'NETWORK_ERROR', message: '网络不给力，稍后再试' });
-  }
-  if (res.statusCode === 401) {
-    if (await silentRelogin()) res = await doUpload(getToken());
-    else {
-      setToken('');
-      throw new ApiError(401, { code: 'UNAUTHORIZED', message: '请先入驻小馆' });
-    }
-  }
-  const body = typeof res.data === 'string' ? safeParse<UploadedMedia>(res.data) : (res.data as { ok?: boolean; data?: UploadedMedia; error?: ApiErrorPayload } | null);
-  if (res.statusCode >= 200 && res.statusCode < 300 && body?.ok && body.data) return body.data;
-  const payload: ApiErrorPayload = body?.error ?? { code: 'HTTP_ERROR', message: `上传失败（${res.statusCode}）` };
-  wx.showToast({ title: payload.message, icon: 'none' });
-  throw new ApiError(res.statusCode, payload);
-}
 
 /** 视角切换后落到对应首页 */
 export function goRoleHome(role: Role): void {
@@ -435,7 +388,7 @@ export function goRoleHome(role: Role): void {
   else wx.switchTab({ url: '/pages/diner/menu/index' });
 }
 
-// ============ v1-04：点菜三联动 / Webhook / 四维支付与顾客账单 ============
+// ============ v1-04：点菜三联动 / 四维支付与顾客账单 ============
 
 export interface OrderItemInput {
   dishId: string;
@@ -446,7 +399,7 @@ export interface OrderItemInput {
 export interface CustomerBillView {
   id: string;
   orderId: string | null;
-  dinerId: string;
+    dinerId: string;
   dinerNickname: string;
   creditorChefId: string | null;
   creditorChefNickname: string | null;
@@ -462,34 +415,34 @@ export interface CustomerBillView {
 }
 /** v2-02：某欠账人的可合成提示（仅 receivable 视角返回） */
 export interface ConvertibleDiner {
-  dinerId: string;
-  nickname: string;
-  hug: number;
-  kiss: number;
-  sleep: number;
+    dinerId: string;
+    nickname: string;
+    hug: number;
+    kiss: number;
+    sleep: number;
   base: number;
   canMergeHugToKiss: boolean;
   canMergeKissToSleep: boolean;
   mergeHugToKissCount: number;
   mergeKissToSleepCount: number;
-  equivalentText: string;
+    equivalentText: string;
 }
 /** v2-02：热敏小票汇总（仅 receivable 视角返回；payable 恒为 null） */
 export interface ReceiptSummary {
   kitchenName: string;
   exportedAt: string;
-  hug: number;
-  kiss: number;
-  sleep: number;
+    hug: number;
+    kiss: number;
+    sleep: number;
   base: number;
-  equivalentText: string;
+    equivalentText: string;
   diners: Array<{
     dinerId: string;
     nickname: string;
     hug: number;
     kiss: number;
     sleep: number;
-    base: number;
+  base: number;
     equivalentText: string;
     lines: Array<{ billId: string; paymentType: PaymentType; amount: number; remark: string | null; createdAt: string; dishSummary: string }>;
   }>;
@@ -544,10 +497,6 @@ export const v104 = {
   reassignBill: (orderId: string, data: { paymentType: PaymentType; amount: number; remark?: string }) => request<{ bill: CustomerBillView }>(`/orders/${orderId}/bill`, { method: 'PATCH', data }),
 
   // ---- Webhook ----
-  getWebhooks: () => request<{ webhookUrls: string[]; recentLogs: Array<{ id: string; eventType: string; status: string; retryCount: number; errorMessage: string | null; createdAt: string }> }>('/kitchen/webhooks'),
-  setWebhooks: (webhookUrls: string[]) => request<{ webhookUrls: string[] }>('/kitchen/webhooks', { method: 'PATCH', data: { webhookUrls } }),
-  testWebhook: () => request<{ sent: boolean; results: Array<{ url: string; status: string; retryCount: number; errorMessage?: string }> }>('/kitchen/webhooks/test', { method: 'POST' }),
-
   // ---- 金币 ----
   dailyCoinStatus: () => request<{ claimDate: string; claimedToday: boolean; coinBalance: number; allowCoinDebt: boolean }>('/coins/daily-status'),
   claimDailyCoin: () => request<{ claimDate: string; coinBalance: number; allowCoinDebt: boolean }>('/coins/daily-claim', { method: 'POST' }),
@@ -634,7 +583,6 @@ export interface KitchenStatusV2 { id: string; name: string; chefStatus: string;
 export const v2 = {
   // ---- 买菜清单 ----
   shoppingList: () => request<ShoppingList>('/shopping-list'),
-  addManualItem: (data: { customName: string; unit?: string; neededQty?: number; ingredientId?: string }) => request<{ item: ManualItem }>('/shopping-list/items', { method: 'POST', data }),
   deleteManualItem: (id: string) => request<{ id: string }>(`/shopping-list/items/${id}`, { method: 'DELETE' }),
   checkout: (data: { batchItems?: Array<{ ingredientId: string; actualBoughtQty: number; shelfLifeDays?: number; note?: string }>; seasoningIngredientIds?: string[]; manualItemIds?: string[] }) =>
     request<CheckoutResult>('/shopping-list/checkout', { method: 'POST', data }),
@@ -657,58 +605,18 @@ export const v2 = {
   setV2Settings: (data: { rescueDiscountMode?: RescueDiscountMode; expiryDigestHour?: number }) => request<{ id: string; rescueDiscountMode: RescueDiscountMode; expiryDigestHour: number }>('/kitchen/settings/v2', { method: 'PATCH', data }),
 };
 
-// ================= v3-01：✨ 想吃许愿池 + 🎁 金币奖励商店 =================
-export type WishStatus = 'OPEN' | 'ACCEPTED' | 'DECLINED';
-export interface Wish {
-  id: string;
-  dishName: string;
-  referenceImageUrl: string | null;
-  bountyPaymentType: PaymentType;
-  bountyAmount: number;
-  note: string | null;
-  status: WishStatus;
-  chefReply: string | null;
-  convertedDishId: string | null;
-  createdAt: string;
-  dinerId: string;
-  dinerNickname: string;
-  convertedDish: { id: string; name: string; coverUrl: string | null; isActive: boolean } | null;
-}
-export interface WishList { items: Wish[]; openCount: number }
-/** 大厨处理许愿：ACCEPTED 可带 convertedDishId（绑定已建菜品）或一键建菜参数；DECLINED 可带 chefReply。未传的字段不会进请求体。 */
-export interface WishResolveInput {
-  action: 'ACCEPTED' | 'DECLINED';
-  chefReply?: string;
-  convertedDishId?: string;
-  categoryId?: string;
-  cookMinutes?: number;
-  defaultPaymentType?: PaymentType;
-  defaultPrice?: number;
-  coverUrl?: string | null;
-}
-export interface CreateWishInput { dishName: string; referenceImageUrl?: string | null; bountyPaymentType?: PaymentType; bountyAmount?: number; note?: string | null }
-
-export interface RewardItem { id: string; title: string; description: string | null; coinCost: number; isActive: boolean }
+// ================= v3-01：奖励商店 =================
+export interface RewardItem {
+  id: string; title: string; description: string | null; coinCost: number; isActive: boolean }
 export interface RewardList { items: RewardItem[]; coinBalance: number; allowCoinDebt: boolean }
 export interface RewardRedemption {
   id: string; rewardItemId: string; dinerId: string; status: 'PENDING' | 'USED'; verifiedByChefId: string | null; createdAt: string; usedAt: string | null;
   rewardTitle: string; coinCost: number; dinerNickname: string; verifiedByNickname: string | null;
 }
 
-export const wishes = {
-  list: (status?: WishStatus) => request<WishList>(`/wishes${status ? `?status=${status}` : ''}`),
-  create: (data: CreateWishInput) => request<{ wish: Wish }>('/wishes', { method: 'POST', data }),
-  /** 大厨处理：接招（可一键建菜或绑定已建菜品）/ 退回 */
-  resolve: (id: string, data: WishResolveInput) => request<{ wish: Wish }>(`/wishes/${id}/resolve`, { method: 'PATCH', data }),
-};
-/** 别名：页面里读起来更顺（wishes.resolveWish） */
-export const resolveWish = wishes.resolve;
-export const createWish = wishes.create;
 
 export const rewards = {
   list: (activeOnly = false) => request<RewardList>(`/rewards${activeOnly ? '?activeOnly=true' : ''}`),
-  create: (data: { title: string; description?: string | null; coinCost: number; isActive?: boolean }) => request<{ item: RewardItem }>('/rewards', { method: 'POST', data }),
-  update: (id: string, data: { title?: string; description?: string | null; coinCost?: number; isActive?: boolean }) => request<{ item: RewardItem }>(`/rewards/${id}`, { method: 'PATCH', data }),
   redeem: (id: string) => request<{ redemption: RewardRedemption; coinBalance: number }>(`/rewards/${id}/redeem`, { method: 'POST' }),
   redemptions: (q?: { view?: 'mine' | 'all'; status?: 'PENDING' | 'USED' }) => {
     const p: Array<[string, string]> = [];
@@ -718,71 +626,10 @@ export const rewards = {
     return request<{ items: RewardRedemption[] }>(`/rewards/redemptions${qs ? `?${qs}` : ''}`);
   },
   verify: (id: string) => request<{ redemption: RewardRedemption }>(`/rewards/redemptions/${id}/verify`, { method: 'PATCH' }),
+  /** 特权券上架 / 下架（小程序内只切 isActive，不编辑内容） */
+  setActive: (id: string, isActive: boolean) => request<{ item: RewardItem }>(`/rewards/${id}`, { method: 'PATCH', data: { isActive } }),
 };
-export const createReward = rewards.create;
-export const updateReward = rewards.update;
 export const redeemReward = rewards.redeem;
 export const rewardRedemptions = rewards.redemptions;
 export const verifyRedemption = rewards.verify;
 
-export const WISH_STATUS_LABEL: Record<string, string> = { OPEN: '待接招', ACCEPTED: '已接招', DECLINED: '已退回' };
-
-// ============ v3-02：饭后打卡 / 吃货日历 / 三大榜单 / 🏅 厨神成长徽章 ============
-
-/** 待打卡订单里的一道菜（同单同菜已合并 quantity） */
-export interface PendingReviewDish { dishId: string; dishName: string; coverUrl: string | null; slotType: string; quantity: number; reviewed: boolean }
-export interface PendingReviewOrder {
-  id: string;
-  servedAt: string | null;
-  createdAt: string;
-  chefId: string | null;
-  chefNickname: string;
-  dishes: PendingReviewDish[];
-}
-export interface CreateReviewPayload {
-  dishId: string;
-  rating: number;
-  praiseTags?: string[];
-  comment?: string | null;
-  photoUrl?: string | null;
-  syncToCover?: boolean;
-}
-export interface ReviewView {
-  id: string; orderId: string; dishId: string; dishName: string; dishCoverUrl: string | null;
-  dinerNickname: string; chefNickname: string; rating: number; praiseTags: string[]; comment: string | null;
-  photoUrl: string | null; syncedToCover: boolean; dateKey: string; createdAt: string;
-}
-export interface CalendarDay { date: string; mealCount: number; reviewCount: number; dishes: string[]; photos: string[] }
-export interface DiningCalendar { month: string; totalMeals: number; totalReviews: number; avgRating: number; days: CalendarDay[] }
-export interface RankedDish { dishId: string; name: string; coverUrl: string | null; slotType: string }
-export interface DiningRankings {
-  mostOrdered: Array<RankedDish & { totalQuantity: number; orderTimes: number }>;
-  topRated: Array<RankedDish & { avgRating: number; reviewCount: number }>;
-  longTimeNoCook: Array<RankedDish & { lastOrderedAt: string | null; daysSince: number | null }>;
-}
-export type MasteryTier = 'SKILLED' | 'EXPERT' | 'MASTER';
-export interface DishMastery { dishId: string; dishName: string; count: number; tier: MasteryTier; tierLabel: string; threshold: number }
-export interface UpcomingMastery { dishId: string; dishName: string; count: number; nextThreshold: number }
-export interface ChefBadge {
-  userId: string; nickname: string | null; avatarUrl: string | null; currentRole: string;
-  servedOrderCount: number; reviewCount: number; fiveStarCount: number; avgRating: number; maxFiveStarStreak: number;
-  title: string; level: 1 | 2 | 3 | 4; nextMilestoneText: string; dishMasteries: DishMastery[]; upcoming: UpcomingMastery[];
-}
-export interface DiningStats { calendar: DiningCalendar; rankings: DiningRankings; chefBadges: ChefBadge[] }
-
-export const v3 = {
-  // ---- 饭后打卡 ----
-  pendingReviewOrders: () => request<{ items: PendingReviewOrder[] }>('/reviews/pending-orders'),
-  /** 打卡；带 photoUrl 且 syncToCover=true 时服务端把成品照同步为菜品菜单封面 */
-  createOrderReview: (orderId: string, payload: CreateReviewPayload) =>
-    request<{ review: { id: string }; dishAvgRating: number; coverSynced: boolean }>(`/orders/${orderId}/reviews`, { method: 'POST', data: payload }),
-  reviews: (q: { month?: string; dishId?: string; limit?: number } = {}) => {
-    const parts: string[] = [];
-    if (q.month) parts.push(`month=${encodeURIComponent(q.month)}`);
-    if (q.dishId) parts.push(`dishId=${encodeURIComponent(q.dishId)}`);
-    if (q.limit) parts.push(`limit=${q.limit}`);
-    return request<{ items: ReviewView[] }>(`/reviews${parts.length ? `?${parts.join('&')}` : ''}`);
-  },
-  // ---- 吃货日历 + 三大榜单 + 厨神徽章 ----
-  diningStats: (month?: string) => request<DiningStats>(`/stats/dining${month ? `?month=${encodeURIComponent(month)}` : ''}`),
-};

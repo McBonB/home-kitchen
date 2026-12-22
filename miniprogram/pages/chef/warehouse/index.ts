@@ -68,13 +68,11 @@ Page({
     stockIndex: -1,
     stockQty: '',
     stockDays: '',
-    stockNote: '',
     submitting: false,
     // 盘点 / 报废弹窗
     adjustOpen: false,
     adjustTarget: null as null | { id: string; name: string; unit: string; batchId: string; remainingQty: number; expireText: string },
     adjustQty: '',
-    adjustNote: '',
     adjustDiscard: false,
     // 日志弹窗
     logsOpen: false,
@@ -140,7 +138,7 @@ Page({
   // ---------- 手工入库 ----------
   onOpenStock() {
     const first = this.data.batchOptions[0];
-    this.setData({ stockOpen: true, stockIndex: first ? 0 : -1, stockQty: '', stockDays: first ? String(first.defaultShelfLifeDays) : '', stockNote: '' });
+    this.setData({ stockOpen: true, stockIndex: first ? 0 : -1, stockQty: '', stockDays: first ? String(first.defaultShelfLifeDays) : '' });
   },
   onCloseStock() {
     if (!this.data.submitting) this.setData({ stockOpen: false });
@@ -155,9 +153,6 @@ Page({
   },
   onStockDays(e: WechatMiniprogram.Input) {
     this.setData({ stockDays: e.detail.value });
-  },
-  onStockNote(e: WechatMiniprogram.Input) {
-    this.setData({ stockNote: e.detail.value });
   },
   async onSubmitStock() {
     if (this.data.submitting) return; // 重入守卫：连点只记一批
@@ -178,7 +173,7 @@ Page({
     }
     this.setData({ submitting: true });
     try {
-      await api.addInventoryBatch({ ingredientId: opt.id, qty, shelfLifeDays: days, note: this.data.stockNote || undefined });
+      await api.addInventoryBatch({ ingredientId: opt.id, qty, shelfLifeDays: days });
       this.setData({ stockOpen: false });
       wx.showToast({ title: '已入库', icon: 'success' });
       await this.reload();
@@ -194,16 +189,13 @@ Page({
     const it = this.data.items[e.currentTarget.dataset.item];
     const b = it?.batchViews[e.currentTarget.dataset.batch];
     if (!it || !b) return;
-    this.setData({ adjustOpen: true, adjustQty: fmtQty(b.remainingQty), adjustNote: '', adjustDiscard: e.currentTarget.dataset.discard === '1', adjustTarget: { id: it.id, name: it.name, unit: it.unit, batchId: b.id, remainingQty: b.remainingQty, expireText: b.expireText } });
+    this.setData({ adjustOpen: true, adjustQty: fmtQty(b.remainingQty), adjustDiscard: e.currentTarget.dataset.discard === '1', adjustTarget: { id: it.id, name: it.name, unit: it.unit, batchId: b.id, remainingQty: b.remainingQty, expireText: b.expireText } });
   },
   onCloseAdjust() {
     if (!this.data.submitting) this.setData({ adjustOpen: false });
   },
   onAdjustQty(e: WechatMiniprogram.Input) {
     this.setData({ adjustQty: e.detail.value, adjustDiscard: false });
-  },
-  onAdjustNote(e: WechatMiniprogram.Input) {
-    this.setData({ adjustNote: e.detail.value });
   },
   onAdjustDiscard(e: WechatMiniprogram.SwitchChange) {
     this.setData({ adjustDiscard: e.detail.value });
@@ -229,7 +221,7 @@ Page({
     }
     this.setData({ submitting: true });
     try {
-      await api.updateInventoryBatch(t.batchId, discard ? { remainingQty: t.remainingQty, discard: true, note: this.data.adjustNote || undefined } : { remainingQty: qty, note: this.data.adjustNote || undefined });
+      await api.updateInventoryBatch(t.batchId, discard ? { remainingQty: t.remainingQty, discard: true } : { remainingQty: qty });
       this.setData({ adjustOpen: false });
       wx.showToast({ title: discard ? '已报废' : qty === 0 ? '已清零' : '已盘点', icon: 'success' });
       await this.reload();
@@ -270,11 +262,6 @@ Page({
     this.setData({ logsOpen: false });
   },
   noop() {},
-
-  /** 「去录一道新菜」：菜品编辑页在 v1-02 落地后接上，这里先给引导 */
-  onAddDish() {
-    wx.showToast({ title: '录新菜入口将在「厨房」Tab 开放', icon: 'none' });
-  },
 
   async onBackDiner() {
     const res = await api.switchRole('DINER');

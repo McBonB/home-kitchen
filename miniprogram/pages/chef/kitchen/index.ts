@@ -1,9 +1,6 @@
-import { SLOT_TYPES } from '../../../shared/constants';
-import { api, setRole, setToken, goRoleHome, Menu, MenuCategory, MenuDish } from '../../../services/api';
+import { api, PAYMENT_LABEL, setRole, setToken, goRoleHome, type Menu, type MenuCategory, type MenuDish } from '../../../services/api';
 
 const SLOT_LABEL: Record<string, string> = { MEAT: '荤菜', VEGGIE: '素菜', SOUP: '汤羹', STAPLE: '主食', DRINK: '饮品', OTHER: '其他' };
-const SLOT_LABELS = SLOT_TYPES.map((s) => SLOT_LABEL[s]);
-const PAYMENT_LABEL: Record<string, string> = { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' };
 
 interface UiDish extends MenuDish {
   priceText: string;
@@ -11,7 +8,7 @@ interface UiDish extends MenuDish {
   slotType: string;
 }
 
-/** 大厨「厨房」：分类与菜品列表入口、下架/上架、跳菜品编辑与原材料字典管理、视角切换。 */
+/** 大厨「厨房」：菜品在售/已下架一键切换、分类只读汇总、奖励核销与小馆设置入口、视角切换。 */
 Page({
   data: {
     loading: true,
@@ -21,11 +18,6 @@ Page({
     filter: 'active',
     activeCount: 0,
     inactiveCount: 0,
-    addingCategory: false,
-    savingCategory: false,
-    newCatName: '',
-    slotLabels: SLOT_LABELS,
-    slotIndex: SLOT_TYPES.length - 1,
   },
   onShow() {
     const tabbar = this.selectComponent('#tabbar') as unknown as { init: () => void } | null;
@@ -35,8 +27,7 @@ Page({
   async refresh() {
     this.setData({ loading: true });
     try {
-      const menu = await api.menuWithInactive();
-      this.applyMenu(menu);
+      this.applyMenu(await api.menuWithInactive());
     } catch {
       /* Toast 已由 api 层处理 */
     } finally {
@@ -68,13 +59,7 @@ Page({
     this.applyFilter();
   },
 
-  // ---------- 菜品 ----------
-  onNewDish() {
-    wx.navigateTo({ url: '/pages/chef/dish-edit/index' });
-  },
-  onEditDish(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
-    wx.navigateTo({ url: `/pages/chef/dish-edit/index?id=${e.currentTarget.dataset.id}` });
-  },
+  // ---------- 菜品：一键上架 / 下架 ----------
   async onToggleDish(e: WechatMiniprogram.TouchEvent<{ id: string; active: boolean }>) {
     const { id, active } = e.currentTarget.dataset;
     try {
@@ -85,75 +70,18 @@ Page({
         await api.updateDish(id, { isActive: true });
         wx.showToast({ title: '已上架', icon: 'success' });
       }
-    } catch {
+      } catch {
       /* Toast 已由 api 层处理；这里吞掉避免未处理的 Promise 拒绝 */
-    }
-    await this.refresh();
-  },
-
-  // ---------- 分类 ----------
-  onToggleAddCategory() {
-    this.setData({ addingCategory: !this.data.addingCategory, newCatName: '' });
-  },
-  onNewCatName(e: WechatMiniprogram.Input) {
-    this.setData({ newCatName: e.detail.value });
-  },
-  onPickSlot(e: WechatMiniprogram.PickerChange) {
-    this.setData({ slotIndex: Number(e.detail.value) });
-  },
-  async onSaveCategory() {
-    // 重入守卫：连点两下只发一次 POST /categories，不会让用户先看到一个假的「分类已存在」
-    if (this.data.savingCategory) return;
-    const name = this.data.newCatName.trim();
-    if (!name) return void wx.showToast({ title: '先写分类名', icon: 'none' });
-    this.setData({ savingCategory: true });
-    try {
-      await api.createCategory({ name, slotType: SLOT_TYPES[this.data.slotIndex] });
-      this.setData({ addingCategory: false, newCatName: '' });
-      await this.refresh();
-    } catch {
-      /* Toast 已由 api 层处理 */
-    } finally {
-      this.setData({ savingCategory: false });
-    }
-  },
-  onRenameCategory(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
-    const cat = this.data.categories.find((c) => c.id === e.currentTarget.dataset.id);
-    if (!cat) return;
-    wx.showModal({ title: '给分类改名', editable: true, placeholderText: cat.name, success: async (res) => {
-      const name = res.content?.trim();
-      if (!res.confirm || !name || name === cat.name) return;
-      try {
-        await api.updateCategory(cat.id, { name });
-        await this.refresh();
-      } catch {
-        /* Toast 已由 api 层处理 */
       }
-    } });
-  },
-  onDeleteCategory(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
-    const cat = this.data.categories.find((c) => c.id === e.currentTarget.dataset.id);
-    if (!cat) return;
-    wx.showModal({ title: `删除分类「${cat.name}」？`, content: '分类下没有菜品才能删。', success: async (res) => {
-      if (!res.confirm) return;
-      try {
-        await api.deleteCategory(cat.id);
         await this.refresh();
-      } catch {
-        /* Toast 已由 api 层处理 */
-      }
-    } });
   },
 
   // ---------- 入口 ----------
-  /** 🎁 奖励商店：特权券配置 + 待核销卡包 */
+  /** 奖励商店：待核销卡包 + 特权券上下架 */
   onGoRewards() {
     wx.navigateTo({ url: '/pages/chef/rewards/index' });
   },
-  onGoIngredients() {
-    wx.navigateTo({ url: '/pages/chef/ingredient-manage/index' });
-  },
-  /** 小馆设置：Webhook 推送 / 成员支付方式 / 金币赊账开关 */
+  /** 小馆设置：成员支付方式 / 金币赊账开关 / 特惠单 / 临期播报时间 */
   onGoSettings() {
     wx.navigateTo({ url: '/pages/chef/settings/index' });
   },

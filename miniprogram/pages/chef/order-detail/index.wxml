@@ -15,12 +15,12 @@
       <text class="{{order.step >= 4 ? 'on' : ''}}">已开饭</text>
       <text wx:if="{{order.cancelled}}" class="cancelled-text">已取消</text>
     </view>
-    <view wx:if="{{order.note}}" class="note">📝 整单备注：{{order.note}}</view>
+    <view wx:if="{{order.note}}" class="note"> 整单备注：{{order.note}}</view>
 
     <!-- 本单账单 -->
     <view class="bill-box">
       <view class="row">
-        <text class="sub-title">💳 本单账单</text>
+        <text class="sub-title">本单账单</text>
         <text wx:if="{{!order.cancelled && order.status !== 'SERVED'}}" class="link" bindtap="onOpenBill">改判支付 ›</text>
       </view>
       <view wx:for="{{bills}}" wx:key="id" class="bill-line {{item.status === 'VOIDED' ? 'void' : ''}}">
@@ -33,15 +33,15 @@
 
     <view class="actions">
       <button wx:if="{{nextStatus}}" class="btn" disabled="{{submitting}}" bindtap="onAdvance">{{submitting ? '推进中…' : nextLabel}}</button>
-      <view wx:if="{{inventoryDeducted}}" class="muted small">✅ 这单已扣过库（先进先出），不会重复扣</view>
-      <view wx:elif="{{(nextStatus === 'COOKING' || nextStatus === 'SERVED') && planned.length}}" class="muted small">🧊 点「{{nextLabel}}」会先弹出实耗确认，按最早到期批次扣库</view>
+      <view wx:if="{{inventoryDeducted}}" class="muted small"> 这单已扣过库（先进先出），不会重复扣</view>
+      <view wx:elif="{{(nextStatus === 'COOKING' || nextStatus === 'SERVED') && planned.length}}" class="muted small"> 点「{{nextLabel}}」会先弹出实耗确认，按最早到期批次扣库</view>
       <button wx:if="{{!order.cancelled && order.status !== 'SERVED'}}" class="btn-ghost btn danger" size="mini" disabled="{{cancelling}}" bindtap="onCancel">{{cancelling ? '取消中…' : '取消这单（兜底）'}}</button>
-    </view>
+  </view>
   </view>
 
   <!-- 2. 菜品 + 可折叠图文菜谱 -->
   <view class="card">
-    <view class="title">🍽 这单要做的</view>
+    <view class="title">这单要做的</view>
     <view wx:for="{{items}}" wx:key="id" class="dish">
       <view class="dish-head" data-id="{{item.id}}" bindtap="onToggleRecipe">
         <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="100" height="100" />
@@ -49,8 +49,8 @@
           <view class="dish-name">{{item.dishNameSnapshot}} ×{{item.quantity}}</view>
           <view class="muted" wx:if="{{item.tasteText}}">口味：{{item.tasteText}}</view>
           <view class="muted" wx:if="{{item.itemNote}}">备注：{{item.itemNote}}</view>
-          <view class="muted">🥬 {{item.ingredients.length}} 种配料 · 📖 {{item.steps.length}} 步</view>
-        </view>
+          <view class="muted">配料 {{item.ingredients.length}} 种 · 菜谱 {{item.steps.length}} 步</view>
+      </view>
         <text class="link">{{item.open ? '收起菜谱 ▲' : '看菜谱 ▼'}}</text>
       </view>
       <view wx:if="{{item.open}}" class="recipe">
@@ -67,43 +67,43 @@
           <view class="step-body">
             <text class="step-text">{{s.instruction}}</text>
             <image wx:if="{{s.imgSrc}}" class="step-img" src="{{s.imgSrc}}" mode="aspectFill" />
-          </view>
         </view>
-        <view wx:if="{{item.steps.length === 0}}" class="muted">这道菜还没录步骤</view>
       </view>
-    </view>
+        <view wx:if="{{item.steps.length === 0}}" class="muted">这道菜还没录步骤</view>
+  </view>
+  </view>
   </view>
 
   <!-- 3. 仓库已有 / 缺口需买 -->
   <view class="card">
     <view class="row">
-      <view class="title">🧊 仓库对照</view>
+      <view class="title">仓库对照</view>
       <text class="muted">按本单份数 × 配料用量</text>
     </view>
     <view wx:if="{{missing.length}}" class="sec missing">
-      <view class="sec-head">🛒 缺口需买 <text class="muted">{{missing.length}} 项</text></view>
+      <view class="sec-head">缺口需买 <text class="muted">{{missing.length}} 项</text></view>
       <view wx:for="{{missing}}" wx:key="ingredientId" class="need need-missing">
         <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
         <view class="need-main">
           <view class="need-name">{{item.name}}</view>
           <view class="muted">要 {{item.requiredText}} · 仓库有 {{item.availableText}}</view>
-        </view>
-        <text class="badge badge-missing">{{item.missingText}}</text>
       </view>
+        <text class="badge badge-missing">{{item.missingText}}</text>
+    </view>
     </view>
     <view class="sec">
-      <view class="sec-head">✅ 已有 <text class="muted">{{available.length}} 项</text></view>
+      <view class="sec-head">已有 <text class="muted">{{available.length}} 项</text></view>
       <view wx:for="{{available}}" wx:key="ingredientId" class="need need-ok">
         <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
         <view class="need-main">
           <view class="need-name">{{item.name}}</view>
           <view class="muted">要 {{item.requiredText}} · 仓库有 {{item.availableText}}</view>
-        </view>
-        <text class="badge badge-ok">够</text>
       </view>
-      <view wx:if="{{available.length === 0}}" class="muted">没有配料需要</view>
+        <text class="badge badge-ok">够</text>
     </view>
-    <view wx:if="{{missing.length === 0}}" class="tip-soft">材料齐了，开火吧 🔥</view>
+      <view wx:if="{{available.length === 0}}" class="muted">没有配料需要</view>
+  </view>
+    <view wx:if="{{missing.length === 0}}" class="tip-soft">材料齐了，开火吧 </view>
   </view>
   <view class="page-pad"></view>
 </block>
@@ -118,27 +118,23 @@
       <text class="field-label">支付方式</text>
       <view class="chips">
         <view wx:for="{{billOptions}}" wx:key="type" class="chip {{billForm.paymentType === item.type ? 'on' : ''}}" data-type="{{item.type}}" bindtap="onBillType">{{item.label}}</view>
-      </view>
+    </view>
     </view>
     <view class="field">
       <text class="field-label">数量（0–9999 的整数）</text>
       <input class="field-input" type="number" value="{{billForm.amount}}" bindinput="onBillAmount" />
     </view>
-    <view class="field">
-      <text class="field-label">备注（可选）</text>
-      <textarea class="field-input" maxlength="200" placeholder="比如：今天心情好，打折" value="{{billForm.remark}}" bindinput="onBillRemark" />
-    </view>
     <view class="sheet-actions">
       <button class="btn-ghost btn" disabled="{{billSubmitting}}" bindtap="onCloseBill">取消</button>
       <button class="btn" disabled="{{billSubmitting}}" bindtap="onSubmitBill">{{billSubmitting ? '改判中…' : '确认改判'}}</button>
     </view>
+    </view>
   </view>
-</view>
 
 <!-- FIFO 实耗确认弹窗：压在自定义 TabBar 之上 -->
 <view wx:if="{{fifoOpen}}" class="mask" bindtap="onFifoClose">
   <view class="sheet" catchtap="noop">
-    <view class="sheet-title">🧊 实耗确认 · 按最早到期先扣</view>
+    <view class="sheet-title">实耗确认 · 按最早到期先扣</view>
     <view class="muted small">仓库不够也不卡做饭：扣到 0 止损并记盘差；填 0 或跳过 = 这次不消耗。</view>
     <scroll-view scroll-y class="fifo-scroll">
       <view wx:for="{{planned}}" wx:key="ingredientId" class="fifo-row {{item.skipped ? 'skip' : ''}}">

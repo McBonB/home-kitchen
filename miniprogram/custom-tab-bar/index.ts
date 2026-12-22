@@ -1,28 +1,31 @@
 import { Role, ROLES } from '../shared/constants';
 
-/** 自定义底部导航：按当前视角动态渲染 —— 食客 4 Tab（点菜/订单/打卡/我的），大厨 5 Tab（接单/账单/仓库/买菜/厨房）。 */
+/**
+ * 自定义底部导航：按当前视角动态渲染 —— 食客 3 Tab（点菜/订单/我的），大厨 5 Tab（接单/账单/仓库/买菜/厨房）。
+ * 图标一律用单个 BMP 内的安全字符（审核机没有彩色 Emoji 字体，高版本 Emoji 会渲染成方框豆腐块）。
+ */
 interface TabItem {
   key: string;
-  text: string;
+  /** 圆徽里的单字 */
   icon: string;
+  text: string;
   url: string;
   /** true = 在 app.json tabBar.list 里，可以 switchTab；false = 普通页，用 reLaunch */
   isTab: boolean;
 }
 
 const DINER_TABS: TabItem[] = [
-  { key: 'diner-menu', text: '点菜', icon: '🍜', url: '/pages/diner/menu/index', isTab: true },
-  { key: 'diner-order', text: '订单', icon: '🧾', url: '/pages/diner/order/index', isTab: true },
-  { key: 'diner-review', text: '打卡', icon: '📸', url: '/pages/diner/review/index', isTab: true },
-  { key: 'diner-mine', text: '我的', icon: '🙂', url: '/pages/diner/mine/index', isTab: true },
+  { key: 'diner-menu', icon: '菜', text: '点菜', url: '/pages/diner/menu/index', isTab: true },
+  { key: 'diner-order', icon: '单', text: '订单', url: '/pages/diner/order/index', isTab: true },
+  { key: 'diner-mine', icon: '我', text: '我的', url: '/pages/diner/mine/index', isTab: true },
 ];
 
 const CHEF_TABS: TabItem[] = [
-  { key: 'chef-orders', text: '接单', icon: '👨‍🍳', url: '/pages/chef/orders/index', isTab: true },
-  { key: 'chef-bills', text: '账单', icon: '💰', url: '/pages/chef/bills/index', isTab: false },
-  { key: 'chef-warehouse', text: '仓库', icon: '🧊', url: '/pages/chef/warehouse/index', isTab: false },
-  { key: 'chef-shopping', text: '买菜', icon: '🛒', url: '/pages/chef/shopping/index', isTab: false },
-  { key: 'chef-kitchen', text: '厨房', icon: '🍳', url: '/pages/chef/kitchen/index', isTab: false },
+  { key: 'chef-orders', icon: '接', text: '接单', url: '/pages/chef/orders/index', isTab: true },
+  { key: 'chef-bills', icon: '账', text: '账单', url: '/pages/chef/bills/index', isTab: false },
+  { key: 'chef-warehouse', icon: '库', text: '仓库', url: '/pages/chef/warehouse/index', isTab: false },
+  { key: 'chef-shopping', icon: '买', text: '买菜', url: '/pages/chef/shopping/index', isTab: false },
+  { key: 'chef-kitchen', icon: '厨', text: '厨房', url: '/pages/chef/kitchen/index', isTab: false },
 ];
 
 export function tabsFor(role: Role): TabItem[] {

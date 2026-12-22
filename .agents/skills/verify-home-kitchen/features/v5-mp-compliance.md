@@ -1,0 +1,56 @@
+# 微信小程序个人主体 2.1 纯工具合规改造与防豆腐块门禁（v5.1）
+
+对应审核驳回（2026-12-22）：「存在个人主体小程序未开放的服务类目……涉及用户自行生成内容（文字、图片、音）的记录、分享，属社交-笔记范畴」。
+服务类目改为「工具 - 备忘录 / 效率 / 信息查询」。菜单 / 菜谱 / 食材字典 / 打卡 / 许愿 / 传图 / 小票一律由既有 H5 网页版承担，小程序端**彻底删干净**（不做「按开关隐藏」的绕审逻辑）。
+**现状（mp-21 落地后）：** 自动化门禁 `scripts/check-mp-compliance.mjs`（9 项）接进 `./scripts/fac-check.sh`；小程序 `tsc --noEmit` 0 错；真机 / 审核机渲染待提审后看。
+
+## 子功能
+
+| # | 形态 × 入口 | 怎么判断成了 |
+|---|---|---|
+| 1 | 合规门禁 `node scripts/check-mp-compliance.mjs`（已接 `./scripts/fac-check.sh` miniprogram 块） | 9 项全 `✓`、退出 0：① 0 媒体采集 / 上传 API（`chooseMedia` / `uploadFile` / `startRecord` …）；② 0 图片分享 / 转发（`showShareImageMenu` / `saveImageToPhotosAlbum` / `onShareAppMessage` / `open-type="share"`）；③ 0 `<textarea>`；④ 0 `wx.showModal` 带 `editable`；⑤ `<input>` 只许 `password`（登录口令）或 `type="number"` / `"digit"`；⑥ `.wxml` / `.ts` 0 处 non-BMP / ZWJ / 变体选择符与高风险符号（`miniprogram/shared/` 是 `shared/` 的字节级镜像，只查硬性项）；⑦ `.wxml` 0 处 `http://` / `https://` / `xiaofan.store` / 「网页版」导流；⑧ `.wxml` 0 处反引号；⑨ `app.json` `pages` / `tabBar.list` / `usingComponents` / 代码内 `url: '/pages/…'` 全部对应真实文件，`pages/` 下无未登记页面 |
+| 2 | 门禁真能拦：往任一 `.wxml` 塞一个 `<textarea>` 或 `🏠`、往 `.ts` 塞 `wx.uploadFile(`、删掉一个已登记页面的 `.wxml` | 对应项打 `✗` 并列出 `文件:行  片段`，脚本退出 1（`fac-check.sh` 随之 `set -e` 中止）；撤掉后恢复 9/9 |
+| 3 | 路由与底部导航 `miniprogram/app.json` + `custom-tab-bar/` | `pages` 14 项、无 `diner/review` / `diner/wish` / `chef/dish-edit` / `chef/ingredient-manage`；`tabBar.list` 4 项（`diner/menu` / `diner/order` / `diner/mine` / `chef/orders`）；食客端 3 Tab「点菜 · 订单 · 我的」、大厨端 5 Tab「接单 · 账单 · 仓库 · 买菜 · 厨房」，Tab 图标是圆底单字（菜 / 单 / 我 / 接 / 账 / 库 / 买 / 厨），无任何 Emoji |
+| 4 | 登录入驻页 `pages/onboarding/index` | 顶部 logo 是本地矢量图 `/assets/brand-logo.svg`（暖橘色带盖小锅，`<image>` 引入）；身份选择是纯文字「食客」「大厨」；**没有**「接口地址（本地联调可改）」卡片；页面唯一 `<input>` 是 `password` 口令框；`services/api.ts` 的 `getBaseUrl()` 固定回 `https://xiaofan.store/api/v1`，无 `setBaseUrl`、无本地覆盖读取 |
+| 5 | 食客点菜 `pages/diner/menu`（`GET /api/v1/menu`、`POST /api/v1/orders`） | 无「许愿池」按钮；选菜弹窗只有份数步进器 + 预设口味标签多选（无单菜备注框）；结算弹窗只有餐次选择 + 支付方式选择（无整单备注框），提交体不带 `note` / `itemNote`；营业牌、急救区、每日领币、盲盒入口照旧 |
+| 6 | 食客「我的」`pages/diner/mine` | 昵称只读展示（无「改昵称」入口与弹窗）；领金币、只读账单、金币流水、奖励商店入口、「今日我来掌勺」切换大厨照旧；支付徽字是「币 / 抱 / 亲 / 睡」（`services/fmt.ts` 的 `PAYMENT_EMOJI`），不再用 Emoji |
+| 7 | 大厨接单台 `pages/chef/orders`（`PATCH /api/v1/kitchen/chef-status`） | 营业牌三态（火力全开 / 有点累 / 罢工甩锅）一键切换即保存，无「给食客的一句话」输入框，提交体不带 `chefStatusNote`；无「待接招许愿」卡片、无「温柔退回」弹窗 |
+| 8 | 大厨订单详情 `pages/chef/order-detail` | 「改判支付」弹窗 = 支付方式选择 + 纯数字 `<input type="number">` 数量，无备注 `<textarea>`，`PATCH /api/v1/orders/:id/bill` 不带 `remark`；菜谱查看、仓库对照、状态推进、FIFO 实耗确认（纯数字 `<input type="digit">`）照旧 |
+| 9 | 大厨账单 `pages/chef/bills`（`GET /api/v1/bills`、`POST /api/v1/bills/convert`） | 双视角、四维汇总、3:1 合成 / 拆分、部分核销、勾选核销照旧；**没有**「生成催账小票」按钮、小票预览弹窗与 `<canvas>`；`services/receipt-canvas.ts` 已删，合成按钮文案是「拥抱 3 → 亲吻 1」「亲吻 3 → 哄睡 1」 |
+| 10 | 大厨仓库 `pages/chef/warehouse`（`POST /api/v1/inventory/batches`） | 入库弹窗 = 选食材 + 纯数字数量 / 保质天数（无备注框，提交体不带 `note`）；盘点弹窗 = 纯数字余量 + 报废开关（无备注框）；临期无关联菜品提示是静态纯文本「这份食材快到期了，请尽快安排食用」，不可点、不跳转 |
+| 11 | 大厨买菜 `pages/chef/shopping`（`POST /api/v1/shopping-list/checkout`） | 无「＋ 手加」按钮与手加杂项弹窗；净缺口每项是纯数字实买量 / 保质天数、调料补货勾选、清单里已有杂项的勾选 / 删除、「采购完成 · 一键入库」照旧 |
+| 12 | 大厨厨房 `pages/chef/kitchen`（`PATCH /api/v1/dishes/:id` 上架、`DELETE /api/v1/dishes/:id` 下架） | 菜品列表「在售 / 已下架」筛选 + 一键上架 / 下架；分类是只读汇总（无加分类 / 改名 / 删除，无 `wx.showModal({ editable: true })`）；无「新增菜品」「原材料字典」入口；保留「奖励商店」「小馆设置」「切回食客视角」；页面文案无任何外部网址 |
+| 13 | 大厨奖励商店 `pages/chef/rewards`（`PATCH /api/v1/rewards/redemptions/:id/verify`） | 「待核销卡包」一键核销 + 已核销记录；「特权券列表」只看 + 上架 / 下架开关；无「＋ 新增」「编辑」按钮与弹窗 |
+| 14 | 大厨小馆设置 `pages/chef/settings`（`PATCH /api/v1/kitchen/settings/coin-debt`、`PATCH /api/v1/kitchen/settings/v2`） | 成员支付方式多选、允许金币赊账开关、冰箱急救区特惠单选、每日临期播报时间选择器；**没有**「新订单推送到哪」Webhook 文本框与保存 / 测试逻辑 |
+| 15 | 工程 | `npm --prefix miniprogram run typecheck` 0 错；`node scripts/sync-shared.mjs --check --bundle` 0 越界 / 缺失；`./scripts/fac-check.sh` 退出 0 |
+
+## 怎么到这里
+
+- 门禁：仓库根 `./scripts/fac-check.sh`，或单跑 `node scripts/check-mp-compliance.mjs`。
+- 小程序：微信开发者工具导入 `miniprogram/`（接口地址固定生产域名，页面内不再提供修改入口），冷启动落 `pages/onboarding/index`，输入家庭口令 → 选「食客」或「大厨」→「进馆」。
+
+## 怎么操作
+
+```bash
+node scripts/check-mp-compliance.mjs                    # 第 1 行：9/9 项全部通过
+npm --prefix miniprogram run typecheck                  # 第 15 行
+node scripts/sync-shared.mjs --check --bundle           # 第 15 行
+./.agents/skills/verify-home-kitchen/scripts/verify-check.sh
+./scripts/fac-check.sh
+```
+
+1. **门禁真拦（第 2 行）**：临时在 `miniprogram/pages/diner/mine/index.wxml` 末尾加一行 `<textarea />` 再跑门禁 → 第 ③ 项 `✗`、退出 1；换成 `🏠` → 第 ⑥ 项 `✗` 并打出 `U+1F3E0`；把 `miniprogram/pages/diner/mine/index.wxml` 改名 → 第 ⑨ 项 `✗`「缺 .ts / .wxml」。改回后 9/9。
+2. **登录页（第 4 行）**：开发者工具打开 `pages/onboarding/index`，截图里 logo 是橘色小锅、两个身份是纯文字、口令框下方直接是「进馆」按钮，没有「接口地址」卡片；`grep -n setBaseUrl miniprogram/services/api.ts` 无结果。
+3. **食客端（第 3、5、6 行）**：底部只有「点菜 · 订单 · 我的」三个圆字徽；点菜页顶部无「许愿池」；点一道菜 → 弹窗只有份数「− 1 ＋」与口味标签；「去结算」→ 弹窗只有餐次与支付方式。下单后后端这条订单 `note` 为 `null`、`items[].itemNote` 为 `null`。「我的」页点昵称无反应。
+4. **大厨端（第 7~14 行）**：接单台点三个营业牌状态即时 Toast「营业牌已更新」，下方没有输入框、没有许愿卡；订单详情「改判支付」→ 只选方式 + 填数量；账单页没有小票按钮、页面底部无 `<canvas>`；仓库「手工入库」「盘点」弹窗都没有备注框，临期提示点不动；买菜页没有「＋ 手加」；厨房页只有上架 / 下架与三张只读卡，分类行没有「改名 / 删除」；奖励商店只有核销与上下架；小馆设置没有 Webhook 卡。
+5. **全量字符（第 1 行 ⑥）**：`grep -rnP "[\x{10000}-\x{10FFFF}]|\x{200D}" miniprogram --include=*.wxml --include=*.ts`（`miniprogram/shared/` 镜像除外）无命中。
+
+## 容易看错的地方
+
+- **不是「藏起来」是「删干净」**：小程序里没有任何按角色 / 开关显示 UGC 入口的分支；相关页面目录、`receipt-canvas.ts`、`api.ts` 里的上传 / 许愿 / 打卡 / 分类菜品增改 / 改昵称 / Webhook 封装都已物理删除。这些能力在 H5 网页版照旧。
+- **`api.ts` 里仍有 `https://xiaofan.store/api/v1`**：那是请求基址常量，门禁第 ⑦ 项只查 `.wxml` 文案，不查 `.ts` 常量；页面上没有任何引导去这个网址的文字。
+- **「备注」字段后端仍在，只是小程序不再提供输入口**：下单 / 入库 / 改判接口的 `note` / `remark` / `itemNote` 由 H5 写入的历史数据照常只读展示（如订单卡「整单备注」），小程序新提交的一律不带。
+- **`rewards.setActive` / `api.updateDish` 仍是 `PATCH`**：小程序只用它们切 `isActive`（上下架 / 上架下架），不带标题、描述、菜谱等自由文本；别把「还有 PATCH」误读成「还能编辑」。
+- **`miniprogram/shared/` 不在小程序侧单改**：它是 `shared/*.ts` 的字节级镜像（`sync-shared --check` 锁死），门禁对它只查 non-BMP / ZWJ 硬性项；注释里一枚 BMP 的「≥」不构成豆腐块风险。
+- **圆字徽不是 Emoji**：`custom-tab-bar` 的图标是普通汉字 + CSS 圆底，`index.wxss` 里 `.icon` 固定 `48rpx` 圆；换图标请改汉字，不要再放 Emoji。
+- **审核机没有彩色 Emoji 字体**：任何 `U+10000` 以上、带 `U+200D` 的字符在安卓审核机都是方框 `□`；「⏱ 🥬 📖」这类看起来很常见的也算。安全符号只有 `· › ‹ ✓ × ＋ − ● ▲ ▼ → ⋯`。

@@ -1,75 +1,51 @@
 <view wx:if="{{loading}}" class="empty">加载中…</view>
 <block wx:else>
-  <!-- Webhook -->
-  <view class="card">
-    <view class="title">🔔 新订单推送到哪</view>
-    <view class="muted small">支持企微 / 飞书群机器人、Bark、Server酱、通用 JSON 地址，每行一个，最多 5 个。</view>
-    <textarea class="inp area" maxlength="2500" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…" value="{{webhookText}}" bindinput="onWebhookInput" />
-    <view class="actions">
-      <button class="btn" size="mini" disabled="{{savingHook}}" bindtap="onSaveWebhooks">{{savingHook ? '保存中…' : '保存地址'}}</button>
-      <button class="btn-ghost btn" size="mini" disabled="{{testingHook || webhookSaved.length === 0}}" bindtap="onTestWebhook">{{testingHook ? '推送中…' : '一键测试推送'}}</button>
-    </view>
-    <view wx:if="{{testSent === true}}" class="ok">✅ 测试消息已送达</view>
-    <view wx:if="{{testSent === false}}" class="err">❌ 有地址没推成功：
-      <view wx:for="{{testRows}}" wx:key="url" class="test-row">· {{item.url}} → {{item.status}} {{item.retryText}}<text wx:if="{{item.errorMessage}}">：{{item.errorMessage}}</text></view>
-    </view>
-    <view class="sub">最近推送记录</view>
-    <view wx:for="{{logs}}" wx:key="id" class="log">
-      <text class="{{item.ok ? 'ok-dot' : 'err-dot'}}">●</text>
-      <view class="log-main">
-        <view>{{item.eventType}} · {{item.status}} <text class="muted">{{item.retryText}}</text></view>
-        <view class="muted">{{item.timeText}}<text wx:if="{{item.errorMessage}}"> · {{item.errorMessage}}</text></view>
-      </view>
-    </view>
-    <view wx:if="{{logs.length === 0}}" class="muted small">还没有推送记录</view>
-  </view>
-
   <!-- 成员支付方式 -->
   <view class="card">
-    <view class="title">💳 成员能用什么付</view>
+    <view class="title">成员能用什么付</view>
     <view class="muted small">给每位成员勾选可用支付方式，至少保留一种；勾了金币后受下方赊账开关约束。</view>
     <view wx:for="{{members}}" wx:key="userId" class="member">
       <view class="member-head">
         <view class="member-main">
           <view class="member-name">{{item.nickname}} <text class="tag">{{item.roleText}}</text></view>
-          <view class="muted">🪙 {{item.coinBalance}}</view>
-        </view>
+          <view class="muted">金币 {{item.coinBalance}}</view>
+    </view>
         <button class="btn sm" size="mini" disabled="{{!item.dirty || savingMember === item.userId}}" data-user-id="{{item.userId}}" bindtap="onSaveMember">{{savingMember === item.userId ? '保存中…' : item.dirty ? '保存' : '已保存'}}</button>
       </view>
       <view class="types">
         <view wx:for="{{item.types}}" wx:for-item="t" wx:key="type" class="type {{t.on ? 'on' : ''}}" data-user-id="{{item.userId}}" data-type="{{t.type}}" bindtap="onToggleType">
           <text class="type-box">{{t.on ? '✓' : ''}}</text>{{t.label}}
-        </view>
-      </view>
-    </view>
-    <view wx:if="{{members.length === 0}}" class="muted small">还没有成员</view>
   </view>
+  </view>
+  </view>
+    <view wx:if="{{members.length === 0}}" class="muted small">还没有成员</view>
+        </view>
 
   <!-- 金币赊账 -->
   <view class="card row">
-    <view class="member-main">
-      <view class="title">🪙 允许金币赊账</view>
+        <view class="member-main">
+      <view class="title">允许金币赊账</view>
       <view class="muted small">{{allowCoinDebt ? '余额不够也能先点单，欠账记入账单' : '金币不够时点单会被拒（400），请改用其他方式'}}</view>
-    </view>
+        </view>
     <switch checked="{{allowCoinDebt}}" disabled="{{savingDebt}}" bindchange="onCoinDebt" />
-  </view>
+    </view>
   <!-- v2：冰箱急救区 / 每日播报 -->
   <view class="card">
-    <view class="title">🔥 冰箱急救区特惠</view>
+    <view class="title">冰箱急救区特惠</view>
     <view class="muted small">临期食材反查出的成品菜，食客下单时按这里的方式打折；「关闭」则食客端不显示急救区。</view>
     <view class="types">
       <view wx:for="{{rescueOptions}}" wx:key="mode" class="type {{rescueMode === item.mode ? 'on' : ''}}" data-mode="{{item.mode}}" bindtap="onPickRescue">
         <text class="type-box">{{rescueMode === item.mode ? '✓' : ''}}</text>{{item.label}}
-      </view>
-    </view>
-    <view class="muted small">降一档：哄睡→1 亲吻 · 亲吻→1 拥抱 · 拥抱→免单 · 金币→免单</view>
   </view>
+  </view>
+    <view class="muted small">降一档：哄睡→1 亲吻 · 亲吻→1 拥抱 · 拥抱→免单 · 金币→免单</view>
+      </view>
   <view class="card row">
     <view class="member-main">
-      <view class="title">🗄 每日临期播报</view>
+      <view class="title">每日临期播报</view>
       <view class="muted small">每天这个点（北京时间）推送临期预警 + 过去 24 小时自动销毁汇总；没异常就不打扰。</view>
-    </view>
-    <picker range="{{hours}}" value="{{digestHourIndex}}" bindchange="onPickHour"><view class="type on">{{savingHour ? '…' : digestHourIndex + ' 点'}}</view></picker>
   </view>
+    <picker range="{{hours}}" value="{{digestHourIndex}}" bindchange="onPickHour"><view class="type on">{{savingHour ? '…' : digestHourIndex + ' 点'}}</view></picker>
+    </view>
   <view class="page-pad"></view>
 </block>

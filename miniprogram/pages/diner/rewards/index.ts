@@ -7,7 +7,7 @@ type WalletSeg = 'PENDING' | 'USED';
 interface ItemRow extends RewardItem { costText: string; affordable: boolean; off: boolean }
 interface CardRow extends RewardRedemption { timeText: string; usedTimeText: string }
 
-/** 🎁 食客奖励商店（普通子页）：金币余额 / 赊账提示 + 可兑特权券 + 我的卡包。 */
+/** 食客奖励商店（普通子页）：金币余额 / 赊账提示 + 可兑特权券 + 我的卡包。 */
 Page({
   data: {
     coinBalance: 0,
@@ -66,7 +66,7 @@ Page({
     this.setData({ redeemingId: id });
     try {
       const r = await rewards.redeem(id);
-      wx.showToast({ title: '兑换成功，已放进卡包 🎫', icon: 'success' });
+      wx.showToast({ title: '兑换成功，已放进卡包', icon: 'success' });
       this.setData({ coinBalance: r.coinBalance, seg: 'wallet', walletSeg: 'PENDING' });
       await this.refresh();
     } catch {

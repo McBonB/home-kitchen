@@ -1,6 +1,6 @@
 .wrap { padding-bottom: 160rpx; }
 .hero { text-align: center; padding: 80rpx 0 20rpx; }
-.logo { font-size: 100rpx; }
+.logo { width: 160rpx; height: 160rpx; }
 .label { font-size: 26rpx; color: #78716c; margin: 16rpx 0 8rpx; }
 .input { background: #fff7ed; border-radius: 16rpx; padding: 18rpx 20rpx; font-size: 30rpx; }
 .roles { display: flex; gap: 16rpx; margin-bottom: 24rpx; }

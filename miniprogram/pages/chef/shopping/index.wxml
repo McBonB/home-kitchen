@@ -1,21 +1,21 @@
 <view class="page-with-tabbar">
   <view class="card row">
     <view>
-      <text class="tag">🪧 今日营业牌</text>
+      <text class="tag">今日营业牌</text>
       <text>{{chefStatusText}}</text>
-    </view>
-    <text class="muted small">🔥 急救区：{{rescueModeText}}</text>
+  </view>
+    <text class="muted small">急救区：{{rescueModeText}}</text>
   </view>
   <view wx:if="{{loading}}" class="card empty">算缺口中…</view>
   <block wx:else>
     <!-- 1. 净缺口 -->
     <view class="card">
       <view class="row">
-        <view class="title">🛒 净缺口 <text class="muted">{{deficit.length}} 项</text></view>
+        <view class="title">净缺口 <text class="muted">{{deficit.length}} 项</text></view>
         <text class="link" bindtap="onToggleAll">{{selectedCount === deficit.length + seasoning.length + manual.length ? '全不选' : '全选'}}</text>
       </view>
       <view class="muted small">待做未扣库订单的总需求 − 冰箱有效余量（过期批次不算）</view>
-      <view wx:if="{{deficit.length === 0}}" class="empty">没有缺口，冰箱够用 😎</view>
+      <view wx:if="{{deficit.length === 0}}" class="empty">没有缺口，冰箱够用</view>
       <view wx:for="{{deficit}}" wx:key="ingredientId" class="item {{item.checked ? 'on' : ''}}" data-kind="deficit" data-id="{{item.ingredientId}}" bindtap="onToggle">
         <text class="box">{{item.checked ? '✓' : ''}}</text>
         <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" storage-zone="{{item.storageZone}}" size="64" />
@@ -28,14 +28,14 @@
             <text class="muted">{{item.unit}} · 保质</text>
             <input class="inp" type="number" value="{{item.shelfText}}" data-id="{{item.ingredientId}}" catchtap="noop" bindinput="onShelfInput" />
             <text class="muted">天</text>
-          </view>
         </view>
-      </view>
-    </view>
+        </view>
+        </view>
+        </view>
 
     <!-- 2. 常备调料 -->
     <view class="card">
-      <view class="title">🧂 调料补货 <text class="muted">{{seasoning.length}} 项</text></view>
+      <view class="title">调料补货 <text class="muted">{{seasoning.length}} 项</text></view>
       <view class="muted small">快用完 / 已缺货的常备调料，买到后勾上即复位「充足」</view>
       <view wx:if="{{seasoning.length === 0}}" class="muted small pad">调料都够</view>
       <view wx:for="{{seasoning}}" wx:key="ingredientId" class="item {{item.checked ? 'on' : ''}}" data-kind="seasoning" data-id="{{item.ingredientId}}" bindtap="onToggle">
@@ -45,15 +45,14 @@
           <view class="name">{{item.name}}</view>
           <view class="muted">{{item.statusText}}</view>
         </view>
+        </view>
       </view>
-    </view>
 
-    <!-- 3. 手加杂项 -->
+    <!-- 3. 顺便买（清单里已有的杂项，这里只勾选与删除） -->
     <view class="card">
       <view class="row">
-        <view class="title">🧺 顺便买 <text class="muted">{{manual.length}} 项</text></view>
-        <button class="btn-ghost btn sm" size="mini" bindtap="onOpenAdd">＋ 手加</button>
-      </view>
+        <view class="title">顺便买 <text class="muted">{{manual.length}} 项</text></view>
+</view>
       <view wx:if="{{manual.length === 0}}" class="muted small pad">没有临时要买的东西</view>
       <view wx:for="{{manual}}" wx:key="id" class="item {{item.checked ? 'on' : ''}}" data-kind="manual" data-id="{{item.id}}" bindtap="onToggle">
         <text class="box">{{item.checked ? '✓' : ''}}</text>
@@ -61,10 +60,10 @@
         <view class="main">
           <view class="name">{{item.name}}</view>
           <view class="muted">{{item.qtyText}}</view>
-        </view>
+    </view>
         <text class="link del" data-id="{{item.id}}" catchtap="onDeleteManual">删</text>
       </view>
-    </view>
+      </view>
 
     <view class="card">
       <button class="btn" disabled="{{submitting || selectedCount === 0}}" bindtap="onCheckout">{{submitting ? '入库中…' : '采购完成 · 一键入库（' + selectedCount + ' 项）'}}</button>
@@ -72,29 +71,4 @@
     </view>
   </block>
   <hk-tab-bar id="tabbar" />
-</view>
-
-<!-- 手加杂项弹窗 -->
-<view wx:if="{{addOpen}}" class="mask" bindtap="onCloseAdd">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-title">顺便买点什么</view>
-    <view class="field">
-      <text class="field-label">名称</text>
-      <input class="field-input" maxlength="50" placeholder="比如：牛奶、保鲜膜" value="{{addForm.customName}}" data-field="customName" bindinput="onAddField" />
-    </view>
-    <view class="two">
-      <view class="field">
-        <text class="field-label">单位</text>
-        <input class="field-input" maxlength="10" value="{{addForm.unit}}" data-field="unit" bindinput="onAddField" />
-      </view>
-      <view class="field">
-        <text class="field-label">数量</text>
-        <input class="field-input" type="digit" value="{{addForm.neededQty}}" data-field="neededQty" bindinput="onAddField" />
-      </view>
-    </view>
-    <view class="sheet-actions">
-      <button class="btn-ghost btn" disabled="{{adding}}" bindtap="onCloseAdd">取消</button>
-      <button class="btn" disabled="{{adding}}" bindtap="onAddManual">{{adding ? '加入中…' : '加到清单'}}</button>
-    </view>
   </view>
-</view>

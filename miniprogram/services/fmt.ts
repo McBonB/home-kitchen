@@ -8,7 +8,8 @@ export const COIN_REASON_LABEL: Record<string, string> = {
   REWARD_REDEEM: '奖励兑换',
   CHEF_ADJUST: '大厨调整',
 };
-export const PAYMENT_EMOJI: Record<string, string> = { COIN: '🪙', HUG: '🤗', KISS: '😘', SLEEP: '😴' };
+/** 支付方式徽字：只用基本区汉字，审核机无 Emoji 字体也不会出方框 */
+export const PAYMENT_EMOJI: Record<string, string> = { COIN: '币', HUG: '抱', KISS: '亲', SLEEP: '睡' };
 export const PAYMENT_ORDER = ['COIN', 'HUG', 'KISS', 'SLEEP'] as const;
 
 function pad(n: number): string {

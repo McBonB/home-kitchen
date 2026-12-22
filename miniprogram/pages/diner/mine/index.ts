@@ -79,9 +79,6 @@ Page({
     summaryRows: [] as SummaryRow[],
     pendingTotal: 0,
     loading: true,
-    nickOpen: false,
-    nickDraft: '',
-    savingNick: false,
   },
   onShow() {
     // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
@@ -106,8 +103,8 @@ Page({
         summaryRows: rows,
         pendingTotal: rows.reduce((s, r) => s + r.value, 0),
       });
-    } catch {
-      /* handled */
+      } catch {
+        /* handled */
     } finally {
       this.setData({ loading: false });
     }
@@ -117,60 +114,26 @@ Page({
   async onClaim() {
     if (this.data.claimed || this.data.claiming) return; // 防连点
     this.setData({ claiming: true });
-    try {
+      try {
       const r = await v104.claimDailyCoin();
       this.setData({ coinBalance: r.coinBalance, claimed: true, allowCoinDebt: r.allowCoinDebt });
-      wx.showToast({ title: '领到 1 枚金币 🪙', icon: 'success' });
+      wx.showToast({ title: '领到 1 枚金币', icon: 'success' });
       const ledger = await v104.coinLedger();
       this.setData({ ledger: toLedgerRows(ledger.items) });
     } catch {
       /* 409 已领等：api 层已 Toast；以服务端为准刷新 */
-      try {
+    try {
         const d = await v104.dailyCoinStatus();
         this.setData({ coinBalance: d.coinBalance, claimed: d.claimedToday, allowCoinDebt: d.allowCoinDebt });
-      } catch {
+    } catch {
         /* handled */
-      }
+    }
     } finally {
       this.setData({ claiming: false });
     }
   },
 
-  // ---------- 修改昵称 ----------
-  noop() {
-    /* 阻止点击穿透关闭弹层 */
-  },
-  onOpenNick() {
-    this.setData({ nickOpen: true, nickDraft: this.data.me?.user.nickname ?? '' });
-  },
-  onCloseNick() {
-    if (this.data.savingNick) return;
-    this.setData({ nickOpen: false });
-  },
-  onNickInput(e: WechatMiniprogram.Input) {
-    this.setData({ nickDraft: e.detail.value });
-  },
-  async onSaveNick() {
-    if (this.data.savingNick) return;
-    const nick = this.data.nickDraft.trim();
-    if (!nick) {
-      wx.showToast({ title: '先写个昵称吧', icon: 'none' });
-      return;
-    }
-    this.setData({ savingNick: true });
-    try {
-      await api.updateProfile(nick);
-      wx.showToast({ title: '昵称改好了', icon: 'success' });
-      this.setData({ nickOpen: false });
-      await this.refresh();
-    } catch {
-      /* api 层已 Toast（含 409 重名提示） */
-    } finally {
-      this.setData({ savingNick: false });
-    }
-  },
-
-  // ---------- 🎁 奖励商店 ----------
+  // ---------- 奖励商店 ----------
   onGoRewards() {
     wx.navigateTo({ url: '/pages/diner/rewards/index' });
   },
