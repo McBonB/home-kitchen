@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "接单台", "enablePullDownRefresh": true, "usingComponents": {} }
+{ "navigationBarTitleText": "接单台", "enablePullDownRefresh": true, "usingComponents": { "dish-cover": "/components/dish-cover/index", "ingredient-badge": "/components/ingredient-badge/index" } }

@@ -1,46 +1,258 @@
+<!-- 顶部紧凑营业牌 -->
 <view class="board card">
-  <view class="row">
-    <view>
-      <text class="tag">今日营业牌</text>
-      <text class="board-cur">{{chefStatusText}}</text>
-      <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
-    </view>
-    <text class="muted small" wx:if="{{boardSaving}}">切换中…</text>
-  </view>
   <view class="board-opts">
     <view wx:for="{{boardOptions}}" wx:key="key" class="board-opt {{board === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onBoardPick">
-      <text class="emoji">{{item.mark}}</text>{{item.label}}
-  </view>
-  </view>
-  </view>
-
-<view class="zone-tabs">
-  <view wx:for="{{segs}}" wx:key="key" class="zone-tab {{seg === item.key ? 'active' : ''}}" data-seg="{{item.key}}" bindtap="onSeg">{{item.label}} {{item.list.length}}</view>
+      <text class="mark">{{item.mark}}</text>{{item.label}}
     </view>
+  </view>
+  <view class="board-foot">
+    <text class="muted small">今日营业牌 · {{chefStatusText}}<text wx:if="{{kitchen}}"> · {{kitchen.name}}</text></text>
+    <text class="muted small" wx:if="{{boardSaving}}">切换中…</text>
+  </view>
+</view>
 
-<view class="muted tip">点整张订单卡片进入「订单详情」：推进状态、改判账单、看菜谱与缺料</view>
-<view wx:if="{{loading}}" class="empty">加载中…</view>
-<view wx:elif="{{current.length === 0}}" class="empty">{{seg === 'pending' ? '暂时没有待接单的订单' : seg === 'active' ? '没有进行中的订单' : '还没有完结的订单'}}</view>
-<view wx:for="{{current}}" wx:key="id" class="card order-card" data-id="{{item.id}}" bindtap="onOpenDetail">
-  <view class="row">
+<!-- 主工作区：自动锁定当前该干嘛的那一单 -->
+<view wx:if="{{pills.length > 1}}" class="pills">
+  <view wx:for="{{pills}}" wx:key="id" class="pill {{activeId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onSwitchActive">
+    <text class="pill-status">{{item.statusText}}</text>{{item.label}}
+  </view>
+</view>
+
+<view wx:if="{{loading && !stage}}" class="empty">加载中…</view>
+<view wx:elif="{{!stage && wbError}}" class="card wb wb-empty">
+  <view class="wb-empty-title">这一单没拉出来</view>
+  <view class="muted">可能刚被推进或取消了，下拉刷新看看</view>
+</view>
+<view wx:elif="{{!stage}}" class="card wb wb-empty">
+  <view class="wb-empty-mark">厨房</view>
+  <view class="wb-empty-title">厨房现在很安静，等家人点菜开饭吧</view>
+  <view class="muted">想换菜单、补仓库，去「厨房」或「买菜」看看</view>
+</view>
+
+<!-- 阶段 1 · 待接单 -->
+<view wx:elif="{{stage === 'PENDING' && active}}" class="card wb">
+  <view class="wb-head">
+    <text class="tag">{{active.stage === 'PENDING' ? '待接单' : ''}}</text>
+    <text class="muted">{{stageCn}} · {{active.dinerNickname}} 点了菜</text>
+  </view>
+  <view class="wb-title">有人点菜啦，先看看这一单</view>
+  <view wx:for="{{active.dishes}}" wx:key="id" class="wb-dish">
+    <dish-cover cover-url="{{item.coverUrl || ''}}" slot-type="{{item.slotType}}" width="88" height="88" />
+    <view class="wb-dish-main">
+      <view class="wb-dish-name">{{item.name}} ×{{item.quantity}}</view>
+      <view class="muted" wx:if="{{item.tasteText}}">口味：{{item.tasteText}}</view>
+      <view class="muted" wx:if="{{item.note}}">{{item.note}}</view>
+    </view>
+  </view>
+  <view wx:if="{{active.note}}" class="wb-note">TA 留了话：{{active.note}}</view>
+  <view class="wb-bill">
+    <text class="wb-bill-label">本单心意</text>
+    <block wx:if="{{active.bills.length}}">
+      <text wx:for="{{active.bills}}" wx:key="id" class="wb-bill-line">{{item.paymentText}} · {{item.statusText}}</text>
+    </block>
+    <text wx:else class="muted">本单还没有心意记录</text>
+  </view>
+  <button class="btn btn-main" disabled="{{advancing}}" bindtap="onAccept">{{advancing ? '接单中…' : '接单 · 去备料'}}</button>
+  <view class="link-line" data-id="{{active.id}}" bindtap="onOpenDetail">完整详情 ›</view>
+</view>
+
+<!-- 阶段 2 · 采购与备料 -->
+<view wx:elif="{{stage === 'PREPARING' && active}}" class="card wb">
+  <view class="wb-head">
+    <text class="tag">备菜中</text>
+    <text class="muted">{{stageCn}} · {{active.dinerNickname}} 这单</text>
+  </view>
+  <view class="wb-title">先把这些买齐，再开火</view>
+  <view class="wb-dish-line">
+    <view wx:for="{{active.dishes}}" wx:key="id" class="wb-dish-chip">{{item.name}} ×{{item.quantity}}</view>
+  </view>
+  <view wx:if="{{active.note}}" class="wb-note">TA 留了话：{{active.note}}</view>
+
+  <view class="wb-sec-title">要买的 <text class="muted">{{buy.length}} 项</text></view>
+  <view wx:if="{{buy.length === 0}}" class="banner-ok">食材都齐啦，随时可以开始做菜</view>
+  <view wx:for="{{buy}}" wx:key="ingredientId" class="buy-row {{item.buying ? 'busy' : ''}}">
+    <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="64" />
+    <view class="buy-main">
+      <view class="buy-name">{{item.name}}</view>
+      <view class="muted">{{item.needText}} · {{item.gapText}}</view>
+    </view>
+    <button class="buy-btn" size="mini" disabled="{{!!buyLock}}" data-id="{{item.ingredientId}}" bindtap="onBuyOne">{{item.buying ? '入库中…' : '已采购'}}</button>
+  </view>
+
+  <button wx:if="{{buy.length > 1}}" class="btn btn-ghost btn-line" disabled="{{!!buyLock}}" bindtap="onBuyAll">全部已采购（{{buy.length}} 项）</button>
+  <button class="btn btn-ghost btn-line" bindtap="onOpenAdd">＋ 临时加道菜</button>
+  <button class="btn btn-main" disabled="{{advancing}}" bindtap="onStartCooking">{{advancing ? '切换中…' : '买齐了 · 开始做菜'}}</button>
+  <view class="link-line" data-id="{{active.id}}" bindtap="onOpenDetail">完整详情 ›</view>
+</view>
+
+<!-- 阶段 3 · 制作菜品：向下滑动的长条待办清单 -->
+<block wx:elif="{{stage === 'COOKING' && active}}">
+  <view class="card wb wb-prog">
+    <view class="wb-head">
+      <text class="tag">烹饪中</text>
+      <text class="muted">{{stageCn}} · {{active.dinerNickname}} 的这一桌</text>
+    </view>
+    <view class="prog-title">正在制作 · 已完成 {{doneCount}} / {{totalCount}} 项</view>
+    <view class="prog"><view class="prog-bar" style="width: {{progressPct}}%;"></view></view>
+  </view>
+  <view wx:for="{{cook}}" wx:key="id" class="card wb dish-card">
+    <view class="wb-dish">
+      <dish-cover cover-url="{{item.coverUrl || ''}}" slot-type="{{item.slotType}}" width="88" height="88" />
+      <view class="wb-dish-main">
+        <view class="wb-dish-name">{{item.name}} ×{{item.quantity}}</view>
+        <view class="muted" wx:if="{{item.tasteText}}">口味：{{item.tasteText}}</view>
+      </view>
+    </view>
+    <view class="wb-sec-title">备菜 <text class="muted">{{item.ingredients.length}} 项</text></view>
+    <view wx:for="{{item.ingredients}}" wx:for-item="g" wx:key="key" class="todo {{g.checked ? 'done' : ''}}" data-key="{{g.key}}" bindtap="onToggleCheck">
+      <view class="todo-box">{{g.checked ? '✓' : ''}}</view>
+      <ingredient-badge image-url="{{g.imageUrl || ''}}" icon-key="{{g.iconKey || ''}}" storage-zone="PANTRY" size="48" />
+      <view class="todo-main">
+        <text class="todo-text">{{g.isOptional ? '（可选）' : ''}}{{g.name}}</text>
+        <text class="muted">计划 {{g.qtyText}} {{g.unit}}</text>
+      </view>
+    </view>
+    <view wx:if="{{item.ingredients.length === 0}}" class="muted">这道菜还没录配料</view>
+    <view class="wb-sec-title">烹饪步骤 <text class="muted">{{item.steps.length}} 步</text></view>
+    <view wx:for="{{item.steps}}" wx:for-item="s" wx:key="key" class="todo step-todo {{s.checked ? 'done' : ''}}" data-key="{{s.key}}" bindtap="onToggleCheck">
+      <view class="todo-num {{s.checked ? 'on' : ''}}">{{s.checked ? '✓' : s.stepOrder}}</view>
+      <view class="todo-main">
+        <text class="todo-step">{{s.stepLabel}}</text>
+        <text class="todo-text">{{s.instruction}}</text>
+        <image wx:if="{{s.imgSrc}}" class="todo-img" src="{{s.imgSrc}}" mode="aspectFill" />
+      </view>
+    </view>
+    <view wx:if="{{item.steps.length === 0}}" class="muted">这道菜还没录步骤</view>
+  </view>
+  <view wx:if="{{totalCount > 0 && doneCount === totalCount}}" class="banner-ok banner-wide">全部步骤已完成，可以上菜啦</view>
+  <view class="main-pad">
+    <button class="btn btn-main" disabled="{{advancing}}" bindtap="onFinishCooking">制作完毕 · 上菜！</button>
+  </view>
+</block>
+
+<!-- 底部：全部订单（可收起） -->
+<view class="card list-card">
+  <view class="row list-head" bindtap="onToggleList">
     <view>
-      <text class="tag {{item.status === 'SERVED' ? 'done' : ''}} {{item.cancelled ? 'off' : ''}}">{{item.statusText}}</text>
-      <text class="muted">{{item.timeText}}</text>
+      <text class="title">全部订单</text>
+      <text class="muted"> 待接 {{segs[0].list.length}} · 进行中 {{segs[1].list.length}} · 已完成 {{segs[2].list.length}}</text>
     </view>
-    <text class="link">详情 ›</text>
+    <text class="link">{{listOpen ? '收起 ▲' : '展开 ▼'}}</text>
   </view>
-  <view class="dish-summary">{{item.dishSummary}}</view>
-  <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note"> {{n}}</view>
-  <view wx:if="{{item.note}}" class="note"> 整单备注：{{item.note}}</view>
-  <view class="bill" wx:if="{{item.billText}}"> {{item.billText}}</view>
-  <view wx:else class="muted"> 本单还没有心意记录</view>
-  <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
-    <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
-    <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
-    <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
-    <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
-    <text wx:if="{{item.cancelled}}" class="cancelled-text">已取消</text>
+  <block wx:if="{{listOpen}}">
+    <view class="zone-tabs">
+      <view wx:for="{{segs}}" wx:key="key" class="zone-tab {{seg === item.key ? 'active' : ''}}" data-seg="{{item.key}}" bindtap="onSeg">{{item.label}} {{item.list.length}}</view>
     </view>
+    <view class="muted tip">点整张订单卡片进入「订单详情」：推进状态、改判账单、看菜谱与缺料</view>
+    <view wx:if="{{current.length === 0}}" class="empty">{{seg === 'pending' ? '暂时没有待接单的订单' : seg === 'active' ? '没有进行中的订单' : '还没有完结的订单'}}</view>
+    <view wx:for="{{current}}" wx:key="id" class="order-card" data-id="{{item.id}}" bindtap="onOpenDetail">
+      <view class="row">
+        <view>
+          <text class="tag {{item.status === 'SERVED' ? 'done' : ''}} {{item.cancelled ? 'off' : ''}}">{{item.statusText}}</text>
+          <text class="muted">{{item.timeText}}</text>
+        </view>
+        <text class="link">详情 ›</text>
+      </view>
+      <view class="dish-summary">{{item.dishSummary}}</view>
+      <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note"> {{n}}</view>
+      <view wx:if="{{item.note}}" class="note"> 整单备注：{{item.note}}</view>
+      <view class="bill" wx:if="{{item.billText}}"> {{item.billText}}</view>
+      <view wx:else class="muted"> 本单还没有心意记录</view>
+      <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
+        <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
+        <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
+        <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
+        <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
+        <text wx:if="{{item.cancelled}}" class="cancelled-text">已取消</text>
+      </view>
     </view>
+  </block>
+</view>
 <view class="page-pad"></view>
 
+<!-- 临时加道菜弹层（0 自由文本：步进器 + 预设口味标签） -->
+<view wx:if="{{addOpen}}" class="mask" bindtap="onAddClose">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">临时加道菜</view>
+    <view class="muted small">家人临时想吃什么，从在售菜品里加，按本单方式记心意。</view>
+    <scroll-view scroll-y class="add-scroll">
+      <view wx:if="{{menuDishes.length === 0}}" class="muted pad-box">菜单里暂时没有在售菜品</view>
+      <view wx:for="{{menuDishes}}" wx:key="id" class="add-row">
+        <dish-cover cover-url="{{item.coverUrl || ''}}" width="72" height="72" radius="16" />
+        <view class="add-main">
+          <view class="add-name">{{item.name}}</view>
+          <view wx:if="{{item.quantity > 0 && item.tasteChips.length}}" class="chips">
+            <view wx:for="{{item.tasteChips}}" wx:for-item="c" wx:key="tag" class="chip {{c.on ? 'on' : ''}}" data-id="{{item.id || ''}}" data-tag="{{c.tag}}" bindtap="onAddTaste">{{c.tag}}</view>
+          </view>
+        </view>
+        <view class="stepper">
+          <view class="step-btn" data-id="{{item.id || ''}}" bindtap="onAddMinus">−</view>
+          <text class="step-val">{{item.quantity}}</text>
+          <view class="step-btn" data-id="{{item.id || ''}}" bindtap="onAddPlus">＋</view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="sheet-actions-row">
+      <button class="btn btn-main" disabled="{{addSubmitting || addCount === 0}}" bindtap="onAddSubmit">{{addSubmitting ? '加菜中…' : '加到这单（' + addCount + ' 份）'}}</button>
+    </view>
+    <view class="sheet-actions-row sec">
+      <button class="btn btn-ghost btn-sec" disabled="{{addSubmitting}}" bindtap="onAddClose">先不加</button>
+    </view>
+  </view>
+</view>
+
+<!-- 阶段 4 · 制作完毕：暖心表扬弹窗 -->
+<view wx:if="{{praiseOpen}}" class="mask mask-center" bindtap="onPraiseClose">
+  <view class="sheet praise" catchtap="noop">
+    <view class="praise-badge">
+      <text class="praise-badge-title">大厨满分</text>
+      <text class="praise-badge-sub">这一桌用心了</text>
+    </view>
+    <view class="praise-text">{{praiseText}}</view>
+    <view class="praise-dishes">
+      <text wx:for="{{praiseDishes}}" wx:key="*this" class="praise-chip">{{item}}</text>
+    </view>
+    <block wx:if="{{praiseHasDeduct}}">
+      <view class="sheet-actions-row">
+        <button class="btn btn-main" disabled="{{advancing}}" bindtap="onPraiseDeduct">去确认食材消耗</button>
+      </view>
+      <view class="sheet-actions-row sec">
+        <button class="btn btn-ghost btn-sec" disabled="{{advancing}}" bindtap="onPraiseServe">暂不扣库存，直接上菜</button>
+      </view>
+    </block>
+    <view wx:else class="sheet-actions-row">
+      <button class="btn btn-main" disabled="{{advancing}}" bindtap="onPraiseServe">{{advancing ? '上菜中…' : '开饭啦'}}</button>
+    </view>
+  </view>
+</view>
+
+<!-- 实耗确认弹窗：两行分排按钮，主按钮独占一行 -->
+<view wx:if="{{fifoOpen}}" class="mask" bindtap="onFifoClose">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">确认本次食材消耗</view>
+    <view class="muted small">实际用多用少都能改，跳过则本次不扣；仓库不够扣到 0 止损并记盘差。</view>
+    <scroll-view scroll-y class="fifo-scroll">
+      <view wx:for="{{planned}}" wx:key="ingredientId" class="fifo-row {{item.skipped ? 'skip' : ''}}">
+        <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
+        <view class="fifo-main">
+          <view class="fifo-name">{{item.name}}</view>
+          <view class="muted">仓库可用 {{item.availableText}} · 计划 {{item.plannedText}}</view>
+        </view>
+        <view class="stepper">
+          <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoMinus">−</view>
+          <input class="fifo-inp" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
+          <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoPlus">＋</view>
+        </view>
+        <text class="muted unit">{{item.unit}}</text>
+        <text class="link skip-link" data-id="{{item.ingredientId}}" bindtap="onFifoSkip">{{item.skipped ? '恢复' : '跳过'}}</text>
+      </view>
+    </scroll-view>
+    <view class="sheet-actions-row">
+      <button class="btn btn-main" disabled="{{fifoSubmitting || advancing}}" bindtap="onFifoConfirm">{{fifoSubmitting ? '扣库中…' : '确认消耗 · 开饭啦'}}</button>
+    </view>
+    <view class="sheet-actions-row sec">
+      <button class="btn btn-ghost btn-sec" disabled="{{fifoSubmitting}}" bindtap="onFifoBack">返回</button>
+      <button class="btn btn-ghost btn-sec" disabled="{{fifoSubmitting}}" bindtap="onFifoSkipAll">{{fifoAllSkipped ? '全部恢复' : '全部跳过'}}</button>
+    </view>
+  </view>
+</view>
