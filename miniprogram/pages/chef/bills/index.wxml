@@ -1,15 +1,15 @@
 <view class="page-with-tabbar">
   <!-- 双视角切换 -->
   <view class="zone-tabs">
-    <view class="zone-tab {{view === 'receivable' ? 'active' : ''}}" data-view="receivable" bindtap="onView">TA 欠我的（可核销）</view>
-    <view class="zone-tab {{view === 'payable' ? 'active' : ''}}" data-view="payable" bindtap="onView">我欠 TA 的（只读）</view>
+    <view class="zone-tab {{view === 'receivable' ? 'active' : ''}}" data-view="receivable" bindtap="onView">TA 的心意</view>
+    <view class="zone-tab {{view === 'payable' ? 'active' : ''}}" data-view="payable" bindtap="onView">我的心意</view>
   </view>
 
-  <!-- 四维未完成欠账汇总 -->
+  <!-- 四维待收下心意汇总 -->
   <view class="card">
     <view class="row">
-      <view class="title">{{view === 'receivable' ? '还没收到' : '还没还'}}</view>
-      <text class="muted">仅统计待核销</text>
+      <view class="title">{{view === 'receivable' ? '待收下的心意' : '待送出的心意'}}</view>
+      <text class="muted">待收下汇总</text>
     </view>
     <view class="summary">
       <view wx:for="{{summaryRows}}" wx:key="key" class="stat {{item.value > 0 ? 'stat-warn' : ''}}">
@@ -18,14 +18,14 @@
         <text class="stat-label">{{item.label}}</text>
   </view>
   </view>
-    <view class="muted small">{{pendingTotal > 0 ? (view === 'receivable' ? '收到后点右侧勾选核销' : '等收账的大厨勾选核销，这里只能看') : '没有未完成的欠账，轻松～'}}</view>
+    <view class="muted small">{{pendingTotal > 0 ? (view === 'receivable' ? '收到后点右侧收下这份心意' : '等大厨收下你的心意，这里仅查看') : '所有心意都收完啦，真甜'}}</view>
       </view>
 
-  <!-- v2-02：一键 3:1 合成区（只在「TA 欠我的」出现；「我欠 TA 的」严格只读） -->
+  <!-- v2-02：一键 3:1 合成区（只在「TA 的心意」出现；「我的心意」严格只读） -->
   <block wx:if="{{view === 'receivable'}}">
     <view wx:if="{{convertible.length > 0}}" class="card convert">
       <view class="row">
-        <view class="title">换个零钱（3 : 1，总额不变）</view>
+        <view class="title">换个心意（3 : 1，总额不变）</view>
         <text class="muted small">3 拥抱 = 1 亲吻 · 3 亲吻 = 1 哄睡</text>
         </view>
       <view wx:for="{{convertible}}" wx:key="dinerId" class="convert-row">
@@ -34,15 +34,15 @@
           <view class="muted small">拥抱 {{item.hugCount}} · 亲吻 {{item.kissCount}} · {{item.equivalentText}}</view>
     </view>
         <view class="convert-btns">
-          <view wx:if="{{item.canHug}}" class="chip {{converting === item.dinerId + ':HUG' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="HUG" data-nickname="{{item.nickname}}" bindtap="onMerge">拥抱 3  亲吻 1</view>
-          <view wx:if="{{item.canKiss}}" class="chip chip-kiss {{converting === item.dinerId + ':KISS' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="KISS" data-nickname="{{item.nickname}}" bindtap="onMerge">亲吻 3  哄睡 1</view>
+          <view wx:if="{{item.canHug}}" class="chip {{converting === item.dinerId + ':HUG' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="HUG" data-nickname="{{item.nickname}}" bindtap="onMerge">拥抱 3 → 亲吻 1</view>
+          <view wx:if="{{item.canKiss}}" class="chip chip-kiss {{converting === item.dinerId + ':KISS' ? 'chip-busy' : ''}}" data-diner-id="{{item.dinerId}}" data-from-type="KISS" data-nickname="{{item.nickname}}" bindtap="onMerge">亲吻 3 → 哄睡 1</view>
     </view>
     </view>
     </view>
   </block>
 
   <view wx:if="{{loading}}" class="empty">加载中…</view>
-  <view wx:elif="{{items.length === 0}}" class="card empty">{{view === 'receivable' ? '没有人欠你' : '你不欠任何人'}}</view>
+  <view wx:elif="{{items.length === 0}}" class="card empty">{{view === 'receivable' ? '还没有待收下的心意' : '还没有送出的心意'}}</view>
 
   <!-- 明细 -->
   <view wx:for="{{items}}" wx:key="id" class="card bill {{item.pending ? '' : 'bill-done'}}">
@@ -51,28 +51,28 @@
         <text class="bill-pay">{{item.amountText}}</text>
         <text class="tag {{item.status === 'COMPLETED' ? 'done' : ''}} {{item.status === 'VOIDED' ? 'off' : ''}}">{{item.statusText}}</text>
     </view>
-      <view class="muted">{{view === 'receivable' ? '欠你' : '收账'}}：{{item.who}} · {{item.timeText}}</view>
+      <view class="muted">{{view === 'receivable' ? '来自' : '送给'}}：{{item.who}} · {{item.timeText}}</view>
       <view class="muted">{{item.dishSummary || '—'}}</view>
-      <view wx:if="{{item.remark}}" class="muted">备注：{{item.remark}}</view>
+      <view wx:if="{{item.remark}}" class="muted">{{item.remark}}</view>
       <view wx:if="{{item.convertLockedReason}}" class="muted bill-locked"> {{item.convertLockedReason}}</view>
   </view>
     <view class="bill-side">
-      <!-- v2-02：拆分 / 部分核销菜单（SLEEP/KISS 可向下拆；amount>=2 可部分核销） -->
+      <!-- v2-02：拆分 / 收下一部分菜单（SLEEP/KISS 可向下拆；amount>=2 可部分收下） -->
       <view wx:if="{{item.canSplit || item.canPartial}}" class="more {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" bindtap="onBillMore"><text class="more-text">更多</text></view>
-      <!-- 核销勾选：只在「TA 欠我的」且后端允许时渲染；「我欠 TA 的」严格只读，没有任何按钮 -->
+      <!-- 收下勾选：只在「TA 的心意」且后端允许时渲染；「我的心意」严格只读，没有任何按钮 -->
       <view wx:if="{{item.showBox}}" class="verify {{item.busy ? 'busy' : ''}}" data-id="{{item.id}}" data-checked="{{item.checked}}" bindtap="onToggle">
         <view class="box {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
-        <text class="verify-text">{{item.busy ? '处理中…' : item.checked ? '已核销' : '核销'}}</text>
+        <text class="verify-text">{{item.busy ? '处理中…' : item.checked ? '已收下' : '收下'}}</text>
       </view>
       </view>
       </view>
 
   <view class="card"><button class="btn-ghost btn" disabled="{{switching}}" bindtap="onBackDiner"> 切回食客视角</button></view>
 
-  <!-- 部分核销：选择本次核销数量 -->
+  <!-- 收下一部分：选择本次数量 -->
   <view wx:if="{{partial.open}}" class="mask" bindtap="onPartialClose">
     <view class="sheet" catchtap="noop">
-      <view class="sheet-title">部分核销</view>
+      <view class="sheet-title">收下一部分</view>
       <view class="muted small">{{partial.label}}</view>
       <view class="slider-row">
         <text class="slider-num">{{partial.value}}</text>
@@ -80,7 +80,7 @@
       </view>
       <view class="sheet-btns">
         <button class="btn-ghost btn" disabled="{{partial.busy}}" bindtap="onPartialClose">取消</button>
-        <button class="btn" disabled="{{partial.busy}}" bindtap="onPartialConfirm">{{partial.busy ? '处理中…' : '核销 ' + partial.value + ' 个'}}</button>
+        <button class="btn" disabled="{{partial.busy}}" bindtap="onPartialConfirm">{{partial.busy ? '处理中…' : '收下 ' + partial.value + ' 个'}}</button>
       </view>
     </view>
   </view>

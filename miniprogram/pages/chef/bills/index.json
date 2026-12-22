@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "账单", "enablePullDownRefresh": true, "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index" } }
+{ "navigationBarTitleText": "心意账单", "enablePullDownRefresh": true, "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index" } }

@@ -1,6 +1,17 @@
 // 页面共用的小工具：账单/金币文案与时间格式。只做展示层换算，不含任何业务规则。
 
-export const BILL_STATUS_LABEL: Record<string, string> = { PENDING: '待核销', COMPLETED: '已完成', CONVERTED: '已换算', VOIDED: '已作废' };
+export const BILL_STATUS_LABEL: Record<string, string> = { PENDING: '待收下', COMPLETED: '已收下', CONVERTED: '已换算', VOIDED: '已取消' };
+/** 账单备注里的英文货币枚举词 → 中文（展示层换算；空值返回 ''） */
+const BILL_REMARK_WORDS: Array<[RegExp, string]> = [
+  [/\bCOIN\b/g, '金币'],
+  [/\bHUG\b/g, '拥抱'],
+  [/\bKISS\b/g, '亲吻'],
+  [/\bSLEEP\b/g, '哄睡'],
+];
+export function fmtBillRemark(remark: string | null | undefined): string {
+  if (!remark) return '';
+  return BILL_REMARK_WORDS.reduce((s, [re, zh]) => s.replace(re, zh), remark);
+}
 export const COIN_REASON_LABEL: Record<string, string> = {
   DAILY_CLAIM: '每日领币',
   ORDER_PAY: '点菜支付',
@@ -42,7 +53,7 @@ export function qtyText(n: number | null | undefined): string {
   return String(Math.round(n * 1000) / 1000);
 }
 
-/** 四维欠账汇总 → 固定顺序的展示行（金币 / 拥抱 / 亲吻 / 睡觉） */
+/** 四维待收下心意汇总 → 固定顺序的展示行（金币 / 拥抱 / 亲吻 / 睡觉） */
 export function summaryRows(summary: Record<string, number> | null | undefined): Array<{ key: string; value: number }> {
   return PAYMENT_ORDER.map((key) => ({ key, value: Number(summary?.[key] ?? 0) }));
 }
