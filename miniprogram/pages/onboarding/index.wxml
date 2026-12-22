@@ -13,8 +13,8 @@
     <view class="roles">
       <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客</view>
       <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨</view>
-  </view>
+    </view>
     <button class="btn" loading="{{loading}}" disabled="{{loading || checking}}" bindtap="onJoin">进馆</button>
     <view wx:if="{{error}}" class="error">{{error}}</view>
   </view>
-  </view>
+</view>
