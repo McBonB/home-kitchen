@@ -1,5 +1,5 @@
 import { ORDER_FLOW } from '../../../shared/constants';
-import { v104, v2, api, type ChefViewV2, type CustomerBillView, type MenuDish, type Order, type PlannedConsumption, type ShoppingList, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
+import { v104, v2, api, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type MenuDish, type Order, type PlannedConsumption, type ShoppingList, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 import { BILL_STATUS_LABEL, fmtWarmCopy, fmtTime, qtyText } from '../../../services/fmt';
 import { buildBuy, checkoutPayload, fifoRow, pickPraise, stepLabel, stepQty, toConsumptions, EMPTY_LIST, type BuyRow, type FifoRow } from './workbench';
 type BoardKey = 'OPEN' | 'TIRED_QUICK_ONLY' | 'STRIKE_SWAP';
@@ -40,6 +40,15 @@ interface CookDish {
 }
 interface CookRow { key: string; checked: boolean }
 
+/** 加菜提交前按后端限制校验，返回拦截文案；合法返回空串 */
+function addItemsError(items: Array<{ dishId: string; quantity: number; tasteTags: string[] }>) {
+  if (!items.length) return '先选要加的菜和份数';
+  if (items.length > MAX_ADD_ITEMS) return `一次最多加 ${MAX_ADD_ITEMS} 道菜`;
+  if (items.some((it) => !Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > MAX_ADD_QTY)) return `每道菜一次最多加 ${MAX_ADD_QTY} 份`;
+  if (items.some((it) => it.tasteTags.length > MAX_TASTE_TAGS)) return `每道菜最多选 ${MAX_TASTE_TAGS} 个口味`;
+  return '';
+}
+
 function decorateBill(b: CustomerBillView): BillRow {
   return { id: b.id, orderId: b.orderId, paymentText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`, statusText: BILL_STATUS_LABEL[b.status] ?? b.status, status: b.status };
 }
@@ -65,6 +74,10 @@ function decorate(o: Order, bills: BillRow[]) {
     bills: bills.filter((b) => b.orderId === o.id),
   };
 }
+/** 临时加菜上限：与后端 addOrderItemsSchema 一致（单项份数、单次项数、每项口味标签数） */
+const MAX_ADD_QTY = 20;
+const MAX_ADD_ITEMS = 20;
+const MAX_TASTE_TAGS = 5;
 const K_CHECKS = 'hk_cook_checks_';
 const checksKey = (orderId: string) => `${K_CHECKS}${orderId}`;
 function readChecks(orderId: string): string[] {
@@ -101,6 +114,8 @@ Page({
     stageCn: '',
     wbError: false,
     activeId: '',
+    /** 当前单详情在途：此时旧单视图已清空，所有写操作一律拦住 */
+    activeLoading: false,
     pills: [] as Pill[],
     active: null as ActiveView | null,
     // 阶段 2：采购
@@ -130,7 +145,7 @@ Page({
     advancing: false,
   },
   _orders: [] as UiOrder[],
-  _wbToken: 0,
+  _activeSeq: 0,
   onShow() {
     // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
     this.getTabBar()?.init?.();
@@ -175,19 +190,38 @@ Page({
   },
   /** 拉当前单的 chefView（封面 / 菜谱 / 计划消耗）+ 厨房买菜清单；在途令牌：切单 / 刷新重叠只认最后一次 */
   async loadWorkbench(order: UiOrder | null) {
-    const token = ++this._wbToken;
+    const token = ++this._activeSeq;
     if (!order) {
-      this.setData({ stage: '', stageCn: '', wbError: false, active: null, buy: [], cook: [], checks: {}, doneCount: 0, totalCount: 0, progressPct: 0, planned: [], inventoryDeducted: false });
+      this._activeSeq++; // 空选：之前在途的回包也作废
+      this.setData({ ...this.emptyActive(), activeLoading: false });
       return;
     }
+    // 换了单（或还没拉到过）：先清旧单视图再等回包，避免旧单界面配着新 activeId
+    if (this.data.active?.id !== order.id) this.setData({ ...this.emptyActive(), praiseOpen: false, fifoOpen: false });
+    this.setData({ activeLoading: true });
     try {
       const [view, list] = await Promise.all([v2.chefViewV2(order.id), v2.shoppingList().catch(() => EMPTY_LIST)]);
-      if (token !== this._wbToken) return;
+      if (token !== this._activeSeq || order.id !== this.data.activeId) return; // 过期回包：丢弃
       this.applyView(order.id, view, list);
     } catch {
-      if (token !== this._wbToken) return;
-      this.setData({ stage: '', stageCn: '', wbError: true, active: null, buy: [], cook: [], planned: [] });
+      if (token !== this._activeSeq || order.id !== this.data.activeId) return;
+      this.setData({ ...this.emptyActive(), wbError: true });
+    } finally {
+      if (token === this._activeSeq) this.setData({ activeLoading: false });
     }
+  },
+  /** 当前单视图的空状态（不含弹层开关） */
+  emptyActive() {
+    return { stage: '' as '' | Stage, stageCn: '', wbError: false, active: null as ActiveView | null, buy: [] as BuyRow[], cook: [] as CookDish[], checks: {} as Record<string, boolean>, doneCount: 0, totalCount: 0, progressPct: 0, planned: [] as FifoRow[], inventoryDeducted: false };
+  },
+  /** 写操作前置守卫：详情在途 / 视图与选中单不一致时拦住，并温和提示 */
+  canOperate() {
+    const d = this.data;
+    if (d.activeLoading || !d.active || d.active.id !== d.activeId) {
+      wx.showToast({ title: d.activeId ? '这一单的详情还在加载，稍等一下再点' : '现在没有在处理的订单', icon: 'none' });
+      return false;
+    }
+    return true;
   },
   applyView(orderId: string, view: ChefViewV2, list: ShoppingList) {
     const raw = view.order as { status: string; dinerNickname: string; note: string | null; inventoryDeducted: boolean };
@@ -216,7 +250,8 @@ Page({
   onSwitchActive(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
     if (!id || id === this.data.activeId || this.data.advancing) return;
-    this.setData({ activeId: id });
+    this._activeSeq++; // 旧单在途回包立即作废
+    this.setData({ activeId: id, ...this.emptyActive(), addOpen: false, praiseOpen: false, fifoOpen: false, fifoSubmitting: false, fifoAllSkipped: false, activeLoading: true });
     void this.loadWorkbench(this._orders.find((o) => o.id === id) ?? null);
   },
 
@@ -228,7 +263,7 @@ Page({
     await this.advance('COOKING');
   },
   async advance(next: 'PREPARING' | 'COOKING') {
-    if (this.data.advancing || !this.data.activeId) return; // 防连点
+    if (!this.canOperate() || this.data.advancing) return; // 加载态守卫 + 防连点
     this.setData({ advancing: true });
     try {
       await v104.updateOrderStatus(this.data.activeId, next);
@@ -245,11 +280,11 @@ Page({
   async onBuyOne(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
     const row = this.data.buy.find((b) => b.ingredientId === id);
-    if (!row || this.data.buyLock) return; // 防连点锁
+    if (!row || this.data.buyLock || !this.canOperate()) return; // 防连点锁
     await this.checkout([row], `「${row.name}」已入库`);
   },
   async onBuyAll() {
-    if (this.data.buyLock || !this.data.buy.length) return;
+    if (this.data.buyLock || !this.data.buy.length || !this.canOperate()) return;
     await this.checkout(this.data.buy, `${this.data.buy.length} 项都已入库`);
   },
   async checkout(rows: BuyRow[], toast: string) {
@@ -272,7 +307,7 @@ Page({
 
   // ---------- 阶段 2：临时加道菜（0 自由文本：步进器 + 预设口味） ----------
   async onOpenAdd() {
-    if (this.data.addOpen) return;
+    if (this.data.addOpen || !this.canOperate()) return;
     this.setData({ addOpen: true });
     if (this.data.menuDishes.length) return;
     try {
@@ -292,7 +327,7 @@ Page({
   },
   onAddPlus(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
-    if (id) this.patchDish(id, (d) => ({ ...d, quantity: Math.min(99, d.quantity + 1) }));
+    if (id) this.patchDish(id, (d) => ({ ...d, quantity: Math.min(MAX_ADD_QTY, d.quantity + 1) }));
   },
   onAddTaste(e: WechatMiniprogram.TouchEvent<{ id: string; tag: string }>) {
     const { id, tag } = e.currentTarget.dataset;
@@ -303,10 +338,11 @@ Page({
     if (!this.data.addSubmitting) this.setData({ addOpen: false });
   },
   async onAddSubmit() {
-    if (this.data.addSubmitting || !this.data.activeId) return; // 防连点
+    if (this.data.addSubmitting || !this.canOperate()) return; // 加载态守卫 + 防连点
     const items = this.data.menuDishes.filter((d) => d.quantity > 0).map((d) => ({ dishId: d.id, quantity: d.quantity, tasteTags: d.tasteChips.filter((c) => c.on).map((c) => c.tag) }));
-    if (!items.length) {
-      wx.showToast({ title: '先选要加的菜和份数', icon: 'none' });
+    const bad = addItemsError(items);
+    if (bad) {
+      wx.showToast({ title: bad, icon: 'none' });
       return;
     }
     this.setData({ addSubmitting: true });
@@ -335,7 +371,7 @@ Page({
         coverUrl: it.coverUrl ?? null,
         slotType: it.slotType ?? 'OTHER',
         ingredients: (it.ingredients ?? []).map((g) => ({ key: `${k}g:${g.ingredientId}`, name: g.name, iconKey: g.iconKey, imageUrl: g.imageUrl, qtyText: qtyText(g.requiredQty), unit: g.unit, isOptional: !!g.isOptional, checked: !!checks[`${k}g:${g.ingredientId}`] })),
-        steps: (it.steps ?? []).map((s) => ({ key: `${k}s:${s.stepOrder}`, stepOrder: s.stepOrder, stepLabel: stepLabel(s.stepOrder), instruction: s.instruction, imgSrc: s.imageUrl ? s.imageUrl : '', checked: !!checks[`${k}s:${s.stepOrder}`] })),
+        steps: (it.steps ?? []).map((s) => ({ key: `${k}s:${s.stepOrder}`, stepOrder: s.stepOrder, stepLabel: stepLabel(s.stepOrder), instruction: s.instruction, imgSrc: resolveMediaUrl(s.imageUrl), checked: !!checks[`${k}s:${s.stepOrder}`] })),
       };
     });
   },
@@ -350,7 +386,7 @@ Page({
   },
   onToggleCheck(e: WechatMiniprogram.TouchEvent<{ key: string }>) {
     const key = e.currentTarget.dataset.key;
-    if (!key || !this.data.activeId) return;
+    if (!key || !this.canOperate()) return;
     const checks: Record<string, boolean> = { ...this.data.checks, [key]: !this.data.checks[key] };
     const mark = (d: CookDish): CookDish => ({ ...d, ingredients: d.ingredients.map((r) => ({ ...r, checked: !!checks[r.key] })), steps: d.steps.map((r) => ({ ...r, checked: !!checks[r.key] })) });
     const cook = this.data.cook.map(mark);
@@ -371,7 +407,7 @@ Page({
 
   // ---------- 阶段 4：制作完毕 → 暖心表扬 → 实耗确认 ----------
   onFinishCooking() {
-    if (this.data.advancing) return;
+    if (this.data.advancing || !this.canOperate()) return;
     this.setData({
       praiseOpen: true,
       praiseText: pickPraise(),
@@ -383,13 +419,14 @@ Page({
     if (!this.data.advancing) this.setData({ praiseOpen: false });
   },
   onPraiseDeduct() {
+    if (!this.canOperate()) return;
     this.setData({ praiseOpen: false, fifoOpen: true, planned: this.data.planned.map((r) => ({ ...r, skipped: false })), fifoAllSkipped: false });
   },
   onPraiseServe() {
     void this.serve();
   },
   async serve(consumptions?: Array<{ ingredientId: string; qty: number }>) {
-    if (this.data.advancing || !this.data.activeId) return; // 防连点
+    if (!this.canOperate() || this.data.advancing) return; // 加载态守卫 + 防连点
     const id = this.data.activeId;
     this.setData({ advancing: true });
     try {
@@ -443,7 +480,7 @@ Page({
     if (!this.data.fifoSubmitting) this.setData({ fifoOpen: false });
   },
   async onFifoConfirm() {
-    if (this.data.fifoSubmitting || this.data.advancing) return; // 防连点
+    if (this.data.fifoSubmitting || this.data.advancing || !this.canOperate()) return; // 防连点
     const { consumptions, badName } = toConsumptions(this.data.planned);
     if (badName) {
       wx.showToast({ title: `「${badName}」实耗要填 0 到 99999 之间的数`, icon: 'none' });

@@ -19,6 +19,10 @@
 </view>
 
 <view wx:if="{{loading && !stage}}" class="empty">加载中…</view>
+<view wx:elif="{{activeLoading}}" class="card wb wb-empty">
+  <view class="wb-empty-title">加载本单详情中…</view>
+  <view class="muted">稍等一下，这单的菜谱和清单马上就来</view>
+</view>
 <view wx:elif="{{!stage && wbError}}" class="card wb wb-empty">
   <view class="wb-empty-title">这一单没拉出来</view>
   <view class="muted">可能刚被推进或取消了，下拉刷新看看</view>
@@ -188,7 +192,7 @@
         <view class="stepper">
           <view class="step-btn" data-id="{{item.id || ''}}" bindtap="onAddMinus">−</view>
           <text class="step-val">{{item.quantity}}</text>
-          <view class="step-btn" data-id="{{item.id || ''}}" bindtap="onAddPlus">＋</view>
+          <view class="step-btn {{item.quantity >= 20 ? 'off' : ''}}" data-id="{{item.id || ''}}" bindtap="onAddPlus">＋</view>
         </view>
       </view>
     </scroll-view>
