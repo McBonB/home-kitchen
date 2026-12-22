@@ -1,8 +1,10 @@
 import { ORDER_FLOW, PAYMENT_TYPES, type PaymentType } from '../../../shared/constants';
-import { v104, v2, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type IngredientNeed, type PlannedConsumption, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
+import { v104, v2, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type IngredientNeed, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 import { BILL_STATUS_LABEL, fmtBillRemark, fmtTime, qtyText } from '../../../services/fmt';
+import { fifoRow, pickPraise, stepQty, toConsumptions, type FifoRow } from '../orders/workbench';
 
-const NEXT_LABEL: Record<string, string> = { PREPARING: '接单 · 开始备菜', COOKING: '开火 · 烹饪中', SERVED: '开饭啦' };
+/** 状态推进按钮：实耗确认后移到 SERVED（开火前不再弹扣库） */
+const NEXT_LABEL: Record<string, string> = { PREPARING: '接单 · 开始备菜', COOKING: '开始做菜 · 烹饪中', SERVED: '制作完毕 · 上菜' };
 
 interface Step {
   stepOrder: number;
@@ -52,12 +54,6 @@ interface UiItem extends ViewItem {
   open: boolean;
   ingredientLines: string[];
 }
-interface FifoRow extends PlannedConsumption {
-  qtyText: string;
-  plannedText: string;
-  availableText: string;
-  skipped: boolean;
-}
 interface UiOrder {
   id: string;
   status: string;
@@ -99,6 +95,11 @@ Page({
     inventoryDeducted: false,
     planned: [] as FifoRow[],
     fifoOpen: false,
+    fifoAllSkipped: false,
+    // 制作完毕 → 暖心表扬弹窗（再选去确认实耗 / 直接上菜）
+    praiseOpen: false,
+    praiseText: '',
+    praiseDishes: [] as string[],
     fifoSubmitting: false,
     fifoNextLabel: '',
     cancelling: false,
@@ -183,13 +184,7 @@ Page({
         nextStatus: next,
         nextLabel: next ? NEXT_LABEL[next] : '',
         inventoryDeducted: !!raw.inventoryDeducted,
-        planned: (v.plannedConsumptions ?? []).map((c) => ({
-          ...c,
-          qtyText: qtyText(c.plannedQty),
-          plannedText: `${qtyText(c.plannedQty)} ${c.unit}`,
-          availableText: `${qtyText(c.availableQty)} ${c.unit}`,
-          skipped: false,
-        })),
+        planned: (v.plannedConsumptions ?? []).map(fifoRow),
       });
       wx.setNavigationBarTitle({ title: `${raw.dinerNickname} 的订单` });
     } catch {
@@ -200,28 +195,44 @@ Page({
     }
   },
 
-  // ---------- 状态推进：接单 → 开始烹饪 → 开饭啦 ----------
+  // ---------- 状态推进：接单 → 开始做菜（不弹扣库）→ 制作完毕（表扬 → 可选实耗确认）→ 开饭啦 ----------
   async onAdvance() {
     if (this.data.submitting || !this.data.nextStatus) return; // 防连点
     const next = this.data.nextStatus as (typeof ORDER_FLOW)[number];
-    // 推到「烹饪中 / 开饭啦」且还没扣库：先弹 FIFO 实耗确认（可微调 / 跳过）
-    if ((next === 'COOKING' || next === 'SERVED') && !this.data.inventoryDeducted && this.data.planned.length > 0) {
-      this.setData({ fifoOpen: true, fifoNextLabel: NEXT_LABEL[next] });
+    // 推到「开饭啦」且还有可扣批次配料：先弹暖心表扬，再由大厨选是否核实实耗
+    if (next === 'SERVED' && !this.data.inventoryDeducted && this.data.planned.length > 0) {
+      this.openPraise();
       return;
     }
     await this.doAdvance(next);
+  },
+  openPraise() {
+    this.setData({
+      praiseOpen: true,
+      praiseText: pickPraise(),
+      praiseDishes: this.data.items.map((it) => `${it.dishNameSnapshot} ×${it.quantity}`),
+    });
+  },
+  onPraiseClose() {
+    if (!this.data.submitting) this.setData({ praiseOpen: false });
+  },
+  onPraiseDeduct() {
+    this.setData({ praiseOpen: false, fifoOpen: true, fifoAllSkipped: false, planned: this.data.planned.map((r) => ({ ...r, skipped: false })) });
+  },
+  async onPraiseServe() {
+    this.setData({ praiseOpen: false });
+    await this.doAdvance('SERVED');
   },
   async doAdvance(next: (typeof ORDER_FLOW)[number], consumptions?: Array<{ ingredientId: string; qty: number }>) {
     this.setData({ submitting: true });
     try {
       if (consumptions) {
-        const r = await v2.updateOrderStatusWithDeduction(this.data.id, next, consumptions);
-        const short = r.deduction?.shortfalls.length ?? 0;
-        wx.showToast({ title: short ? `已扣库，${short} 项盘差止损` : '已按先进先出扣库', icon: short ? 'none' : 'success' });
+        await v2.updateOrderStatusWithDeduction(this.data.id, next, consumptions);
+        wx.showToast({ title: '开饭啦，库存已更新', icon: 'none' });
       } else {
         await v104.updateOrderStatus(this.data.id, next);
-        wx.showToast({ title: next === 'SERVED' ? '开饭啦！' : '已推进', icon: 'success' });
-    }
+        wx.showToast({ title: next === 'SERVED' ? '开饭啦！' : next === 'COOKING' ? '开始做菜啦' : '已接单', icon: 'success' });
+      }
       await this.refresh();
     } catch {
       /* handled */
@@ -229,38 +240,50 @@ Page({
       this.setData({ submitting: false });
     }
   },
-  // ---------- FIFO 实耗确认 ----------
+  // ---------- 实耗确认（两行按钮 + − / ＋ 微调） ----------
+  onFifoMinus(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
+    this.stepFifo(e.currentTarget.dataset.id, -1);
+  },
+  onFifoPlus(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
+    this.stepFifo(e.currentTarget.dataset.id, 1);
+  },
+  stepFifo(id: string | undefined, dir: -1 | 1) {
+    if (!id) return;
+    this.setData({ planned: this.data.planned.map((r) => (r.ingredientId === id && !r.skipped ? { ...r, qtyText: stepQty(Number(r.qtyText), r.step * dir) } : r)) });
+  },
   onFifoQty(e: WechatMiniprogram.Input<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
-    this.setData({ planned: this.data.planned.map((r) => (r.ingredientId === id ? { ...r, qtyText: e.detail.value } : r)) });
+    this.setData({ planned: this.data.planned.map((r) => (r.ingredientId === id && !r.skipped ? { ...r, qtyText: e.detail.value } : r)) });
   },
   onFifoSkip(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
-    this.setData({ planned: this.data.planned.map((r) => (r.ingredientId === id ? { ...r, skipped: !r.skipped } : r)) });
+    this.patchFifo((r) => (r.ingredientId === id ? { ...r, skipped: !r.skipped } : r));
   },
   onFifoSkipAll() {
     const all = this.data.planned.every((r) => r.skipped);
-    this.setData({ planned: this.data.planned.map((r) => ({ ...r, skipped: !all })) });
+    this.patchFifo((r) => ({ ...r, skipped: !all }));
+  },
+  patchFifo(fn: (r: FifoRow) => FifoRow) {
+    const planned = this.data.planned.map(fn);
+    this.setData({ planned, fifoAllSkipped: planned.length > 0 && planned.every((r) => r.skipped) });
   },
   onFifoClose() {
     if (!this.data.fifoSubmitting) this.setData({ fifoOpen: false });
   },
+  /** 返回：实耗弹窗 → 回到表扬弹窗 */
+  onFifoBack() {
+    if (!this.data.fifoSubmitting) this.setData({ fifoOpen: false, praiseOpen: true });
+  },
   async onFifoConfirm() {
-    if (this.data.fifoSubmitting || !this.data.nextStatus) return; // 防连点
-    const consumptions: Array<{ ingredientId: string; qty: number }> = [];
-    for (const r of this.data.planned) {
-      const qty = Number(r.qtyText);
-      if (r.skipped || qty === 0) { consumptions.push({ ingredientId: r.ingredientId, qty: 0 }); continue; }
-      if (!(qty > 0)) {
-        wx.showToast({ title: `「${r.name}」实耗要填不小于 0 的数`, icon: 'none' });
-        return;
+    if (this.data.fifoSubmitting || this.data.submitting) return; // 防连点
+    const { consumptions, badName } = toConsumptions(this.data.planned);
+    if (badName) {
+      wx.showToast({ title: `「${badName}」实耗要填 0 到 99999 之间的数`, icon: 'none' });
+      return;
     }
-      consumptions.push({ ingredientId: r.ingredientId, qty });
-    }
-    this.setData({ fifoSubmitting: true });
+    this.setData({ fifoSubmitting: true, fifoOpen: false });
     try {
-      this.setData({ fifoOpen: false });
-      await this.doAdvance(this.data.nextStatus as (typeof ORDER_FLOW)[number], consumptions);
+      await this.doAdvance('SERVED', consumptions);
     } catch {
       /* handled */
     } finally {

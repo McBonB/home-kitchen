@@ -229,6 +229,7 @@ describe('mp-23 返工：后端动态文案暖化 / 错误 Toast / 订单详情�
     expect(fmt.fmtWarmCopy(msgs[1])).toBe('该账单还没有接单大厨（订单未接单），不能收下');
     expect(fmt.fmtWarmCopy(msgs[3])).toBe('不能给自己换账单：这份是你送出的心意，只能由接单大厨来合成/拆分/收下');
     expect(fmt.fmtWarmCopy(msgs[4])).toBe('只能合成你接单收下的账单');
+    expect(fmt.fmtWarmCopy(msgs[2])).toBe('只有接单大厨能收下这笔账单'); // mp-22 W10：不再出现「接单的接单大厨」
     expect(fmt.fmtWarmCopy(msgs[6])).toBe('心意都收完啦');
   });
 
