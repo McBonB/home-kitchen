@@ -93,7 +93,8 @@ function toConvertible(list: ConvertibleDiner[] | null): ConvertibleRow[] {
     canKiss: c.canMergeKissToSleep,
     hugCount: c.hug,
     kissCount: c.kiss,
-    equivalentText: c.equivalentText,
+    // 后端无欠款时给「不欠啦」：展示前暖化
+    equivalentText: fmtWarmCopy(c.equivalentText),
   }));
 }
 

@@ -1,5 +1,6 @@
 import { api, setRole, setToken, goRoleHome, STORAGE_ZONE_LABEL, STOCK_STATUS_LABEL, INVENTORY_LOG_REASON_LABEL, Inventory, InventoryItem, InventoryBatchView, InventoryLogItem, StorageZone, StockStatus } from '../../../services/api';
 import { STORAGE_ZONES, STOCK_STATUS } from '../../../shared/constants';
+import { fmtWarmCopy } from '../../../services/fmt';
 
 const ZONES: StorageZone[] = [...STORAGE_ZONES];
 const STOCK_STATES: StockStatus[] = [...STOCK_STATUS];
@@ -101,7 +102,7 @@ Page({
         loaded: true,
       });
     } catch (e) {
-      this.setData({ errorMsg: (e as Error)?.message || '加载失败' });
+      this.setData({ errorMsg: fmtWarmCopy((e as Error)?.message) || '加载失败' });
     } finally {
       this.setData({ loading: false });
     }

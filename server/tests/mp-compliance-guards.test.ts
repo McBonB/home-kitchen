@@ -207,6 +207,31 @@ describe('mp-23 返工：后端动态文案暖化 / 错误 Toast / 订单详情�
     expect(fmt.fmtWarmCopy('')).toBe('');
   });
 
+  it('fmtWarmCopy：账单 service 的 6 条 403/400 真实报错 + 「不欠啦」全部暖化，0 处残留冷词', async () => {
+    const fmt = await import('../../miniprogram/services/fmt');
+    // 与 server/src/modules/bill/service.ts、conversion.ts 里的原文逐字一致
+    const msgs = [
+      '不能给自己销账：这笔是你欠的，只能由收账大厨勾选',
+      '该账单还没有收账大厨（订单未接单），不能核销',
+      '只有接单的收账大厨能核销这笔账单',
+      '不能给自己换账单：这笔是你欠的，只能由收账大厨来合成/拆分/核销',
+      '只能合成你自己收账的账单',
+      '这些账单的收账大厨不是你，不能替别人合成',
+      '不欠啦',
+    ];
+    const COLD = /收账|销账|核销|欠账|赊账|你欠|不欠|欠/;
+    for (const m of msgs) {
+      const out = fmt.fmtWarmCopy(m);
+      expect(out.trim().length, m).toBeGreaterThan(0);
+      expect(out, m).not.toMatch(COLD);
+    }
+    expect(fmt.fmtWarmCopy(msgs[0])).toBe('不能自己收下这份心意：这份是你送出的心意，只能由接单大厨勾选');
+    expect(fmt.fmtWarmCopy(msgs[1])).toBe('该账单还没有接单大厨（订单未接单），不能收下');
+    expect(fmt.fmtWarmCopy(msgs[3])).toBe('不能给自己换账单：这份是你送出的心意，只能由接单大厨来合成/拆分/收下');
+    expect(fmt.fmtWarmCopy(msgs[4])).toBe('只能合成你接单收下的账单');
+    expect(fmt.fmtWarmCopy(msgs[6])).toBe('心意都收完啦');
+  });
+
   it('api.request：409「该特权券已核销过啦」Toast 暖化；空消息 400 / 非 JSON 回包 Toast 兜底非空', async () => {
     const real = (await vi.importActual('../../miniprogram/services/api')) as any;
     const request = vi.fn((_o: unknown) => undefined);
