@@ -1,5 +1,5 @@
 import { v104, api, type BillsView, type CustomerBillView, type ConvertibleDiner, type ConvertBillsPayload, setRole, setToken, goRoleHome } from '../../../services/api';
-import { BILL_STATUS_LABEL, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
+import { BILL_STATUS_LABEL, fmtBillRemark, fmtWarmCopy, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
 import { PAYMENT_LABEL } from '../../../services/api';
 import { Role } from '../../../shared/constants';
 type View = 'receivable' | 'payable';
@@ -10,20 +10,20 @@ interface BillRow {
   who: string;
   dishSummary: string;
   paymentText: string;
-  /** 「1 睡觉」这类大字 */
+  /** 「1 哄睡」这类大字 */
   amountText: string;
   statusText: string;
   status: string;
   remark: string | null;
   timeText: string;
   pending: boolean;
-  /** 只有「TA 欠我的」里 PENDING / COMPLETED 且后端 canVerify / canUnverify 的才显示勾选框 */
+  /** 只有「TA 的心意」里 PENDING / COMPLETED 且后端 canVerify / canUnverify 的才显示勾选框 */
   showBox: boolean;
   checked: boolean;
   busy: boolean;
   /** 向下拆分：服务端 canSplit（PENDING + 已锁定 + KISS / SLEEP） */
   canSplit: boolean;
-  /** 部分核销：服务端 canPartialComplete（PENDING + 已锁定 + amount >= 2） */
+  /** 收下一部分：服务端 canPartialComplete（PENDING + 已锁定 + amount >= 2） */
   canPartial: boolean;
   /** 订单尚未烹饪 / 已开饭 → 服务端给出的不可换算原因（提示用） */
   convertLockedReason: string | null;
@@ -53,10 +53,11 @@ function decorate(b: BillWithConvertFlags, view: View): BillRow {
   const pending = b.status === 'PENDING';
   const completed = b.status === 'COMPLETED';
   const showBox = view === 'receivable' && (pending || completed) && (b.canVerify || b.canUnverify);
-  // 以服务端为准：仅已锁定（无订单 / 订单 COOKING、SERVED）的待核销亲密账单才给「更多」菜单
+  // 以服务端为准：仅已锁定（无订单 / 订单 COOKING、SERVED）的待收下亲密账单才给「更多」菜单
   const canSplit = view === 'receivable' && pending && b.canSplit === true;
   const canPartial = view === 'receivable' && pending && b.canPartialComplete === true;
-  const convertLockedReason = view === 'receivable' && pending && !canSplit && !canPartial ? b.convertLockedReason ?? null : null;
+  // 服务端的锁定提示可能带后端冷词：展示前经 fmtWarmCopy 暖化，空白串按 null 不渲染
+  const convertLockedReason = view === 'receivable' && pending && !canSplit && !canPartial ? fmtWarmCopy(b.convertLockedReason).trim() || null : null;
   return {
     id: b.id,
     dinerId: b.dinerId,
@@ -66,7 +67,7 @@ function decorate(b: BillWithConvertFlags, view: View): BillRow {
     amountText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`,
     statusText: BILL_STATUS_LABEL[b.status] ?? b.status,
     status: b.status,
-    remark: b.remark,
+    remark: fmtBillRemark(b.remark),
     timeText: fmtTime(b.createdAt),
     pending,
     showBox,
@@ -92,7 +93,8 @@ function toConvertible(list: ConvertibleDiner[] | null): ConvertibleRow[] {
     canKiss: c.canMergeKissToSleep,
     hugCount: c.hug,
     kissCount: c.kiss,
-    equivalentText: c.equivalentText,
+    // 后端无欠款时给「不欠啦」：展示前暖化
+    equivalentText: fmtWarmCopy(c.equivalentText),
   }));
 }
 
@@ -103,10 +105,10 @@ function confirm(title: string, content: string, confirmText = '确定'): Promis
 }
 
 /**
- * 大厨「账单」（非原生 Tab 页，内嵌 <hk-tab-bar>；绝不能裸调 this.getTabBar()）：
- * 「TA 欠我的（可核销）」/「我欠 TA 的（只读）」双视角 + 四维未完成欠账汇总 + 明细。
- * v2-02：3:1 一键合成（拥抱×3 → 亲吻 / 亲吻×3 → 哄睡）、向下拆分、部分核销。
- * 所有写操作只走后端 POST /bills/convert，防自销账由后端 403 铁律兜底；「我欠 TA 的」视图没有任何操作按钮。
+ * 大厨「心意账单」（非原生 Tab 页，内嵌 <hk-tab-bar>；绝不能裸调 this.getTabBar()）：
+ * 「TA 的心意（可收下）」/「我的心意（只读）」双视角 + 四维待收下心意汇总 + 明细。
+ * v2-02：3:1 一键合成（拥抱×3 → 亲吻 / 亲吻×3 → 哄睡）、向下拆分、收下一部分。
+ * 所有写操作只走后端 POST /bills/convert，防自销账由后端 403 铁律兜底；「我的心意」视图没有任何操作按钮。
  */
 Page({
   data: {
@@ -119,7 +121,7 @@ Page({
     /** 一键合成区（仅 receivable） */
     convertible: [] as ConvertibleRow[],
     converting: '' as string,
-    /** 部分核销选数量弹窗 */
+    /** 收下一部分选数量弹窗 */
     partial: { open: false, billId: '', label: '', max: 2, value: 1, busy: false },
   },
 
@@ -162,7 +164,7 @@ Page({
     void this.refresh();
   },
 
-  // ---------- 核销 / 反选（仅「TA 欠我的」） ----------
+  // ---------- 收下 / 取消收下（仅「TA 的心意」） ----------
   async onToggle(e: WechatMiniprogram.TouchEvent<{ id: string; checked: boolean }>) {
     const { id, checked } = e.currentTarget.dataset;
     const bill = this.data.items.find((b) => b.id === id);
@@ -172,8 +174,8 @@ Page({
     try {
       const res = await v104.updateBillStatus(id, next);
       this.patch(id, { busy: false, status: res.bill.status, statusText: BILL_STATUS_LABEL[res.bill.status] ?? res.bill.status, checked: res.bill.status === 'COMPLETED', pending: res.bill.status === 'PENDING' });
-      wx.showToast({ title: next === 'COMPLETED' ? '已核销' : '已取消勾选', icon: 'none' });
-      // 汇总随核销变化：静默重拉
+      wx.showToast({ title: next === 'COMPLETED' ? '已收下' : '已取消收下', icon: 'none' });
+      // 汇总随收下变化：静默重拉
       void this.reloadSummary();
     } catch {
       this.patch(id, { busy: false }); // 失败不动勾选态（从未乐观更新），Toast 由 api 层给出
@@ -198,7 +200,7 @@ Page({
     if (this.data.view !== 'receivable' || !dinerId || !fromType || this.data.converting) return; // 防连点锁（确认框期间也锁）
     const what = fromType === 'HUG' ? '3 个拥抱 → 1 个亲吻' : '3 个亲吻 → 1 次哄睡';
     this.setData({ converting: `${dinerId}:${fromType}` });
-    const ok = await confirm('合成账单', `把 ${nickname} 欠你的 ${what}？（总额守恒，只是换了零钱）`);
+    const ok = await confirm('换个心意', `把 ${nickname} 给你的 ${what}？（心意总额不变，只是换个方式）`);
     if (!ok) {
       this.setData({ converting: '' });
       return;
@@ -215,14 +217,14 @@ Page({
     }
   },
 
-  // ---------- v2-02：单条账单的拆分 / 部分核销 ----------
+  // ---------- v2-02：单条账单的拆分 / 收下一部分 ----------
   onBillMore(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const { id } = e.currentTarget.dataset;
     const bill = this.data.items.find((b) => b.id === id);
     if (!bill || this.data.view !== 'receivable' || bill.busy) return;
     const options: Array<{ label: string; run: () => void }> = [];
     if (bill.canSplit) options.push({ label: '向下拆分（1 → 3）', run: () => void this.splitBill(bill) });
-    if (bill.canPartial) options.push({ label: `部分核销（共 ${bill.amount} 个）`, run: () => this.openPartial(bill) });
+    if (bill.canPartial) options.push({ label: `收下一部分（共 ${bill.amount} 个）`, run: () => this.openPartial(bill) });
     if (options.length === 0) return;
     if (options.length === 1) {
       options[0].run();
@@ -235,7 +237,7 @@ Page({
     const what = bill.paymentType === 'SLEEP' ? '1 次哄睡 → 3 个亲吻' : '1 个亲吻 → 3 个拥抱';
     this.patch(bill.id, { busy: true });
     this.setData({ converting: bill.id });
-    const ok = await confirm('向下拆分', `把 ${bill.who} 欠你的 ${what}？（总额守恒）`);
+    const ok = await confirm('向下拆分', `把 ${bill.who} 给你的 ${what}？（心意总额不变）`);
     if (!ok) {
       this.patch(bill.id, { busy: false });
       this.setData({ converting: '' });
@@ -269,7 +271,7 @@ Page({
     try {
       await v104.convertBills({ action: 'PARTIAL_COMPLETE', billId: p.billId, completeAmount: value });
       this.setData({ 'partial.open': false });
-      wx.showToast({ title: `已核销 ${value} 个`, icon: 'none' });
+      wx.showToast({ title: `已收下 ${value} 个`, icon: 'none' });
       await this.refresh();
     } catch {
       /* handled */

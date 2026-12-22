@@ -17,18 +17,18 @@
     </view>
     <view wx:if="{{order.note}}" class="note"> 整单备注：{{order.note}}</view>
 
-    <!-- 本单账单 -->
+    <!-- 本单心意 -->
     <view class="bill-box">
       <view class="row">
-        <text class="sub-title">本单账单</text>
+        <text class="sub-title">本单心意</text>
         <text wx:if="{{!order.cancelled && order.status !== 'SERVED'}}" class="link" bindtap="onOpenBill">改判支付 ›</text>
       </view>
       <view wx:for="{{bills}}" wx:key="id" class="bill-line {{item.status === 'VOIDED' ? 'void' : ''}}">
-        <text>{{item.paymentText}}<text wx:if="{{item.by}}" class="muted"> · 收账 {{item.by}}</text></text>
+        <text>{{item.paymentText}}<text wx:if="{{item.by}}" class="muted"> · 大厨 {{item.by}}</text></text>
         <text class="tag {{item.status === 'COMPLETED' ? 'done' : ''}} {{item.status === 'VOIDED' ? 'off' : ''}}">{{item.statusText}}</text>
       </view>
-      <view wx:if="{{bills.length === 0}}" class="muted">还没有账单</view>
-      <block wx:for="{{bills}}" wx:for-item="b" wx:key="id"><view wx:if="{{b.remark}}" class="muted">{{b.remark}}</view></block>
+      <view wx:if="{{bills.length === 0}}" class="muted">还没有心意记录</view>
+      <block wx:for="{{bills}}" wx:for-item="b" wx:key="id"><view wx:if="{{b.remark}}" class="muted">备注：{{b.remark}}</view></block>
     </view>
 
     <view class="actions">
@@ -56,7 +56,7 @@
       <view wx:if="{{item.open}}" class="recipe">
         <view class="sub-title">配料</view>
         <view wx:for="{{item.ingredients}}" wx:for-item="g" wx:key="ingredientId" class="ing">
-          <ingredient-badge image-url="{{g.imageUrl}}" icon-key="{{g.iconKey}}" size="48" />
+          <ingredient-badge image-url="{{g.imageUrl || ''}}" icon-key="{{g.iconKey || ''}}" storage-zone="{{g.storageZone || 'PANTRY'}}" size="48" />
           <text>{{g.isOptional ? '（可选）' : ''}}{{g.name}}</text>
           <text class="muted">{{g.requiredQty}} {{g.unit}}<text wx:if="{{item.quantity > 1}}">（每份 {{g.quantityPerServing}}）</text></text>
         </view>
@@ -83,7 +83,7 @@
     <view wx:if="{{missing.length}}" class="sec missing">
       <view class="sec-head">缺口需买 <text class="muted">{{missing.length}} 项</text></view>
       <view wx:for="{{missing}}" wx:key="ingredientId" class="need need-missing">
-        <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
+        <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
         <view class="need-main">
           <view class="need-name">{{item.name}}</view>
           <view class="muted">要 {{item.requiredText}} · 仓库有 {{item.availableText}}</view>
@@ -94,7 +94,7 @@
     <view class="sec">
       <view class="sec-head">已有 <text class="muted">{{available.length}} 项</text></view>
       <view wx:for="{{available}}" wx:key="ingredientId" class="need need-ok">
-        <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
+        <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
         <view class="need-main">
           <view class="need-name">{{item.name}}</view>
           <view class="muted">要 {{item.requiredText}} · 仓库有 {{item.availableText}}</view>
@@ -138,7 +138,7 @@
     <view class="muted small">仓库不够也不卡做饭：扣到 0 止损并记盘差；填 0 或跳过 = 这次不消耗。</view>
     <scroll-view scroll-y class="fifo-scroll">
       <view wx:for="{{planned}}" wx:key="ingredientId" class="fifo-row {{item.skipped ? 'skip' : ''}}">
-        <ingredient-badge image-url="{{item.imageUrl}}" icon-key="{{item.iconKey}}" size="56" />
+        <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
         <view class="need-main">
           <view class="need-name">{{item.name}}</view>
           <view class="muted">仓库可用 {{item.availableText}}</view>

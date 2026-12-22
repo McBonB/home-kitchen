@@ -1,5 +1,6 @@
 import { api, setRole, setToken, goRoleHome, STORAGE_ZONE_LABEL, STOCK_STATUS_LABEL, INVENTORY_LOG_REASON_LABEL, Inventory, InventoryItem, InventoryBatchView, InventoryLogItem, StorageZone, StockStatus } from '../../../services/api';
 import { STORAGE_ZONES, STOCK_STATUS } from '../../../shared/constants';
+import { fmtWarmCopy } from '../../../services/fmt';
 
 const ZONES: StorageZone[] = [...STORAGE_ZONES];
 const STOCK_STATES: StockStatus[] = [...STOCK_STATUS];
@@ -10,7 +11,6 @@ interface ItemView extends InventoryItem {
   badgeText: string;
   badgeClass: string;
   leftText: string;
-  initial: string;
   batchViews: BatchView[];
   isBatch: boolean;
   stockText: string;
@@ -24,7 +24,6 @@ interface LogView extends InventoryLogItem {
   deltaText: string;
   reasonText: string;
   timeText: string;
-  initial: string;
 }
 
 function fmtQty(n: number | null | undefined): string {
@@ -103,7 +102,7 @@ Page({
         loaded: true,
       });
     } catch (e) {
-      this.setData({ errorMsg: (e as Error)?.message || '加载失败' });
+      this.setData({ errorMsg: fmtWarmCopy((e as Error)?.message) || '加载失败' });
     } finally {
       this.setData({ loading: false });
     }
@@ -118,7 +117,6 @@ Page({
       badgeText: isBatch ? BADGE_TEXT[it.expiryBadge] : STOCK_STATUS_LABEL[it.stockStatus],
       badgeClass: `badge-${it.expiryBadge.toLowerCase()}`,
       leftText: isBatch && it.hoursLeft !== null ? `剩 ${fmtLeft(it.hoursLeft)}` : '',
-      initial: (it.name || '?').slice(0, 1),
       stockText: STOCK_STATUS_LABEL[it.stockStatus],
       batchViews: it.batches.map((b) => ({
         ...b,
@@ -252,7 +250,7 @@ Page({
     try {
       const res = await api.getInventoryLogs({ limit: 50 });
       this.setData({
-        logs: res.items.map((l) => ({ ...l, deltaText: `${l.deltaQty > 0 ? '+' : ''}${fmtQty(l.deltaQty)} ${l.ingredient.unit}`, reasonText: INVENTORY_LOG_REASON_LABEL[l.reason] ?? l.reason, timeText: fmtTime(l.createdAt), initial: (l.ingredient.name || '?').slice(0, 1) })),
+        logs: res.items.map((l) => ({ ...l, deltaText: `${l.deltaQty > 0 ? '+' : ''}${fmtQty(l.deltaQty)} ${l.ingredient.unit}`, reasonText: INVENTORY_LOG_REASON_LABEL[l.reason] ?? l.reason, timeText: fmtTime(l.createdAt) })),
       });
     } catch {
       /* ApiError 已统一 Toast */

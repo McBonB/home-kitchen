@@ -10,16 +10,16 @@
     </view>
   </view>
   <button class="btn claim" disabled="{{claimed || claiming}}" bindtap="onClaim">{{claimed ? '今日已领 · 明天再来' : claiming ? '领取中…' : '领今日 1 金币'}}</button>
-  <view class="muted small" wx:if="{{allowCoinDebt}}">本厨房已开放金币赊账：余额不够也能先点，欠账记在「我的账单」。</view>
-  <view class="muted small" wx:else>本厨房未开放金币赊账：金币不够时请改用拥抱 / 亲吻 / 哄睡。</view>
+  <view class="muted small" wx:if="{{allowCoinDebt}}">本厨房已开放金币预支：余额不够也能先点，记录在「我的心意」。</view>
+  <view class="muted small" wx:else>本厨房未开放金币预支：金币不够时请改用拥抱 / 亲吻 / 哄睡。</view>
 </view>
 <view wx:if="{{loading}}" class="empty">加载中…</view>
 
-<!-- 我的账单（只读）：四维未完成欠账汇总 + 每笔明细；核销只能由收账大厨在他那边勾选 -->
+<!-- 我的心意（只读）：四维待送出心意汇总 + 每笔明细；收下只能由大厨在他那边点 -->
 <view class="card">
   <view class="row">
-    <view class="title">我的账单（只读）</view>
-    <text class="muted">核销由大厨操作</text>
+    <view class="title">我的心意</view>
+    <text class="muted">由大厨确认收下</text>
   </view>
   <view class="summary">
     <view wx:for="{{summaryRows}}" wx:key="key" class="stat {{item.value > 0 ? 'stat-warn' : ''}}">
@@ -28,15 +28,15 @@
       <text class="stat-label">{{item.label}}</text>
     </view>
   </view>
-  <view class="muted small">{{pendingTotal > 0 ? '以上是还没完成的欠账' : '没有未完成的欠账，轻松～'}}</view>
+  <view class="muted small">{{pendingTotal > 0 ? '这些是待送出的心意' : '心意都送完啦，真棒'}}</view>
   <view wx:for="{{bills}}" wx:key="id" class="bill {{item.pending ? '' : 'bill-done'}}">
     <view class="bill-main">
       <view class="bill-line"><text class="bill-pay">{{item.paymentText}}</text><text class="tag {{item.pending ? '' : 'done'}}">{{item.statusText}}</text></view>
       <view class="muted">{{item.dishSummary || '—'}}</view>
-      <view class="muted">收账：{{item.who}} · {{item.timeText}}<text wx:if="{{item.remark}}"> · {{item.remark}}</text></view>
+      <view class="muted">送给：{{item.who}} · {{item.timeText}}<text wx:if="{{item.remark}}"> · {{item.remark}}</text></view>
     </view>
   </view>
-  <view wx:if="{{bills.length === 0 && !loading}}" class="muted small">还没有账单</view>
+  <view wx:if="{{bills.length === 0 && !loading}}" class="muted small">还没有心意记录</view>
 </view>
 
 <!-- 金币收支流水 -->

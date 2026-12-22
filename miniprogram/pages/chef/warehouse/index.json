@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "仓库", "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index" } }
+{ "navigationBarTitleText": "仓库", "usingComponents": { "hk-tab-bar": "/custom-tab-bar/index", "ingredient-badge": "/components/ingredient-badge/index" } }

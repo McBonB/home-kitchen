@@ -26,10 +26,7 @@
   <!-- 食材卡片 -->
   <view wx:for="{{items}}" wx:key="id" wx:for-item="it" wx:for-index="ii" class="card item {{it.isExpiring ? 'item-expiring' : ''}}">
     <view class="item-head">
-      <view class="thumb">
-        <image wx:if="{{it.imageUrl}}" class="thumb-img" src="{{it.imageUrl}}" mode="aspectFill" />
-        <view wx:else class="thumb-ph">{{it.initial}}</view>
-      </view>
+      <ingredient-badge image-url="{{it.imageUrl || ''}}" icon-key="{{it.iconKey || ''}}" storage-zone="{{it.storageZone || 'PANTRY'}}" size="88" />
       <view class="item-main">
         <view class="item-name-row">
           <text class="item-name">{{it.name}}</text>
@@ -122,7 +119,7 @@
       <scroll-view scroll-y class="log-scroll">
         <view wx:if="{{logs.length === 0}}" class="muted small pad">还没有记录</view>
         <view wx:for="{{logs}}" wx:key="id" class="log">
-          <view class="thumb sm"><view class="thumb-ph">{{item.initial}}</view></view>
+          <ingredient-badge image-url="{{item.ingredient.imageUrl || ''}}" icon-key="{{item.ingredient.iconKey || ''}}" storage-zone="{{item.ingredient.storageZone || 'PANTRY'}}" size="64" />
           <view class="log-main">
             <view class="log-line"><text class="log-name">{{item.ingredient.name}}</text><text class="log-delta {{item.deltaQty > 0 ? 'pos' : 'neg'}}">{{item.deltaText}}</text></view>
             <view class="muted small">{{item.reasonText}}<text wx:if="{{item.note}}"> · {{item.note}}</text> · {{item.timeText}}</view>

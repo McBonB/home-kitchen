@@ -1,7 +1,6 @@
 import { ORDER_FLOW, PAYMENT_TYPES, type PaymentType } from '../../../shared/constants';
 import { v104, v2, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type IngredientNeed, type PlannedConsumption, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
-import { CHEF_STATUS_LABEL } from '../../../services/api';
-import { BILL_STATUS_LABEL, fmtTime, qtyText } from '../../../services/fmt';
+import { BILL_STATUS_LABEL, fmtBillRemark, fmtTime, qtyText } from '../../../services/fmt';
 
 const NEXT_LABEL: Record<string, string> = { PREPARING: '接单 · 开始备菜', COOKING: '开火 · 烹饪中', SERVED: '开饭啦' };
 
@@ -45,7 +44,7 @@ interface BillRow {
   paymentText: string;
   statusText: string;
   status: string;
-  remark: string | null;
+  remark: string;
   by: string;
 }
 interface UiItem extends ViewItem {
@@ -109,16 +108,38 @@ Page({
     billForm: { paymentType: 'HUG' as PaymentType, amount: '' },
     billSubmitting: false,
   },
+  /** 实例级在途锁：refresh 进行中再次触发（onShow / 下拉 / 操作后刷新重叠）直接返回，不并发双 GET */
+  _refreshing: false,
   onLoad(q: Record<string, string | undefined>) {
-    this.setData({ id: q.id ?? '' });
+    let id = q.id ?? '';
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // 非法转义序列（坏深链）：不把坏串发给后端，直接收起「加载中」并提示
+      this.setData({ id: '', loading: false });
+      wx.showToast({ title: '订单链接无效', icon: 'none' });
+      return;
+    }
+    this.setData({ id });
+  },
+  onShow() {
+    // 列表点进来只带 id：每次显示都拉详情；缺 id 直接收起「加载中」，不卡死
+    if (this.data.id) void this.refresh();
+    else this.setData({ loading: false });
   },
   onPullDownRefresh() {
     void this.refresh().finally(() => wx.stopPullDownRefresh());
   },
   async refresh() {
     const id = this.data.id;
-    if (!id) return;
-    this.setData({ loading: true });
+    if (!id) {
+      this.setData({ loading: false });
+      return;
+    }
+    if (this._refreshing) return; // 在途去重
+    this._refreshing = true;
+    // 只有首次（还没有任何数据）才亮整页「加载中」；已加载过后的 onShow 走静默刷新
+    if (!this.data.order) this.setData({ loading: true });
     try {
       const v: ChefViewV2 = await v2.chefViewV2(id);
       const raw = v.order;
@@ -127,10 +148,10 @@ Page({
       const prevOpen = new Map(this.data.items.map((it) => [it.id, it.open]));
       const items = (v.items as unknown as ViewItem[]).map((it) => ({
         ...it,
-        tasteText: it.tasteTags.join('、'),
+        tasteText: (it.tasteTags ?? []).join('、'),
         open: prevOpen.get(it.id) ?? false,
-        steps: it.steps.map((s) => ({ ...s, imgSrc: resolveMediaUrl(s.imageUrl) })),
-        ingredientLines: it.ingredients.map((g) => `${g.isOptional ? '（可选）' : ''}${g.name} ${qtyText(g.requiredQty)} ${g.unit}`),
+        steps: (it.steps ?? []).map((s) => ({ ...s, imgSrc: resolveMediaUrl(s.imageUrl) })),
+        ingredientLines: (it.ingredients ?? []).map((g) => `${g.isOptional ? '（可选）' : ''}${g.name} ${qtyText(g.requiredQty)} ${g.unit}`),
       }));
       this.setData({
         order: {
@@ -156,7 +177,7 @@ Page({
           paymentText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`,
           statusText: BILL_STATUS_LABEL[b.status] ?? b.status,
           status: b.status,
-          remark: b.remark,
+          remark: fmtBillRemark(b.remark),
           by: b.creditorChefNickname ?? '',
         })),
         nextStatus: next,
@@ -174,6 +195,7 @@ Page({
     } catch {
       /* handled */
     } finally {
+      this._refreshing = false;
       this.setData({ loading: false });
     }
   },
@@ -249,7 +271,7 @@ Page({
     if (this.data.cancelling) return;
     wx.showModal({
       title: '大厨兜底取消这单？',
-      content: '未作废的账单会全部作废，已扣金币原路退回。',
+      content: '未取消的心意记录会全部取消，已扣金币原路退回。',
       confirmText: '确认取消',
       confirmColor: '#dc2626',
       success: async (r) => {
@@ -303,7 +325,7 @@ Page({
     try {
       await v104.reassignBill(this.data.id, { paymentType: this.data.billForm.paymentType, amount });
       this.setData({ billOpen: false });
-      wx.showToast({ title: '账单已改判', icon: 'success' });
+      wx.showToast({ title: '心意已改判', icon: 'success' });
       await this.refresh();
     } catch {
       /* handled */

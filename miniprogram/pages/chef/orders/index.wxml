@@ -33,7 +33,7 @@
   <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note"> {{n}}</view>
   <view wx:if="{{item.note}}" class="note"> 整单备注：{{item.note}}</view>
   <view class="bill" wx:if="{{item.billText}}"> {{item.billText}}</view>
-  <view wx:else class="muted"> 本单还没有账单</view>
+  <view wx:else class="muted"> 本单还没有心意记录</view>
   <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
     <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
     <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →

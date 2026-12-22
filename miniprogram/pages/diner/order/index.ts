@@ -1,6 +1,6 @@
 import { ORDER_FLOW } from '../../../shared/constants';
 import { v104, api, ApiError, type BillsView, type CustomerBillView, type MenuDish, type Order, type OrderItemInput, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
-import { BILL_STATUS_LABEL, fmtTime, isToday, summaryRows } from '../../../services/fmt';
+import { BILL_STATUS_LABEL, fmtBillRemark, fmtTime, isToday, summaryRows } from '../../../services/fmt';
 
 interface BillRow {
   id: string;
@@ -8,7 +8,7 @@ interface BillRow {
   paymentText: string;
   statusText: string;
   status: string;
-  remark: string | null;
+  remark: string;
 }
 
 interface AddLine {
@@ -25,7 +25,7 @@ interface TasteChip {
 const MAX_TASTE_TAGS = 5;
 
 function decorateBill(b: CustomerBillView): BillRow {
-  return { id: b.id, orderId: b.orderId, paymentText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`, statusText: BILL_STATUS_LABEL[b.status] ?? b.status, status: b.status, remark: b.remark };
+  return { id: b.id, orderId: b.orderId, paymentText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`, statusText: BILL_STATUS_LABEL[b.status] ?? b.status, status: b.status, remark: fmtBillRemark(b.remark) };
 }
 
 function decorate(o: Order, bills: BillRow[]) {
@@ -48,7 +48,7 @@ function decorate(o: Order, bills: BillRow[]) {
   };
 }
 
-/** 食客端「我的订单」：今日 / 历史订单 + 4 阶段进度条 + 本单账单；烹饪前可加菜 / 撤单。 */
+/** 食客端「我的订单」：今日 / 历史订单 + 4 阶段进度条 + 本单心意；烹饪前可加菜 / 撤单。 */
 Page({
   data: {
     today: [] as Array<ReturnType<typeof decorate>>,
@@ -80,7 +80,7 @@ Page({
         today: all.filter((o) => o.today),
         history: all.filter((o) => !o.today),
         summaryRows: summary,
-        summaryText: summary.length ? `还欠：${summary.map((r) => `${r.value} ${PAYMENT_LABEL[r.key] ?? r.key}`).join(' · ')}` : '没有待核销的欠账',
+        summaryText: summary.length ? `待送出心意：${summary.map((r) => `${r.value} ${PAYMENT_LABEL[r.key] ?? r.key}`).join(' · ')}` : '心意都送完啦',
       });
     } catch {
       /* handled */
@@ -145,7 +145,7 @@ Page({
     try {
       await v104.addOrderItems(this.data.addOrderId, items);
       this.setData({ addOpen: false, addOrderId: '' });
-      wx.showToast({ title: '加菜成功，账单已同步', icon: 'success' });
+      wx.showToast({ title: '加菜成功，心意已同步', icon: 'success' });
       await this.refresh();
     } catch {
       /* handled */
@@ -160,7 +160,7 @@ Page({
     if (this.data.cancelId) return;
     wx.showModal({
       title: '取消这单？',
-      content: '还没开火，撤单后已付金币原路退回，待核销的欠账一并作废。',
+      content: '还没开火，撤单后已付金币原路退回，本单待收下的心意也会一并取消。',
       confirmText: '确认撤单',
       confirmColor: '#dc2626',
       success: async (r) => {
