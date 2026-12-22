@@ -16,10 +16,6 @@
 .item { position: relative; }
 .item-expiring { border-left: 8rpx solid #f59e0b; }
 .item-head { display: flex; align-items: center; gap: 20rpx; }
-.thumb { width: 88rpx; height: 88rpx; border-radius: 20rpx; background: #ffedd5; flex-shrink: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.thumb.sm { width: 64rpx; height: 64rpx; border-radius: 14rpx; }
-.thumb-img { width: 100%; height: 100%; }
-.thumb-ph { font-size: 36rpx; font-weight: 700; color: #c2410c; }
 .item-main { flex: 1; min-width: 0; }
 .item-name-row { display: flex; align-items: center; gap: 12rpx; }
 .item-name { font-size: 30rpx; font-weight: 600; }
