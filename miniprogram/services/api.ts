@@ -267,9 +267,6 @@ export const api = {
   kitchenStatus: () => request<{ id: string; name: string; chefStatus: string; chefStatusNote: string | null }>('/kitchen/status'),
   // ---------- 菜单 / 分类 / 菜品 / 原材料 ----------
   menuWithInactive: () => request<Menu>('/menu?includeInactive=true'),
-  categories: () => request<{ items: MenuCategory[] }>('/categories'),
-  updateCategory: (id: string, data: Partial<{ name: string; slotType: string; sortOrder: number }>) => request<MenuCategory>(`/categories/${id}`, { method: 'PATCH', data }),
-  dish: (id: string) => request<DishDetail>(`/dishes/${id}`),
   deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
   /** 重新上架（小程序内只用它切 isActive，不做菜品内容编辑） */
   updateDish: (id: string, data: { isActive: boolean }) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
