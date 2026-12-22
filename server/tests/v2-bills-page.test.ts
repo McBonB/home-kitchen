@@ -1,5 +1,5 @@
 /**
- * v2-02 小程序账单页守卫：合成 / 拆分 / 部分核销的防连点锁、「我欠 TA 的」只读；mp-21 后小票已删干净。
+ * v2-02 小程序账单页守卫：合成 / 拆分 / 收下一部分的防连点锁、「我的心意」只读；mp-21 后小票已删干净。
  * 页面用变量路径动态 import（TS 不跟进类型，避免把 miniprogram/ 拉进 server 的 tsc 范围）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,7 +93,7 @@ describe('v2-02 账单页守卫', () => {
     expect(calls.convert).not.toHaveBeenCalled();
   });
 
-  it('「我欠 TA 的」只读：onMerge / onBillMore 全部不发请求，且页面上没有 onReceipt', async () => {
+  it('「我的心意」只读：onMerge / onBillMore 全部不发请求，且页面上没有 onReceipt', async () => {
     const page = await loadPage();
     page.apply({ view: 'payable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [{ dinerId: 'd1', canHug: true }], receiptSummary: null });
     page.setData({ view: 'payable' });
@@ -106,14 +106,14 @@ describe('v2-02 账单页守卫', () => {
     expect(calls.bills).not.toHaveBeenCalled();
   });
 
-  it('拆分与部分核销走 POST /bills/convert 的正确 action；部分核销数量被夹在 [1, max]', async () => {
+  it('拆分与收下一部分走 POST /bills/convert 的正确 action；部分核销数量被夹在 [1, max]', async () => {
     const page = await loadPage();
     calls.convert.mockResolvedValue({});
     calls.bills.mockResolvedValue({ view: 'receivable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: [], receiptSummary: null });
     showModal.mockImplementation((o: any) => o.success({ confirm: true }));
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
     page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
-    expect(showActionSheet).toHaveBeenCalledWith(expect.objectContaining({ itemList: ['向下拆分（1 → 3）', '部分核销（共 2 个）'] }));
+    expect(showActionSheet).toHaveBeenCalledWith(expect.objectContaining({ itemList: ['向下拆分（1 → 3）', '收下一部分（共 2 个）'] }));
     await page.splitBill(page.data.items[0]);
     expect(calls.convert).toHaveBeenCalledWith({ action: 'SPLIT_DOWN', billId: 'b1' });
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
@@ -158,6 +158,34 @@ describe('v2-02 账单页守卫', () => {
     // 已锁定：菜单与入口都给
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [], receiptSummary: null });
     expect(page.data.items[0]).toMatchObject({ canSplit: true, canPartial: true, convertLockedReason: null });
+  });
+
+  it('mp-23：温暖文案落地——大厨账单 / 食客我的 / 食客订单 0 处「欠我 / 我欠 / 欠账 / 核销 / 收账」，新口径都在', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const read = (rel: string) => readFileSync(resolve(__dirname, '../../miniprogram/pages', rel), 'utf8');
+    for (const rel of ['chef/bills/index.wxml', 'chef/bills/index.ts', 'chef/bills/index.json', 'diner/mine/index.wxml', 'diner/mine/index.ts', 'diner/order/index.wxml', 'diner/order/index.ts']) {
+      expect(read(rel), rel).not.toMatch(/欠我|我欠|欠账|核销|收账|赊账/);
+    }
+    const bills = read('chef/bills/index.wxml');
+    expect(bills).toContain('data-view="receivable" bindtap="onView">TA 的心意<');
+    expect(bills).toContain('data-view="payable" bindtap="onView">我的心意<');
+    expect(bills).toContain('换个心意（3 : 1，总额不变）');
+    expect(bills).toContain('拥抱 3 → 亲吻 1');
+    expect(bills).toContain('亲吻 3 → 哄睡 1');
+    expect(bills).toContain("'来自' : '送给'");
+    expect(read('chef/bills/index.json')).toContain('"navigationBarTitleText": "心意账单"');
+    expect(read('diner/mine/index.wxml')).toContain('<view class="title">我的心意</view>');
+    expect(read('diner/mine/index.wxml')).toContain('<text class="muted">由大厨确认收下</text>');
+    expect(read('diner/order/index.ts')).toContain('`待送出心意：${');
+    expect(read('diner/order/index.ts')).toContain("'心意都送完啦'");
+    expect(read('diner/order/index.ts')).toContain('本单待收下的心意也会一并取消。');
+    // 展示层真的走了 fmtBillRemark：服务端回英文枚举备注，页面行里已是中文
+    const page = await loadPage();
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({ remark: '下单折算：1 SLEEP × 1 → 3 KISS' })], convertibleByDiner: [], receiptSummary: null });
+    expect(page.data.items[0].remark).toBe('下单折算：1 哄睡 × 1 → 3 亲吻');
+    page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({ remark: null })], convertibleByDiner: [], receiptSummary: null });
+    expect(page.data.items[0].remark).toBe('');
   });
 
   it('mp-21：小票已删干净——index.wxml 不含 receiptCanvas / onReceipt / <canvas>，页面不挂 onReceipt', async () => {
