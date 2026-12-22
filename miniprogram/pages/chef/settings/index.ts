@@ -14,14 +14,14 @@ const ROLE_TEXT: Record<string, string> = { CHEF: '大厨', DINER: '食客' };
 const RESCUE_OPTIONS: RescueDiscountMode[] = ['DOWNGRADE_ONE', 'FREE', 'OFF'];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-/** 大厨「小馆设置」：成员可用支付方式分配；金币赊账开关；冰箱急救区特惠；每日临期播报时间。 */
+/** 大厨「小馆设置」：成员可用支付方式分配；金币预支开关；冰箱急救区特惠；每日临期播报时间。 */
 Page({
   data: {
     loading: true,
     // 成员支付方式
     members: [] as MemberRow[],
     savingMember: '',
-    // 赊账
+    // 预支
     allowCoinDebt: false,
     savingDebt: false,
     // v2：急救区特惠 / 每日播报
@@ -92,7 +92,7 @@ Page({
     }
   },
 
-  // ---------- 金币赊账开关 ----------
+  // ---------- 金币预支开关 ----------
   async onCoinDebt(e: WechatMiniprogram.SwitchChange) {
     if (this.data.savingDebt) return; // 防连点
     const allowCoinDebt = !!e.detail.value;
@@ -100,7 +100,7 @@ Page({
     try {
       const r = await v104.setCoinDebt(allowCoinDebt);
       this.setData({ allowCoinDebt: r.allowCoinDebt });
-      wx.showToast({ title: allowCoinDebt ? '已开放金币赊账' : '已关闭金币赊账', icon: 'none' });
+      wx.showToast({ title: allowCoinDebt ? '已开放金币预支' : '已关闭金币预支', icon: 'none' });
     } catch {
       // 失败：把开关拨回服务端现状
       this.setData({ allowCoinDebt: !allowCoinDebt });

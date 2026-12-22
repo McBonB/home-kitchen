@@ -5,7 +5,7 @@ type Seg = 'wallet' | 'config';
 interface CardRow { id: string; rewardTitle: string; coinCost: number; dinerNickname: string; status: string; timeText: string; usedTimeText: string; verifiedByNickname: string | null }
 interface ItemRow { id: string; title: string; description: string | null; coinCost: number; isActive: boolean; costText: string }
 
-/** 大厨奖励商店（普通子页）：待核销卡包 + 已核销记录 / 特权券列表（查看 + 上下架）。 */
+/** 大厨奖励商店（普通子页）：待兑现卡包 + 已兑现记录 / 特权券列表（查看 + 上下架）。 */
 Page({
   data: {
     seg: 'wallet' as Seg,
@@ -43,17 +43,17 @@ Page({
     if (seg === 'wallet' || seg === 'config') this.setData({ seg });
   },
 
-  // ---------- 核销 ----------
+  // ---------- 兑现 ----------
   async onVerify(e: WechatMiniprogram.TouchEvent<{ id: string; title: string }>) {
     const { id, title } = e.currentTarget.dataset;
     if (!id || this.data.verifyingId) return; // 防双击
     this.setData({ verifyingId: id });
       try {
       await verifyRedemption(id);
-      wx.showToast({ title: `「${title ?? ''}」已核销 `, icon: 'success' });
+      wx.showToast({ title: `「${title ?? ''}」已兑现 `, icon: 'success' });
         await this.refresh();
       } catch {
-      /* 409 已核销：Toast 已由 api 层处理；以服务端为准刷新 */
+      /* 409 已兑现：Toast 已由 api 层处理；以服务端为准刷新 */
     try {
       await this.refresh();
     } catch {

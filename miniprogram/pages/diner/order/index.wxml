@@ -33,7 +33,7 @@
   </view>
   <view wx:if="{{item.note}}" class="muted">整单备注：{{item.note}}</view>
 
-  <!-- 本单账单 -->
+  <!-- 本单心意 -->
   <view class="bills" wx:if="{{item.bills.length}}">
     <view wx:for="{{item.bills}}" wx:for-item="b" wx:key="id" class="bill-line">
       <text>{{b.paymentText}}</text>
@@ -80,7 +80,7 @@
         </view>
       </view>
     </scroll-view>
-    <view class="muted small">加菜沿用本单支付方式；账单金额同步更新（金币当场补扣）。</view>
+    <view class="muted small">加菜沿用本单支付方式；心意数量同步更新（金币当场补扣）。</view>
     <view class="sheet-actions">
       <button class="btn-ghost btn" disabled="{{addSubmitting}}" bindtap="onCloseAdd">不加了</button>
       <button class="btn" disabled="{{addSubmitting || addCount === 0}}" bindtap="onSubmitAdd">{{addSubmitting ? '加菜中…' : '确认加菜'}}</button>

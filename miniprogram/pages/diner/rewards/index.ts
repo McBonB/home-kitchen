@@ -7,7 +7,7 @@ type WalletSeg = 'PENDING' | 'USED';
 interface ItemRow extends RewardItem { costText: string; affordable: boolean; off: boolean }
 interface CardRow extends RewardRedemption { timeText: string; usedTimeText: string }
 
-/** 食客奖励商店（普通子页）：金币余额 / 赊账提示 + 可兑特权券 + 我的卡包。 */
+/** 食客奖励商店（普通子页）：金币余额 / 预支提示 + 可兑特权券 + 我的卡包。 */
 Page({
   data: {
     coinBalance: 0,
@@ -56,7 +56,7 @@ Page({
     if (!affordable) return void wx.showToast({ title: '金币不够，先去「我的」领今日金币', icon: 'none' });
     wx.showModal({
       title: '确认兑换',
-      content: `用 ${cost} 金币兑换「${title}」？兑换后等大厨核销。`,
+      content: `用 ${cost} 金币兑换「${title}」？兑换后等大厨确认兑现。`,
       success: (res) => {
         if (res.confirm) void this.doRedeem(id);
       },

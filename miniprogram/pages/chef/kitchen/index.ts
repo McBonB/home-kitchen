@@ -8,7 +8,7 @@ interface UiDish extends MenuDish {
   slotType: string;
 }
 
-/** 大厨「厨房」：菜品在售/已下架一键切换、分类只读汇总、奖励核销与小馆设置入口、视角切换。 */
+/** 大厨「厨房」：菜品在售/已下架一键切换、分类只读汇总、奖励兑现与小馆设置入口、视角切换。 */
 Page({
   data: {
     loading: true,
@@ -77,11 +77,11 @@ Page({
   },
 
   // ---------- 入口 ----------
-  /** 奖励商店：待核销卡包 + 特权券上下架 */
+  /** 奖励商店：待兑现卡包 + 特权券上下架 */
   onGoRewards() {
     wx.navigateTo({ url: '/pages/chef/rewards/index' });
   },
-  /** 小馆设置：成员支付方式 / 金币赊账开关 / 特惠单 / 临期播报时间 */
+  /** 小馆设置：成员支付方式 / 金币预支开关 / 特惠单 / 临期播报时间 */
   onGoSettings() {
     wx.navigateTo({ url: '/pages/chef/settings/index' });
   },

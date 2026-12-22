@@ -1,6 +1,6 @@
 import type { Role } from '../../../shared/constants';
 import { api, v104, type CustomerBillView, type Me, PAYMENT_LABEL, setRole, setToken, goRoleHome } from '../../../services/api';
-import { BILL_STATUS_LABEL, COIN_REASON_LABEL, PAYMENT_EMOJI, fmtTime, summaryRows } from '../../../services/fmt';
+import { BILL_STATUS_LABEL, COIN_REASON_LABEL, PAYMENT_EMOJI, fmtBillRemark, fmtTime, summaryRows } from '../../../services/fmt';
 
 interface LedgerItem {
   id: string;
@@ -24,7 +24,7 @@ interface BillRow {
   paymentText: string;
   statusText: string;
   status: string;
-  remark: string | null;
+  remark: string;
   timeText: string;
   pending: boolean;
 }
@@ -43,7 +43,7 @@ function decorateBill(b: CustomerBillView): BillRow {
     paymentText: `${b.amount} ${PAYMENT_LABEL[b.paymentType] ?? b.paymentType}`,
     statusText: BILL_STATUS_LABEL[b.status] ?? b.status,
     status: b.status,
-    remark: b.remark,
+    remark: fmtBillRemark(b.remark),
     timeText: fmtTime(b.createdAt),
     pending: b.status === 'PENDING',
   };
@@ -64,7 +64,7 @@ function toSummaryRows(summary: Record<string, number>): SummaryRow[] {
   return summaryRows(summary).map((r) => ({ ...r, emoji: PAYMENT_EMOJI[r.key] ?? '', label: PAYMENT_LABEL[r.key] ?? r.key }));
 }
 
-/** 食客端「我的」：金币余额 / 一键领币 / 金币流水 / 我的账单（严格只读，没有任何核销按钮）/ 切换大厨视角。 */
+/** 食客端「我的」：金币余额 / 一键领币 / 金币流水 / 我的心意（严格只读，没有任何收下按钮）/ 切换大厨视角。 */
 Page({
   data: {
     me: null as Me | null,

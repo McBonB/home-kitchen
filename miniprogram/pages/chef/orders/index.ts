@@ -73,7 +73,7 @@ Page({
     this.setData({ loading: true });
     try {
       const [res, kitchen, receivable, payable] = await Promise.all([api.orders(), v2.kitchenStatusV2(), v104.bills('receivable'), v104.bills('payable')]);
-      // 本单账单：同一订单在两个视角里只会出现一次，按 id 去重合并
+      // 本单心意：同一订单在两个视角里只会出现一次，按 id 去重合并
       const billRows = new Map<string, BillRow>();
       for (const b of [...receivable.items, ...payable.items]) billRows.set(b.id, decorateBill(b));
       const rows = [...billRows.values()];

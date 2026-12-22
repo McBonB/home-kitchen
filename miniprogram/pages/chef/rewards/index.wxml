@@ -1,30 +1,30 @@
 <view class="page">
   <view class="zone-tabs">
-    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg"> 待核销卡包 {{pending.length}}</view>
+    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg"> 待兑现卡包 {{pending.length}}</view>
     <view class="zone-tab {{seg === 'config' ? 'active' : ''}}" data-seg="config" bindtap="onSeg">特权券列表</view>
   </view>
 
-  <!-- 待核销卡包 -->
+  <!-- 待兑现卡包 -->
   <block wx:if="{{seg === 'wallet'}}">
-    <view class="muted tip">食客用金币兑了特权券，兑现后点「核销」；只能核销一次</view>
+    <view class="muted tip">食客用金币兑了特权券，兑现后点「确认兑现」；只能兑现一次</view>
     <view wx:if="{{loading}}" class="empty">加载中…</view>
-    <view wx:elif="{{pending.length === 0}}" class="empty">没有待核销的特权券</view>
+    <view wx:elif="{{pending.length === 0}}" class="empty">没有待兑现的特权券</view>
     <view wx:for="{{pending}}" wx:key="id" class="card item">
       <view class="row">
         <view class="item-main">
           <view class="item-title">{{item.rewardTitle}}</view>
           <view class="muted small">{{item.dinerNickname}} · {{item.coinCost}} 金币 · {{item.timeText}}</view>
     </view>
-        <text class="tag">待核销</text>
+        <text class="tag">待兑现</text>
     </view>
-      <button class="btn sm" size="mini" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '核销中…' : '一键核销'}}</button>
+      <button class="btn sm" size="mini" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '兑现中…' : '确认兑现'}}</button>
         </view>
     <view wx:if="{{used.length}}" class="card">
-      <view class="title small-title">已核销记录</view>
+      <view class="title small-title">已兑现记录</view>
       <view wx:for="{{used}}" wx:key="id" class="used-row">
         <view class="item-main">
           <view>{{item.rewardTitle}} · {{item.dinerNickname}}</view>
-          <view class="muted small">{{item.usedTimeText}} · 核销人 {{item.verifiedByNickname || '大厨'}}</view>
+          <view class="muted small">{{item.usedTimeText}} · 兑现人 {{item.verifiedByNickname || '大厨'}}</view>
       </view>
       </view>
       </view>
@@ -35,7 +35,7 @@
     <view class="card row">
       <view>
         <view class="title">特权券</view>
-        <view class="muted small">食客用金币兑换；下架后不可再兑，已兑的仍可核销</view>
+        <view class="muted small">食客用金币兑换；下架后不可再兑，已兑的仍可兑现</view>
         </view>
         </view>
     <view wx:if="{{loading}}" class="empty">加载中…</view>

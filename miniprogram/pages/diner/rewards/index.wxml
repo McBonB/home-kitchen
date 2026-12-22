@@ -2,7 +2,7 @@
   <view class="card row">
     <view>
       <view class="title">我的金币 <text class="coin">{{coinBalance}}</text></view>
-      <view class="muted small">{{allowCoinDebt ? '本厨房开放赊账：余额不够也能先兑，欠账记在金币流水' : '本厨房未开放赊账：余额够才能兑换'}}</view>
+      <view class="muted small">{{allowCoinDebt ? '本厨房开放预支：余额不够也能先兑，记录在金币流水' : '本厨房未开放预支：余额够才能兑换'}}</view>
     </view>
   </view>
 
@@ -33,7 +33,7 @@
   <block wx:else>
     <view class="sub-tabs">
       <view class="sub-tab {{walletSeg === 'PENDING' ? 'active' : ''}}" data-seg="PENDING" bindtap="onWalletSeg">待使用</view>
-      <view class="sub-tab {{walletSeg === 'USED' ? 'active' : ''}}" data-seg="USED" bindtap="onWalletSeg">已核销</view>
+      <view class="sub-tab {{walletSeg === 'USED' ? 'active' : ''}}" data-seg="USED" bindtap="onWalletSeg">已兑现</view>
     </view>
     <view wx:if="{{loading}}" class="empty">加载中…</view>
     <view wx:elif="{{cards.length === 0}}" class="empty">还没有特权券，去上面兑一张</view>
@@ -42,11 +42,11 @@
         <view class="item-main">
           <view class="item-title">{{item.rewardTitle}}</view>
           <view class="muted small">{{item.coinCost}} 金币 · {{item.timeText}}</view>
-          <view wx:if="{{item.status === 'USED'}}" class="muted small">已由 {{item.verifiedByNickname || '大厨'}} 核销 · {{item.usedTimeText}}</view>
+          <view wx:if="{{item.status === 'USED'}}" class="muted small">已由 {{item.verifiedByNickname || '大厨'}} 确认兑现 · {{item.usedTimeText}}</view>
         </view>
-        <text class="tag {{item.status === 'USED' ? 'off' : ''}}">{{item.status === 'USED' ? '已核销' : '待使用'}}</text>
+        <text class="tag {{item.status === 'USED' ? 'off' : ''}}">{{item.status === 'USED' ? '已兑现' : '待使用'}}</text>
       </view>
-      <view wx:if="{{item.status === 'PENDING'}}" class="muted small">出示给大厨，在大厨端「奖励商店」一键核销</view>
+      <view wx:if="{{item.status === 'PENDING'}}" class="muted small">出示给大厨，在大厨端「奖励商店」确认兑现</view>
     </view>
   </block>
   <view class="page-pad"></view>
