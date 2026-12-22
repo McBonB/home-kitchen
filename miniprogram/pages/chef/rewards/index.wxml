@@ -1,7 +1,7 @@
 <view class="page">
   <view class="zone-tabs">
-    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg">🎫 待核销卡包 {{pending.length}}</view>
-    <view class="zone-tab {{seg === 'config' ? 'active' : ''}}" data-seg="config" bindtap="onSeg">⚙️ 特权券配置</view>
+    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg"> 待核销卡包 {{pending.length}}</view>
+    <view class="zone-tab {{seg === 'config' ? 'active' : ''}}" data-seg="config" bindtap="onSeg">特权券列表</view>
   </view>
 
   <!-- 待核销卡包 -->
@@ -12,62 +12,47 @@
     <view wx:for="{{pending}}" wx:key="id" class="card item">
       <view class="row">
         <view class="item-main">
-          <view class="item-title">🎫 {{item.rewardTitle}}</view>
+          <view class="item-title">{{item.rewardTitle}}</view>
           <view class="muted small">{{item.dinerNickname}} · {{item.coinCost}} 金币 · {{item.timeText}}</view>
-        </view>
-        <text class="tag">待核销</text>
-      </view>
-      <button class="btn sm" size="mini" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '核销中…' : '一键核销'}}</button>
     </view>
+        <text class="tag">待核销</text>
+    </view>
+      <button class="btn sm" size="mini" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '核销中…' : '一键核销'}}</button>
+        </view>
     <view wx:if="{{used.length}}" class="card">
-      <view class="title small-title">✅ 已核销记录</view>
+      <view class="title small-title">已核销记录</view>
       <view wx:for="{{used}}" wx:key="id" class="used-row">
         <view class="item-main">
           <view>{{item.rewardTitle}} · {{item.dinerNickname}}</view>
           <view class="muted small">{{item.usedTimeText}} · 核销人 {{item.verifiedByNickname || '大厨'}}</view>
-        </view>
       </view>
-    </view>
+      </view>
+      </view>
   </block>
 
-  <!-- 特权券配置 -->
+  <!-- 特权券列表（只看 + 上下架） -->
   <block wx:else>
     <view class="card row">
       <view>
-        <view class="title">⚙️ 特权券</view>
+        <view class="title">特权券</view>
         <view class="muted small">食客用金币兑换；下架后不可再兑，已兑的仍可核销</view>
-      </view>
-      <button class="btn sm" size="mini" bindtap="onAdd">＋ 新增</button>
-    </view>
+        </view>
+        </view>
     <view wx:if="{{loading}}" class="empty">加载中…</view>
-    <view wx:elif="{{items.length === 0}}" class="empty">还没有特权券，点右上角新增</view>
+    <view wx:elif="{{items.length === 0}}" class="empty">还没有特权券</view>
     <view wx:for="{{items}}" wx:key="id" class="card item {{item.isActive ? '' : 'off'}}">
-      <view class="row" data-id="{{item.id}}" bindtap="onEdit">
+      <view class="row">
         <view class="item-main">
           <view class="item-title">{{item.title}} <text class="tag {{item.isActive ? '' : 'off'}}">{{item.isActive ? '在售' : '已下架'}}</text></view>
           <view class="muted">{{item.description || '—'}}</view>
-        </view>
+    </view>
         <text class="cost">{{item.costText}}</text>
-      </view>
+    </view>
       <view class="item-btns">
-        <button class="btn-ghost btn sm" size="mini" data-id="{{item.id}}" bindtap="onEdit">编辑</button>
         <button class="btn-ghost btn sm" size="mini" disabled="{{togglingId !== ''}}" data-id="{{item.id}}" data-active="{{item.isActive}}" data-title="{{item.title}}" bindtap="onToggleActive">{{item.isActive ? '下架' : '上架'}}</button>
       </view>
-    </view>
+      </view>
   </block>
   <view class="page-pad"></view>
 
-  <!-- 新增 / 编辑弹窗：z-index 200 -->
-  <view wx:if="{{formOpen}}" class="mask" bindtap="onCloseForm">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-title">{{form.id ? '编辑特权券' : '新增特权券'}}</view>
-      <view class="field"><label class="field-label">名称（40 字内）</label><input class="field-input" maxlength="40" placeholder="如：点歌一首" value="{{form.title}}" bindinput="onInputTitle" /></view>
-      <view class="field"><label class="field-label">说明（可选，200 字内）</label><textarea class="field-input" maxlength="200" auto-height placeholder="食客兑现时能享受到什么" value="{{form.description}}" bindinput="onInputDesc" /></view>
-      <view class="field"><label class="field-label">金币价（1~999）</label><input class="field-input" type="number" value="{{form.coinCost}}" bindinput="onInputCost" /></view>
-      <view class="sheet-actions">
-        <button class="btn-ghost btn" bindtap="onCloseForm">取消</button>
-        <button class="btn" disabled="{{saving}}" bindtap="onSave">{{saving ? '保存中…' : '保存'}}</button>
-      </view>
-    </view>
   </view>
-</view>

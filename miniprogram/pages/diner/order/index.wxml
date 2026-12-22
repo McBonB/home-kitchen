@@ -36,7 +36,7 @@
   <!-- 本单账单 -->
   <view class="bills" wx:if="{{item.bills.length}}">
     <view wx:for="{{item.bills}}" wx:for-item="b" wx:key="id" class="bill-line">
-      <text>🧾 {{b.paymentText}}</text>
+      <text>{{b.paymentText}}</text>
       <text class="tag {{b.status === 'COMPLETED' ? 'done' : ''}} {{b.status === 'VOIDED' ? 'off' : ''}}">{{b.statusText}}</text>
     </view>
     <block wx:for="{{item.bills}}" wx:for-item="b" wx:key="id"><view wx:if="{{b.remark}}" class="muted">{{b.remark}}</view></block>

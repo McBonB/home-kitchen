@@ -1,15 +1,11 @@
 .page-with-tabbar { padding-bottom: calc(140rpx + env(safe-area-inset-bottom)); }
 .page-with-tabbar .sm { font-size: 24rpx; }
 .actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
-.add-cat { display: flex; align-items: center; gap: 12rpx; margin-top: 16rpx; }
-.inp { background: #fff7ed; border-radius: 16rpx; padding: 12rpx 16rpx; font-size: 26rpx; }
-.add-cat .inp { flex: 1; }
 .cats { margin-top: 8rpx; }
 .cat { display: flex; align-items: center; gap: 12rpx; padding: 14rpx 0; border-bottom: 1rpx solid #f5f0e8; flex-wrap: wrap; }
 .cat-name { font-weight: 600; min-width: 120rpx; }
 .cat .muted { flex: 1; }
 .link { color: #c2410c; font-size: 24rpx; }
-.link.danger { color: #dc2626; }
 .seg { background: #fff7ed; border-radius: 999rpx; padding: 4rpx; display: flex; font-size: 24rpx; }
 .seg text { padding: 6rpx 20rpx; border-radius: 999rpx; color: #78716c; }
 .seg text.on { background: #fff; color: #c2410c; font-weight: 600; }

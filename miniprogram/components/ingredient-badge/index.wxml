@@ -1,5 +1,5 @@
 <view class="badge" style="width:{{size}}rpx;height:{{size}}rpx;">
   <image wx:if="{{!broken}}" class="img" src="{{src}}" mode="aspectFit" lazy-load binderror="onError" />
-  <view wx:else class="img placeholder">🥬</view>
+  <view wx:else class="img placeholder">菜</view>
   <view wx:if="{{label}}" class="label">{{label}}</view>
 </view>

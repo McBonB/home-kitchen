@@ -26,6 +26,9 @@ if [ -f "miniprogram/package.json" ]; then
     node scripts/sync-shared.mjs --check --bundle   # shared/*.ts 全量字节一致 + 72 图标资产完整性 + .ts/.js 零越界 import
     node scripts/gen-ingredient-icons.mjs --check    # 图标 SVG 与统一风格生成结果一致（有效 SVG、无手改漂移）
   fi
+  # 微信个人主体「2.1 纯工具类」合规门禁：0 传图/录音/分享、0 自由文本输入、0 豆腐块 Emoji、0 外链导流、0 反引号、路由 0 死链
+  echo "[fac-check] running miniprogram 2.1 compliance check..."
+  node scripts/check-mp-compliance.mjs
   echo "[fac-check] running miniprogram typecheck..."
   npm --prefix miniprogram run typecheck
 else

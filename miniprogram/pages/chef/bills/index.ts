@@ -2,8 +2,6 @@ import { v104, api, type BillsView, type CustomerBillView, type ConvertibleDiner
 import { BILL_STATUS_LABEL, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
 import { PAYMENT_LABEL } from '../../../services/api';
 import { Role } from '../../../shared/constants';
-import { renderReceiptToTempFile, saveReceiptToAlbum, shareReceiptImage, type ReceiptPayload, type ReceiptPaymentType } from '../../../services/receipt-canvas';
-
 type View = 'receivable' | 'payable';
 
 interface BillRow {
@@ -98,32 +96,6 @@ function toConvertible(list: ConvertibleDiner[] | null): ConvertibleRow[] {
   }));
 }
 
-/** 把后端 receiptSummary 拼成小票绘制入参（只做展示层整理，不重复算任何业务规则）。 */
-function toReceiptPayload(res: BillsView): ReceiptPayload | null {
-  const s = res.receiptSummary;
-  if (!s || s.diners.length === 0) return null;
-  return {
-    kitchenName: s.kitchenName,
-    dateText: fmtDate(s.exportedAt),
-    equivalentText: s.equivalentText,
-    diners: s.diners.map((d) => ({
-      nickname: d.nickname,
-      hug: d.hug,
-      kiss: d.kiss,
-      sleep: d.sleep,
-      equivalentText: d.equivalentText,
-      lines: d.lines.map((l) => ({ paymentType: l.paymentType as ReceiptPaymentType, amount: l.amount, dishSummary: l.dishSummary, timeText: fmtTime(l.createdAt) })),
-    })),
-  };
-}
-
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => (n < 10 ? `0${n}` : String(n));
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 function confirm(title: string, content: string, confirmText = '确定'): Promise<boolean> {
   return new Promise((resolve) => {
     wx.showModal({ title, content, confirmText, success: (r) => resolve(!!r.confirm), fail: () => resolve(false) });
@@ -133,7 +105,7 @@ function confirm(title: string, content: string, confirmText = '确定'): Promis
 /**
  * 大厨「账单」（非原生 Tab 页，内嵌 <hk-tab-bar>；绝不能裸调 this.getTabBar()）：
  * 「TA 欠我的（可核销）」/「我欠 TA 的（只读）」双视角 + 四维未完成欠账汇总 + 明细。
- * v2-02：3:1 一键合成（🤗×3 → 😘 / 😘×3 → 😴）、向下拆分、部分核销、🧾 复古热敏小票催账图。
+ * v2-02：3:1 一键合成（拥抱×3 → 亲吻 / 亲吻×3 → 哄睡）、向下拆分、部分核销。
  * 所有写操作只走后端 POST /bills/convert，防自销账由后端 403 铁律兜底；「我欠 TA 的」视图没有任何操作按钮。
  */
 Page({
@@ -147,12 +119,6 @@ Page({
     /** 一键合成区（仅 receivable） */
     convertible: [] as ConvertibleRow[],
     converting: '' as string,
-    /** 🧾 小票预览弹窗 */
-    receiptOpen: false,
-    receiptImg: '',
-    receiptBusy: false,
-    receiptSaving: false,
-    receiptSharing: false,
     /** 部分核销选数量弹窗 */
     partial: { open: false, billId: '', label: '', max: 2, value: 1, busy: false },
   },
@@ -206,7 +172,7 @@ Page({
     try {
       const res = await v104.updateBillStatus(id, next);
       this.patch(id, { busy: false, status: res.bill.status, statusText: BILL_STATUS_LABEL[res.bill.status] ?? res.bill.status, checked: res.bill.status === 'COMPLETED', pending: res.bill.status === 'PENDING' });
-      wx.showToast({ title: next === 'COMPLETED' ? '已核销 ✔' : '已取消勾选', icon: 'none' });
+      wx.showToast({ title: next === 'COMPLETED' ? '已核销' : '已取消勾选', icon: 'none' });
       // 汇总随核销变化：静默重拉
       void this.reloadSummary();
     } catch {
@@ -240,7 +206,7 @@ Page({
     try {
       const payload: ConvertBillsPayload = { action: 'MERGE_UP', dinerId, fromType };
       await v104.convertBills(payload);
-      wx.showToast({ title: '合成成功 😘', icon: 'none' });
+      wx.showToast({ title: '合成成功', icon: 'none' });
       await this.refresh();
     } catch {
       /* handled */
@@ -273,11 +239,11 @@ Page({
     if (!ok) {
       this.patch(bill.id, { busy: false });
       this.setData({ converting: '' });
-      return;
-    }
+        return;
+      }
     try {
       await v104.convertBills({ action: 'SPLIT_DOWN', billId: bill.id });
-      wx.showToast({ title: '已拆分 ✨', icon: 'none' });
+      wx.showToast({ title: '已拆分', icon: 'none' });
       await this.refresh();
     } catch {
       this.patch(bill.id, { busy: false });
@@ -293,7 +259,7 @@ Page({
   },
   onPartialClose() {
     if (this.data.partial.busy) return;
-    this.setData({ 'partial.open': false });
+      this.setData({ 'partial.open': false });
   },
   async onPartialConfirm() {
     const p = this.data.partial;
@@ -303,7 +269,7 @@ Page({
     try {
       await v104.convertBills({ action: 'PARTIAL_COMPLETE', billId: p.billId, completeAmount: value });
       this.setData({ 'partial.open': false });
-      wx.showToast({ title: `已核销 ${value} 个 ✔`, icon: 'none' });
+      wx.showToast({ title: `已核销 ${value} 个`, icon: 'none' });
       await this.refresh();
     } catch {
       /* handled */
@@ -313,80 +279,6 @@ Page({
   },
   noop() {
     /* 阻止弹窗内容区点击冒泡到遮罩 */
-  },
-
-  // ---------- v2-02：🧾 复古热敏小票催账图 ----------
-  async onReceipt() {
-    if (this.data.view !== 'receivable' || this.data.receiptBusy) return;
-    const owed = this.data.items.some((b) => b.pending && b.paymentType !== 'COIN');
-    if (!owed) {
-      wx.showToast({ title: 'TA 目前不欠账啦', icon: 'none' });
-      return;
-    }
-    this.setData({ receiptOpen: true, receiptBusy: true, receiptImg: '' });
-    try {
-      const res = await v104.bills('receivable');
-      const payload = toReceiptPayload(res);
-      if (!payload) {
-        this.setData({ receiptOpen: false });
-        wx.showToast({ title: 'TA 目前不欠账啦', icon: 'none' });
-        return;
-      }
-      const filePath = await this.renderReceipt(payload);
-      this.setData({ receiptImg: filePath });
-    } catch {
-      wx.showToast({ title: '小票生成失败，稍后再试', icon: 'none' });
-      this.setData({ receiptOpen: false });
-    } finally {
-      this.setData({ receiptBusy: false });
-    }
-  },
-  renderReceipt(payload: ReceiptPayload): Promise<string> {
-    return new Promise((resolve, reject) => {
-      this.createSelectorQuery()
-        .select('#receiptCanvas')
-        .fields({ node: true, size: true })
-        .exec((qr) => {
-          const canvas = (qr as Array<{ node?: WechatMiniprogram.Canvas }>)[0]?.node;
-          if (!canvas) return reject(new Error('canvas 未就绪'));
-          try {
-            const ctx = canvas.getContext('2d');
-            resolve(renderReceiptToTempFile(canvas as unknown as Parameters<typeof renderReceiptToTempFile>[0], ctx as unknown as Parameters<typeof renderReceiptToTempFile>[1], payload));
-          } catch (e) {
-            reject(e);
-          }
-        });
-    });
-  },
-  onReceiptClose() {
-    if (this.data.receiptSaving) return;
-    this.setData({ receiptOpen: false });
-  },
-  onPreviewReceipt() {
-    if (this.data.receiptImg) wx.previewImage({ urls: [this.data.receiptImg] });
-  },
-  async onSaveReceipt() {
-    if (!this.data.receiptImg || this.data.receiptSaving) return;
-    this.setData({ receiptSaving: true });
-    try {
-      const saved = await saveReceiptToAlbum(this.data.receiptImg);
-      if (saved) wx.showToast({ title: '已保存到相册 🧾', icon: 'none' });
-    } catch {
-      wx.showToast({ title: '保存失败，稍后再试', icon: 'none' });
-    } finally {
-      this.setData({ receiptSaving: false });
-    }
-  },
-  async onShareReceipt() {
-    if (!this.data.receiptImg || this.data.receiptSharing) return;
-    this.setData({ receiptSharing: true });
-    try {
-      await shareReceiptImage(this.data.receiptImg);
-    } catch {
-      /* 低版本已降级提示 */
-    } finally {
-      this.setData({ receiptSharing: false });
-    }
   },
 
   async onBackDiner() {

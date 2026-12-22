@@ -1,7 +1,8 @@
 # ✨ 想吃许愿池 + 🎁 金币奖励商店 + 可选微信订阅消息通道（v3-01）
 
 对应规格 §3.4「想吃许愿池」、§5.3「想吃许愿池 / 打卡、徽章与媒体（兑换 / 核销）」、§5.4 第 ⑤⑦ 类事件；施工计划第 12 件 + 第 14 件。
-**现状（v3-01）：** 「接口」行由 `server/tests/v3-wish-reward-wxsub.test.ts` 真 SQLite 集成测试走（`doctor` 自动跑）；「手打」行照下面「怎么操作」在真服务上打；「小程序」行在微信开发者工具 / 真机里走（无开发者工具时只做 `tsc` + 契约核对，见 SKILL.md 纪律 4）。
+**现状（v3-01）：** 「接口」行由 `server/tests/v3-wish-reward-wxsub.test.ts` 真 SQLite 集成测试走（`doctor` 自动跑）；「手打」行照下面「怎么操作」在真服务上打；「手打」行照下面「怎么操作」在真服务上打。
+**mp-21 起：** 小程序端已为个人主体 2.1 合规**移除**「想吃许愿池」页、接单台「待接招许愿」卡与「温柔退回」弹窗、大厨特权券新建 / 编辑表单（接口行照旧，UI 仅在 H5 保留，`v4-web-pwa.md`）；小程序**保留**食客奖励商店兑换与「我的卡包」、大厨「待核销卡包」一键核销与特权券上架 / 下架开关（`v5-mp-compliance.md` 第 13 行）。
 
 与 `v3-02` 并行：本件**不改** `server/src/modules/review/`、`miniprogram/pages/diner/review/*`；饭后打卡、吃货日历与徽章不在本文件。
 
@@ -29,7 +30,7 @@
 
 - 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`。
 - 拿 token：`POST /auth/wx-login {"code":"chef-x"}` → `preToken`；`POST /auth/join` 带 `Authorization: Bearer <preToken>` 与 `{"passcode":"verify-local-passcode","role":"CHEF|DINER"}` → `token`。开两个 `code` 分别做大厨与食客。
-- 小程序：微信开发者工具导入 `miniprogram/`，接口地址改 `http://127.0.0.1:<PORT>/api/v1`；食客「点菜」顶部「✨ 许愿池」、「我的 → 🎁 奖励商店」；大厨「接单」顶部「✨ 待接招许愿」、「厨房 → 🎁 奖励商店」（卡包 / 特权券配置）。
+- 小程序（mp-21 后）：接口地址固定，页面内无修改入口；食客「我的 → 🎁 奖励商店」兑换与卡包、大厨「厨房 → 🎁 奖励商店」核销与上下架照旧；许愿池、待接招许愿、特权券配置只在 H5 走。
 
 ## 怎么操作
 
@@ -48,7 +49,7 @@ $S start && $S doctor      # doctor 自动跑 fac-check（含 v3-wish-reward-wxs
 6. **兑换与核销**（第 10/12/13 行）：食客 `POST /coins/daily-claim` 领币后兑换 → 201、`coinBalance` 减少、`GET /coins/ledger` 多一条 `REWARD_REDEEM`；食客 `GET /rewards/redemptions` 看到自己的 `PENDING`；食客 `?view=all` → 403；大厨 `?view=all&status=PENDING` 看到它 → `PATCH /rewards/redemptions/<id>/verify` → `USED`、`verifiedByNickname` 是大厨；再打一次 → `409 REWARD_ALREADY_USED`。
 7. **订阅消息**（第 14/15 行）：本地不配 `WX_SUB_TEMPLATE_*` 时上面所有操作后 `GET /kitchen/webhooks` 的 `recentLogs` 里**没有** `channel=WECHAT_SUBSCRIBE` 的记录。真模板 ID 只在真机 + 真小程序后台环境验（见「替身盖不住的」），验收**不要**自己造假 openid 打微信接口；缓存 / 失败重试 / 并联不阻断由 `v3-wish-reward-wxsub.test.ts` 里注入假 fetch 的用例走。
 
-小程序（真机 / 开发者工具）：食客点菜页顶部「✨ 许愿池」→「✨ 我也想吃」弹窗填菜名、上传参考图、选悬赏方式与数量 → 提交（连点只发 1 次）→ 列表出现「待接招」；大厨接单台顶部出现「✨ 待接招许愿」卡 →「一键接招转新菜」确认后卡片消失、厨房菜品多一道；「去补菜谱并接招」进编辑页看到菜名 / 封面已预填，保存后自动接招；「温柔退回」弹窗留话后退回。食客「我的 → 🎁 奖励商店」看余额与赊账提示，兑一张（确认弹窗）后切到「我的卡包」；大厨「厨房 → 🎁 奖励商店」在「🎫 待核销卡包」一键核销，「⚙️ 特权券配置」新增 / 编辑 / 上下架。
+小程序（mp-21 后）：食客「我的 → 🎁 奖励商店」看余额与赊账提示，兑一张（确认弹窗）后切到「我的卡包」；大厨「厨房 → 🎁 奖励商店」在「🎫 待核销卡包」一键核销，特权券列表只看 + 上下架开关。许愿池、待接招许愿卡、温柔退回、特权券「新增 / 编辑」已于 mp-21 从小程序移除，只在 H5 走（`v4-web-pwa.md`）。
 
 ## 容易看错的地方
 

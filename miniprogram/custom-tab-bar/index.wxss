@@ -22,9 +22,20 @@
   color: #c2410c;
   font-weight: 600;
 }
+/* 圆形单字徽：不依赖 Emoji 字体，任何机型都不会出豆腐块 */
 .icon {
-  font-size: 40rpx;
+  width: 48rpx;
+  height: 48rpx;
   line-height: 48rpx;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  background: #f5f5f4;
+}
+.tab.active .icon {
+  background: #c2410c;
+  color: #ffffff;
 }
 .text {
   margin-top: 2rpx;

@@ -27,12 +27,12 @@ function decorate(d: DrawnDish, result: DrawResult): ResultRow {
     ...d,
     priceText: d.defaultPrice === 0 ? '免单' : `${d.defaultPrice} ${PAYMENT_LABEL[d.defaultPaymentType] ?? d.defaultPaymentType}`,
     slotLabel: SLOT_LABEL[sr?.slot ?? d.slot] ?? d.slot,
-    fridgeText: d.expiringHits ? `🔥 命中临期 ${d.expiringHits} 种` : d.activeHits ? `🧊 冰箱现有 ${d.activeHits} 种` : '',
+    fridgeText: d.expiringHits ? `命中临期 ${d.expiringHits} 种` : d.activeHits ? `冰箱现有 ${d.activeHits} 种` : '',
     locked: false,
   };
 }
 
-/** 🎲 今天吃什么：模板槽位 / 普通随机或清冰箱优先 / 单道锁定重抽其余 / 一键全部加购回点菜页。 */
+/** 今天吃什么：模板槽位 / 普通随机或清冰箱优先 / 单道锁定重抽其余 / 一键全部加购回点菜页。 */
 Page({
   data: {
     templates: TEMPLATES,

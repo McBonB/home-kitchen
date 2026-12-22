@@ -30,7 +30,6 @@
 .badge-empty { background: #f5f5f4; color: #78716c; }
 
 .tip-soft { margin-top: 14rpx; padding: 14rpx 18rpx; border-radius: 14rpx; background: #fff7ed; border: 2rpx dashed #fdba74; color: #9a3412; font-size: 24rpx; }
-.tip-arrow { margin-left: 6rpx; }
 
 .batch { display: flex; align-items: center; justify-content: space-between; margin-top: 14rpx; padding: 14rpx 16rpx; border-radius: 14rpx; background: #fafaf9; }
 .batch-expiring { background: #fffbeb; }

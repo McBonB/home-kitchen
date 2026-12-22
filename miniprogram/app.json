@@ -4,7 +4,6 @@
     "pages/diner/menu/index",
     "pages/diner/blindbox/index",
     "pages/diner/order/index",
-    "pages/diner/review/index",
     "pages/diner/mine/index",
     "pages/chef/orders/index",
     "pages/chef/bills/index",
@@ -13,9 +12,6 @@
     "pages/chef/warehouse/index",
     "pages/chef/shopping/index",
     "pages/chef/kitchen/index",
-    "pages/chef/ingredient-manage/index",
-    "pages/chef/dish-edit/index",
-    "pages/diner/wish/index",
     "pages/diner/rewards/index",
     "pages/chef/rewards/index"
   ],
@@ -39,10 +35,6 @@
       {
         "pagePath": "pages/diner/order/index",
         "text": "订单"
-      },
-      {
-        "pagePath": "pages/diner/review/index",
-        "text": "打卡"
       },
       {
         "pagePath": "pages/diner/mine/index",

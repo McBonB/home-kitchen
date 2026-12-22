@@ -1,45 +1,22 @@
 <view class="board card">
   <view class="row">
     <view>
-      <text class="tag">🪧 今日营业牌</text>
+      <text class="tag">今日营业牌</text>
       <text class="board-cur">{{chefStatusText}}</text>
       <text class="muted" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
     </view>
-    <text class="muted small" wx:if="{{boardSaving}}">保存中…</text>
+    <text class="muted small" wx:if="{{boardSaving}}">切换中…</text>
   </view>
   <view class="board-opts">
     <view wx:for="{{boardOptions}}" wx:key="key" class="board-opt {{board === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onBoardPick">
-      <text class="emoji">{{item.emoji}}</text>{{item.label}}
-    </view>
+      <text class="emoji">{{item.mark}}</text>{{item.label}}
   </view>
-  <input class="board-note" maxlength="100" placeholder="给食客的一句话（可选），罢工时会一起推送给对方" value="{{boardNote}}" bindinput="onBoardNote" bindblur="onBoardNoteDone" />
-</view>
-
-<!-- ✨ 待接招许愿：只在有 OPEN 许愿时显示 -->
-<view wx:if="{{openWishes.length > 0}}" class="card wish-card">
-  <view class="row">
-    <view class="title small-title">✨ 待接招许愿 <text class="muted small">{{openWishes.length}} 条</text></view>
   </view>
-  <view wx:for="{{openWishes}}" wx:key="id" class="wish">
-    <view class="row">
-      <view class="wish-main">
-        <view class="wish-name">{{item.dishName}} <text class="tag">悬赏 {{item.bountyText}}</text></view>
-        <view class="muted small">{{item.dinerNickname}} · {{item.timeText}}</view>
-        <view wx:if="{{item.note}}" class="note">📝 {{item.note}}</view>
-      </view>
-      <image wx:if="{{item.refSrc}}" class="wish-ref" src="{{item.refSrc}}" mode="aspectFill" />
-    </view>
-    <view class="wish-btns">
-      <button class="btn sm" size="mini" disabled="{{wishBusyId !== ''}}" data-id="{{item.id}}" data-name="{{item.dishName}}" bindtap="onWishAccept">{{wishBusyId === item.id ? '处理中…' : '✨ 一键接招转新菜'}}</button>
-      <button class="btn-ghost btn sm" size="mini" data-id="{{item.id}}" bindtap="onWishEdit">📝 去补菜谱并接招</button>
-      <button class="btn-ghost btn sm" size="mini" disabled="{{wishBusyId !== ''}}" data-id="{{item.id}}" bindtap="onWishDecline">温柔退回</button>
-    </view>
   </view>
-</view>
 
 <view class="zone-tabs">
   <view wx:for="{{segs}}" wx:key="key" class="zone-tab {{seg === item.key ? 'active' : ''}}" data-seg="{{item.key}}" bindtap="onSeg">{{item.label}} {{item.list.length}}</view>
-</view>
+    </view>
 
 <view class="muted tip">点整张订单卡片进入「订单详情」：推进状态、改判账单、看菜谱与缺料</view>
 <view wx:if="{{loading}}" class="empty">加载中…</view>
@@ -53,29 +30,17 @@
     <text class="link">详情 ›</text>
   </view>
   <view class="dish-summary">{{item.dishSummary}}</view>
-  <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note">🗣 {{n}}</view>
-  <view wx:if="{{item.note}}" class="note">📝 整单备注：{{item.note}}</view>
-  <view class="bill" wx:if="{{item.billText}}">💳 {{item.billText}}</view>
-  <view wx:else class="muted">💳 本单还没有账单</view>
+  <view wx:for="{{item.itemNotes}}" wx:for-item="n" wx:key="*this" class="note"> {{n}}</view>
+  <view wx:if="{{item.note}}" class="note"> 整单备注：{{item.note}}</view>
+  <view class="bill" wx:if="{{item.billText}}"> {{item.billText}}</view>
+  <view wx:else class="muted"> 本单还没有账单</view>
   <view class="steps {{item.cancelled ? 'cancelled' : ''}}">
     <text class="{{item.step >= 1 ? 'on' : ''}}">待接单</text> →
     <text class="{{item.step >= 2 ? 'on' : ''}}">备菜中</text> →
     <text class="{{item.step >= 3 ? 'on' : ''}}">烹饪中</text> →
     <text class="{{item.step >= 4 ? 'on' : ''}}">已开饭</text>
     <text wx:if="{{item.cancelled}}" class="cancelled-text">已取消</text>
-  </view>
-</view>
+    </view>
+    </view>
 <view class="page-pad"></view>
 
-<!-- 温柔退回弹窗：带自定义 TabBar 的页面，遮罩压在底部栏之上 -->
-<view wx:if="{{declineOpen}}" class="mask" bindtap="onCloseDecline">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-title">温柔退回「{{declineTarget.dishName}}」</view>
-    <view class="muted small">留一句话给 {{declineTarget.dinerNickname}}（留空则默认「大厨记下啦，下次安排」）</view>
-    <textarea class="field-input reply-input" maxlength="200" auto-height placeholder="比如：材料不好买，下个月安排" value="{{declineReply}}" bindinput="onDeclineInput" />
-    <view class="sheet-actions">
-      <button class="btn-ghost btn" bindtap="onCloseDecline">再想想</button>
-      <button class="btn" disabled="{{wishBusyId !== ''}}" bindtap="onDeclineSubmit">退回</button>
-    </view>
-  </view>
-</view>

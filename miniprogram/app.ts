@@ -4,7 +4,7 @@ import { getToken, getRole } from './services/api';
 interface IGlobalData {
   role: Role;
   hasToken: boolean;
-  /** 🎲 盲盒「全部加购」交给点菜页的暂存（点菜页 onShow 取走并清空） */
+  /** 盲盒「全部加购」交给点菜页的暂存（点菜页 onShow 取走并清空） */
   pendingBlindbox: Array<{ dishId: string; quantity: number }>;
 }
 

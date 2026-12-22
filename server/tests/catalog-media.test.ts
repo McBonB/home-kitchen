@@ -17,7 +17,6 @@ import {
   INGREDIENT_ICONS, INGREDIENT_ICON_COUNT, getDefaultDishCover, getDefaultIngredientCover, matchIngredientIcon, normalizeIngredientName,
 } from '../../shared/ingredient-icons';
 import { saveUpload, sniffImageFormat, UPLOAD_MAX_BYTES } from '../src/modules/media/service';
-import { buildIngredientSavePayload } from '../../miniprogram/pages/chef/ingredient-manage/payload';
 
 const PASSCODE = 'verify-local-passcode';
 let tmp: string;
@@ -495,7 +494,7 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     await prisma.ingredient.delete({ where: { id } });
   });
 
-  it('PATCH /ingredients/:id 是 strict 的：带 id 等额外字段 400；小程序保存 payload 不含 id 且能 200', async () => {
+  it('PATCH /ingredients/:id 是 strict 的：带 id 等额外字段 400；不含 id 的合法写入体能 200', async () => {
     const c = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: { name: '合同食材' } });
     const id = c.json().data.id;
     // 验收 D3 复现：整份 form（含 id）发出去 → 400 VALIDATION_ERROR (unrecognized_keys)
@@ -503,17 +502,14 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
     expect(withId.statusCode).toBe(400);
     expect(withId.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
     expect(JSON.stringify(withId.json().error)).toContain('id');
-    // 小程序 ingredient-manage 的 onSave 构造的 payload：白名单字段、没有 id
-    const form = { id, name: ' 合同食材 ', unit: '克', iconKey: 'tofu', imageUrl: null, storageZone: 'FRIDGE', trackingMode: 'BATCH', defaultShelfLifeDays: 3, expiryWarnDays: 1 };
-    const payload = buildIngredientSavePayload(form);
-    expect(Object.keys(payload).sort()).toEqual(['defaultShelfLifeDays', 'expiryWarnDays', 'iconKey', 'imageUrl', 'name', 'storageZone', 'trackingMode', 'unit']);
+    // 合法写入体：白名单字段、没有 id；name 两侧空白由服务端 trim
+    const payload = { name: ' 合同食材 ', unit: '克', iconKey: 'tofu', imageUrl: null, storageZone: 'FRIDGE', trackingMode: 'BATCH', defaultShelfLifeDays: 3, expiryWarnDays: 1 };
     expect(payload).not.toHaveProperty('id');
-    expect(payload.name).toBe('合同食材');
     const okR = await app.inject({ method: 'PATCH', url: `/api/v1/ingredients/${id}`, headers: auth(chef), payload });
     expect(okR.statusCode, okR.body).toBe(200);
     expect(okR.json().data).toMatchObject({ id, unit: '克', iconKey: 'tofu' });
     // 新增走的也是同一份 payload 构造（无 id），同样被接受
-    const created = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: buildIngredientSavePayload({ ...form, id: '', name: '合同食材二' }) });
+    const created = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: { ...payload, name: '合同食材二' } });
     expect(created.statusCode, created.body).toBe(201);
     await prisma.ingredient.deleteMany({ where: { id: { in: [id, created.json().data.id] } } });
   });

@@ -1,14 +1,14 @@
 <view class="page">
   <view class="card row">
     <view>
-      <view class="title">🪙 我的金币 <text class="coin">{{coinBalance}}</text></view>
+      <view class="title">我的金币 <text class="coin">{{coinBalance}}</text></view>
       <view class="muted small">{{allowCoinDebt ? '本厨房开放赊账：余额不够也能先兑，欠账记在金币流水' : '本厨房未开放赊账：余额够才能兑换'}}</view>
     </view>
   </view>
 
   <view class="zone-tabs">
-    <view class="zone-tab {{seg === 'shop' ? 'active' : ''}}" data-seg="shop" bindtap="onSeg">🎁 可兑特权券</view>
-    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg">🎫 我的卡包</view>
+    <view class="zone-tab {{seg === 'shop' ? 'active' : ''}}" data-seg="shop" bindtap="onSeg">可兑特权券</view>
+    <view class="zone-tab {{seg === 'wallet' ? 'active' : ''}}" data-seg="wallet" bindtap="onSeg">我的卡包</view>
   </view>
 
   <!-- 可兑特权券 -->
@@ -40,7 +40,7 @@
     <view wx:for="{{cards}}" wx:key="id" wx:if="{{item.status === walletSeg}}" class="card item {{item.status === 'USED' ? 'off' : ''}}">
       <view class="row">
         <view class="item-main">
-          <view class="item-title">🎫 {{item.rewardTitle}}</view>
+          <view class="item-title">{{item.rewardTitle}}</view>
           <view class="muted small">{{item.coinCost}} 金币 · {{item.timeText}}</view>
           <view wx:if="{{item.status === 'USED'}}" class="muted small">已由 {{item.verifiedByNickname || '大厨'}} 核销 · {{item.usedTimeText}}</view>
         </view>

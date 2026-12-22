@@ -36,7 +36,6 @@
 .chip { padding: 10rpx 18rpx; border-radius: 999rpx; background: #ffedd5; color: #c2410c; font-size: 24rpx; font-weight: 600; }
 .chip-kiss { background: #fce7f3; color: #be185d; }
 .chip-busy { opacity: 0.5; }
-.receipt-cta { padding: 12rpx 24rpx; }
 
 /* 弹窗：遮罩 z-index 200（压过内嵌底部栏 100），底部留安全区 */
 .mask { padding-bottom: calc(32rpx + env(safe-area-inset-bottom)); }
@@ -44,12 +43,6 @@
 .sheet-title { font-size: 32rpx; font-weight: 700; text-align: center; margin-bottom: 12rpx; }
 .sheet-btns { display: flex; gap: 16rpx; margin-top: 20rpx; }
 .sheet-btns .btn { flex: 1; }
-.sheet-tip { text-align: center; margin-top: 12rpx; }
 .slider-row { display: flex; align-items: center; gap: 16rpx; margin: 20rpx 0 4rpx; }
 .slider-num { font-size: 44rpx; font-weight: 700; color: #c2410c; min-width: 60rpx; text-align: center; }
 .slider { flex: 1; }
-.receipt-sheet { max-height: 78vh; display: flex; flex-direction: column; }
-.receipt-scroll { max-height: 52vh; }
-.receipt-img { width: 100%; display: block; border-radius: 12rpx; }
-/* 离屏渲染画布：不占布局、不可见 */
-.receipt-canvas { position: fixed; left: -2000px; top: 0; width: 375px; height: 375px; }

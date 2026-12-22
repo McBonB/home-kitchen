@@ -1,7 +1,7 @@
 <view class="wrap">
   <view wx:if="{{checking}}" class="muted checking">正在进馆…</view>
   <view class="hero">
-    <view class="logo">🏠</view>
+    <image class="logo" src="/assets/brand-logo.svg" mode="aspectFit" />
     <view class="title">私家小馆</view>
     <view class="muted">输入家庭口令，选好今天的身份，开饭。</view>
   </view>
@@ -11,16 +11,10 @@
     <input class="input" password type="text" placeholder="问掌勺的人要" value="{{passcode}}" bindinput="onPasscode" />
     <view class="label">今天的身份</view>
     <view class="roles">
-      <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">😋 食客</view>
-      <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">👨‍🍳 大厨</view>
+      <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客</view>
+      <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨</view>
     </view>
     <button class="btn" loading="{{loading}}" disabled="{{loading || checking}}" bindtap="onJoin">进馆</button>
     <view wx:if="{{error}}" class="error">{{error}}</view>
-  </view>
-
-  <view class="card">
-    <view class="label">接口地址（本地联调可改）</view>
-    <input class="input" type="text" value="{{baseUrl}}" bindinput="onBaseUrl" placeholder="https://xiaofan.store/api/v1" />
-    <button class="btn-ghost btn small" bindtap="onSaveBaseUrl">保存</button>
   </view>
 </view>

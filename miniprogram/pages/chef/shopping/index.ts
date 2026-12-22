@@ -16,7 +16,7 @@ function decorateDeficit(d: DeficitItem): DeficitRow {
 }
 const STATUS_TEXT: Record<string, string> = { OUT: '已缺货', LOW: '快用完', SUFFICIENT: '充足' };
 
-/** 大厨「买菜」（非原生 Tab 页）：净缺口 + 调料缺货 + 手加杂项；勾选后按实买量一键入库。 */
+/** 大厨「买菜」（非原生 Tab 页）：净缺口实买量 / 保质天数 + 调料补货 + 已有顺便买项勾选；一键入库。 */
 Page({
   data: {
     loading: true,
@@ -26,10 +26,6 @@ Page({
     manual: [] as ManualRow[],
     summary: { deficitCount: 0, seasoningCount: 0, manualCount: 0 },
     selectedCount: 0,
-    // 手加杂项弹窗
-    addOpen: false,
-    addForm: { customName: '', unit: '份', neededQty: '1' },
-    adding: false,
     chefStatusText: '',
     rescueModeText: '',
   },
@@ -54,7 +50,7 @@ Page({
         chefStatusText: CHEF_STATUS_LABEL[kitchen.chefStatus] ?? kitchen.chefStatus,
         rescueModeText: RESCUE_MODE_LABEL[kitchen.rescueDiscountMode] ?? kitchen.rescueDiscountMode,
       });
-      this.applyCount();
+    this.applyCount();
     } catch {
       /* handled */
     } finally {
@@ -96,56 +92,21 @@ Page({
     this.setData({ deficit: this.data.deficit.map((r) => (r.ingredientId === id ? { ...r, shelfText: e.detail.value } : r)) });
   },
 
-  // ---------- 手加杂项 ----------
-  onOpenAdd() {
-    this.setData({ addOpen: true, addForm: { customName: '', unit: '份', neededQty: '1' } });
-  },
-  onCloseAdd() {
-    if (!this.data.adding) this.setData({ addOpen: false });
-  },
+  /** 输入框在可点行内：拦住冒泡，免得输入时把勾选切掉 */
   noop() {},
-  onAddField(e: WechatMiniprogram.Input<{ field: 'customName' | 'unit' | 'neededQty' }>) {
-    const field = e.currentTarget.dataset.field;
-    this.setData({ addForm: { ...this.data.addForm, [field]: e.detail.value } });
-  },
-  async onAddManual() {
-    if (this.data.adding) return; // 防连点
-    const customName = this.data.addForm.customName.trim();
-    if (!customName) {
-      wx.showToast({ title: '写点要买的什么', icon: 'none' });
-      return;
-    }
-    const neededQty = Number(this.data.addForm.neededQty);
-    if (!(neededQty > 0)) {
-      wx.showToast({ title: '数量要大于 0', icon: 'none' });
-      return;
-    }
-    const unit = this.data.addForm.unit.trim() || '份';
-    this.setData({ adding: true });
-    try {
-      await v2.addManualItem({ customName, unit, neededQty });
-      this.setData({ addOpen: false });
-      wx.showToast({ title: '已加到清单', icon: 'success' });
-      await this.refresh();
-    } catch {
-      /* handled */
-    } finally {
-      this.setData({ adding: false });
-    }
-  },
   onDeleteManual(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
     wx.showModal({
       title: '从清单删掉这项？',
       success: async (r) => {
         if (!r.confirm) return;
-        try {
+    try {
           await v2.deleteManualItem(id);
-          await this.refresh();
-        } catch {
-          /* handled */
-        }
-      },
+      await this.refresh();
+    } catch {
+      /* handled */
+    }
+  },
     });
   },
 
@@ -166,7 +127,7 @@ Page({
         return;
       }
       batchItems.push({ ingredientId: r.ingredientId, actualBoughtQty: qty, shelfLifeDays: days });
-    }
+      }
     const seasoningIngredientIds = this.data.seasoning.filter((s) => s.checked).map((s) => s.ingredientId);
     const manualItemIds = this.data.manual.filter((m) => m.checked).map((m) => m.id);
     if (batchItems.length + seasoningIngredientIds.length + manualItemIds.length === 0) {
