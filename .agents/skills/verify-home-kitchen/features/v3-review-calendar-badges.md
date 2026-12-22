@@ -1,7 +1,7 @@
 # 饭后打卡（成品照同步封面）+ 吃货日历 + 三大榜单 + 🏅 厨神成长徽章（v3-02）
 
 对应规格 §3.4「厨神成长徽章」、§2「打卡」行、§5.3「打卡、徽章与媒体」行。
-**现状（v3-02 合入后）：** 下表「接口」行由 `server/tests/v3-review-stats-badges.test.ts` 真 SQLite 集成测试走，「小程序」行的页面逻辑由 `server/tests/v3-review-page.test.ts` 轻量检查（`doctor` 自动跑）；「手打」行照下面「怎么操作」在真服务上打；真机渲染 / 拍照上传留到微信开发者工具（见 SKILL.md 纪律 4）。
+**现状（v3-02 合入后）：** 下表「接口」行由 `server/tests/v3-review-stats-badges.test.ts` 真 SQLite 集成测试走，「小程序」行已在 mp-21 为个人主体合规整体删除（原 `v3-review-page.test.ts` 随之删除，仅 H5 保留打卡）；「手打」行照下面「怎么操作」在真服务上打；真机渲染 / 拍照上传留到微信开发者工具（见 SKILL.md 纪律 4）。
 
 与 `v3-01` 并行：本件**不改** `server/src/modules/{wish,reward,notify}/`、`miniprogram/app.json`、`miniprogram/pages/diner/{menu,mine}/*`、`miniprogram/pages/chef/*`；所有表沿用既有 Prisma Schema，没有改表。
 
@@ -38,7 +38,7 @@
 ```bash
 S=./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh
 ./.agents/skills/verify-home-kitchen/scripts/verify-check.sh   # 功能地图三节齐全 + 引用的接口/测试都在
-$S start && $S doctor      # doctor 自动跑 fac-check（含 v3-review-stats-badges.test.ts、v3-review-page.test.ts）
+$S start && $S doctor      # doctor 自动跑 fac-check（含 v3-review-stats-badges.test.ts；小程序打卡页与 v3-review-page.test.ts 已在 mp-21 删除）
 ```
 
 拿到大厨 `CHEF` 与食客 `DINER` 两个 token 后（口令 `verify-local-passcode`），在 `_tmp/evidence/runs/` 下逐条手打（回包存档）：
