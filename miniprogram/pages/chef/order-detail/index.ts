@@ -108,12 +108,17 @@ Page({
     billForm: { paymentType: 'HUG' as PaymentType, amount: '' },
     billSubmitting: false,
   },
+  /** 实例级在途锁：refresh 进行中再次触发（onShow / 下拉 / 操作后刷新重叠）直接返回，不并发双 GET */
+  _refreshing: false,
   onLoad(q: Record<string, string | undefined>) {
     let id = q.id ?? '';
     try {
       id = decodeURIComponent(id);
     } catch {
-      /* 非法转义序列：按原串查询，查不到由后端 404 兜底 */
+      // 非法转义序列（坏深链）：不把坏串发给后端，直接收起「加载中」并提示
+      this.setData({ id: '', loading: false });
+      wx.showToast({ title: '订单链接无效', icon: 'none' });
+      return;
     }
     this.setData({ id });
   },
@@ -131,7 +136,10 @@ Page({
       this.setData({ loading: false });
       return;
     }
-    this.setData({ loading: true });
+    if (this._refreshing) return; // 在途去重
+    this._refreshing = true;
+    // 只有首次（还没有任何数据）才亮整页「加载中」；已加载过后的 onShow 走静默刷新
+    if (!this.data.order) this.setData({ loading: true });
     try {
       const v: ChefViewV2 = await v2.chefViewV2(id);
       const raw = v.order;
@@ -187,6 +195,7 @@ Page({
     } catch {
       /* handled */
     } finally {
+      this._refreshing = false;
       this.setData({ loading: false });
     }
   },

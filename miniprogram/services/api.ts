@@ -1,3 +1,4 @@
+import { fmtWarmCopy } from './fmt';
 import { Role, ROLES, ORDER_STATUS, STORAGE_ZONES, STOCK_STATUS, PAYMENT_TYPES, type OrderStatus, type PaymentType } from '../shared/constants';
 
 /** 固定生产域名（小程序端不提供任何改接口地址的入口） */
@@ -142,7 +143,8 @@ function unwrap<T>(res: WechatMiniprogram.RequestSuccessCallbackResult, opts: Re
   const parsed = typeof body === 'string' ? safeParse(body) : body;
   if (res.statusCode >= 200 && res.statusCode < 300 && parsed && parsed.ok) return parsed.data as T;
   const payload: ApiErrorPayload = parsed && parsed.error ? parsed.error : { code: 'HTTP_ERROR', message: `请求失败（${res.statusCode}）` };
-  if (!opts.silent) wx.showToast({ title: payload.message, icon: 'none' });
+  // 后端报错文案暖化后再弹；空消息兜底，绝不弹空标题 Toast
+  if (!opts.silent) wx.showToast({ title: fmtWarmCopy(payload.message).trim() || `请求失败（${res.statusCode}）`, icon: 'none' });
   throw new ApiError(res.statusCode, payload);
 }
 
@@ -410,7 +412,7 @@ export interface CustomerBillView {
   createdAt: string;
   completedAt: string | null;
 }
-/** v2-02：某欠账人的可合成提示（仅 receivable 视角返回） */
+/** v2-02：某位食客的可合成提示（仅 receivable 视角返回） */
 export interface ConvertibleDiner {
     dinerId: string;
     nickname: string;
@@ -507,7 +509,7 @@ export const v104 = {
   bills: (view: 'receivable' | 'payable', status?: 'PENDING' | 'COMPLETED') =>
     request<BillsView & { statuses: string[] }>(`/bills?view=${view}${status ? `&status=${status}` : ''}`),
   updateBillStatus: (billId: string, status: 'PENDING' | 'COMPLETED') => request<{ bill: CustomerBillView }>(`/bills/${billId}/status`, { method: 'PATCH', data: { status } }),
-  /** v2-02：3:1 合成升级 / 向下拆分 / 部分核销（仅收账大厨；防自销账由后端 403 兜底） */
+  /** v2-02：3:1 合成升级 / 向下拆分 / 收下一部分（仅收账大厨；防自销账由后端 403 兜底） */
   convertBills: (payload: ConvertBillsPayload) => request<ConvertBillsResult>('/bills/convert', { method: 'POST', data: payload }),
 };
 

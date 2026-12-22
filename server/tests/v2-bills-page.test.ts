@@ -149,7 +149,9 @@ describe('v2-02 账单页守卫', () => {
     const page = await loadPage();
     const locked = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({ paymentType: 'SLEEP', amount: 3, canSplit: false, canPartialComplete: false, convertLockedReason: locked })], convertibleByDiner: [], receiptSummary: null });
-    expect(page.data.items[0]).toMatchObject({ canSplit: false, canPartial: false, convertLockedReason: locked, showBox: true });
+    // mp-23 返工：服务端锁定提示里的冷词在展示前暖化
+    expect(page.data.items[0]).toMatchObject({ canSplit: false, canPartial: false, convertLockedReason: '订单进入烹饪中或已开饭后才可合成/拆分/收下一部分心意', showBox: true });
+    expect(page.data.items[0].convertLockedReason).not.toMatch(/核销/);
     page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
     expect(showActionSheet).not.toHaveBeenCalled();
     page.setData({ view: 'payable' });
@@ -186,6 +188,25 @@ describe('v2-02 账单页守卫', () => {
     expect(page.data.items[0].remark).toBe('下单折算：1 哄睡 × 1 → 3 亲吻');
     page.apply({ view: 'receivable', pendingSummary: {}, summary: {}, items: [row({ remark: null })], convertibleByDiner: [], receiptSummary: null });
     expect(page.data.items[0].remark).toBe('');
+  });
+
+  it('mp-23 返工：服务端动态备注 / 锁定提示里的「核销」不会透传到 page.data.items', async () => {
+    const page = await loadPage();
+    const locked = '订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单';
+    page.apply({
+      view: 'receivable', pendingSummary: {}, summary: {}, convertibleByDiner: [], receiptSummary: null,
+      items: [
+        row({ id: 'r1', remark: '原单 3 亲吻，部分核销 1', canSplit: false, canPartialComplete: false, convertLockedReason: locked }),
+        row({ id: 'r2', remark: '下单折算：1 SLEEP × 1 → 3 KISS', canSplit: true, canPartialComplete: true, convertLockedReason: '' }),
+        row({ id: 'r3', remark: null, canSplit: false, canPartialComplete: false, convertLockedReason: '   ' }),
+      ],
+    });
+    expect(page.data.items[0]).toMatchObject({ remark: '原单 3 亲吻，收下一部分 1', convertLockedReason: '订单进入烹饪中或已开饭后才可合成/拆分/收下一部分心意' });
+    expect(page.data.items[1]).toMatchObject({ remark: '下单折算：1 哄睡 × 1 → 3 亲吻', convertLockedReason: null });
+    expect(page.data.items[2]).toMatchObject({ remark: '', convertLockedReason: null }); // 空白提示按 null 不渲染
+    for (const r of page.data.items) {
+      expect(`${r.remark} ${r.convertLockedReason ?? ''}`).not.toMatch(/核销|欠账|赊账|收账/);
+    }
   });
 
   it('mp-21：小票已删干净——index.wxml 不含 receiptCanvas / onReceipt / <canvas>，页面不挂 onReceipt', async () => {

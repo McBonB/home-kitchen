@@ -191,6 +191,101 @@ describe('mp-23 仓库图标 / 订单详情加载 / 备注中文化', () => {
   });
 });
 
+describe('mp-23 返工：后端动态文案暖化 / 错误 Toast / 订单详情防闪屏防重发', () => {
+  it('fmtBillRemark / fmtWarmCopy：冷词与英文枚举一起暖化，空值安全，长词优先', async () => {
+    const fmt = await import('../../miniprogram/services/fmt');
+    expect(fmt.fmtWarmCopy('原单 3 亲吻，部分核销 1')).toBe('原单 3 亲吻，收下一部分 1');
+    expect(fmt.fmtBillRemark('原单 3 亲吻，部分核销 1')).toBe('原单 3 亲吻，收下一部分 1');
+    expect(fmt.fmtWarmCopy('该特权券已核销过啦')).toBe('该特权券已兑现过啦');
+    expect(fmt.fmtWarmCopy('下单折算：1 SLEEP × 1 → 3 KISS')).toBe('下单折算：1 哄睡 × 1 → 3 亲吻');
+    expect(fmt.fmtWarmCopy('订单进入烹饪中或已开饭后才可合成/拆分/部分核销账单')).toBe('订单进入烹饪中或已开饭后才可合成/拆分/收下一部分心意');
+    expect(fmt.fmtWarmCopy('已核销')).toBe('已收下'); // 短词兜底
+    expect(fmt.fmtWarmCopy('允许金币赊账 / 待收欠账')).toBe('允许金币预支 / 待收待收心意');
+    expect(fmt.fmtWarmCopy('SLEEPY hugger')).toBe('SLEEPY hugger'); // 只换整词
+    expect(fmt.fmtWarmCopy(null)).toBe('');
+    expect(fmt.fmtWarmCopy(undefined)).toBe('');
+    expect(fmt.fmtWarmCopy('')).toBe('');
+  });
+
+  it('api.request：409「该特权券已核销过啦」Toast 暖化；空消息 400 / 非 JSON 回包 Toast 兜底非空', async () => {
+    const real = (await vi.importActual('../../miniprogram/services/api')) as any;
+    const request = vi.fn((_o: unknown) => undefined);
+    (globalThis as any).wx = { ...((globalThis as any).wx as object), request };
+    const reply = (statusCode: number, data: unknown) => request.mockImplementation((o: any) => o.success({ statusCode, data }));
+    // 409：后端报错文案暖化后弹出
+    reply(409, { ok: false, error: { code: 'ALREADY_USED', message: '该特权券已核销过啦' } });
+    await expect(real.request('/rewards/r1/redeem', { method: 'POST' })).rejects.toMatchObject({ status: 409, code: 'ALREADY_USED' });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '该特权券已兑现过啦', icon: 'none' });
+    // 400 空消息：兜底「请求失败（400）」，不弹空标题
+    reply(400, { ok: false, error: { code: 'BAD_REQUEST', message: '' } });
+    await expect(real.request('/orders/x/chef-view')).rejects.toMatchObject({ status: 400 });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '请求失败（400）', icon: 'none' });
+    // 400 只有空白消息
+    reply(400, { ok: false, error: { code: 'BAD_REQUEST', message: '   ' } });
+    await expect(real.request('/orders/x/chef-view')).rejects.toMatchObject({ status: 400 });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '请求失败（400）', icon: 'none' });
+    // 非 JSON 回包：同样兜底
+    reply(502, '<html>bad gateway</html>');
+    await expect(real.request('/orders/x/chef-view')).rejects.toMatchObject({ status: 502, code: 'HTTP_ERROR' });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '请求失败（502）', icon: 'none' });
+    // silent：不弹
+    const n = showToast.mock.calls.length;
+    reply(409, { ok: false, error: { code: 'ALREADY_USED', message: '该特权券已核销过啦' } });
+    await expect(real.request('/rewards/r1/redeem', { method: 'POST', silent: true })).rejects.toMatchObject({ status: 409 });
+    expect(showToast.mock.calls.length).toBe(n);
+    for (const [o] of showToast.mock.calls) expect(String(o.title).trim().length).toBeGreaterThan(0);
+  });
+
+  it('order-detail：非法转义 id 不发请求并 Toast；onShow 在途去重；已加载后再显示不闪 loading', async () => {
+    const view = {
+      order: { id: 'o1', status: 'COOKING', statusLabel: 'x', dinerNickname: '小饭', note: null, mealType: 'DINNER', createdAt: '2026-12-18T04:00:00.000Z', inventoryDeducted: false },
+      items: [], ingredientSummary: { availableIngredients: [], missingIngredients: [] }, bills: [], plannedConsumptions: [],
+    };
+    // 坏深链：不发请求、收起加载中、提示
+    const bad = await loadPage('pages/chef/order-detail/index');
+    bad.onLoad({ id: '%E0%A4%A' });
+    expect(bad.data).toMatchObject({ id: '', loading: false });
+    expect(showToast).toHaveBeenCalledWith({ title: '订单链接无效', icon: 'none' });
+    bad.onShow();
+    await bad.refresh();
+    expect(calls.chefViewV2).not.toHaveBeenCalled();
+    expect(bad.data.loading).toBe(false);
+    expect(showToast).toHaveBeenCalledTimes(1); // onShow 不重复提示
+    // 在途去重 + 静默刷新
+    let release!: (v: unknown) => void;
+    calls.chefViewV2.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    const page = await loadPage('pages/chef/order-detail/index');
+    page.onLoad({ id: 'o1' });
+    page.onShow();
+    page.onShow(); // 首次请求还在途：不再发第二个 GET
+    await page.refresh(); // 下拉 / 操作后刷新重叠：同样被锁
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(1);
+    expect(page.data.loading).toBe(true);
+    release(view);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data.loading).toBe(false);
+    expect(page.data.order.id).toBe('o1');
+    calls.chefViewV2.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    page.onShow(); // 已加载过：静默刷新
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(2);
+    expect(page.data.loading).toBe(false); // 不闪整页「加载中…」
+    expect(page.data.order.id).toBe('o1'); // 旧数据仍在
+    page.onShow(); // 在途再去重
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(2);
+    release(view);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data.loading).toBe(false);
+    expect(page._refreshing).toBe(false);
+    // 请求抛错也释放锁，下次还能刷
+    calls.chefViewV2.mockRejectedValueOnce(new Error('boom'));
+    await page.refresh();
+    expect(page._refreshing).toBe(false);
+    calls.chefViewV2.mockResolvedValueOnce(view);
+    await page.refresh();
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('mp-21 保留页面关键行为', () => {
   it('chef/kitchen：一键下架走 DELETE 封装、一键上架只发 { isActive: true }，之后刷新菜单', async () => {
     calls.menuWithInactive.mockResolvedValue({ categories: [{ id: 'c1', name: '荤菜', slotType: 'MEAT' }], dishes: [{ id: 'd1', categoryId: 'c1', name: '番茄炒蛋', isActive: true, defaultPrice: 1, defaultPaymentType: 'COIN' }] });

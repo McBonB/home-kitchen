@@ -1,5 +1,5 @@
 import { v104, api, type BillsView, type CustomerBillView, type ConvertibleDiner, type ConvertBillsPayload, setRole, setToken, goRoleHome } from '../../../services/api';
-import { BILL_STATUS_LABEL, fmtBillRemark, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
+import { BILL_STATUS_LABEL, fmtBillRemark, fmtWarmCopy, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
 import { PAYMENT_LABEL } from '../../../services/api';
 import { Role } from '../../../shared/constants';
 type View = 'receivable' | 'payable';
@@ -56,7 +56,8 @@ function decorate(b: BillWithConvertFlags, view: View): BillRow {
   // 以服务端为准：仅已锁定（无订单 / 订单 COOKING、SERVED）的待收下亲密账单才给「更多」菜单
   const canSplit = view === 'receivable' && pending && b.canSplit === true;
   const canPartial = view === 'receivable' && pending && b.canPartialComplete === true;
-  const convertLockedReason = view === 'receivable' && pending && !canSplit && !canPartial ? b.convertLockedReason ?? null : null;
+  // 服务端的锁定提示可能带后端冷词：展示前经 fmtWarmCopy 暖化，空白串按 null 不渲染
+  const convertLockedReason = view === 'receivable' && pending && !canSplit && !canPartial ? fmtWarmCopy(b.convertLockedReason).trim() || null : null;
   return {
     id: b.id,
     dinerId: b.dinerId,
