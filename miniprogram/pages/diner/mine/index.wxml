@@ -1,14 +1,14 @@
 <view class="card" wx:if="{{me}}">
   <view class="row">
-      <view class="me-main">
-        <view class="title">{{me.user.nickname || '小馆成员'}}</view>
+    <view class="me-main">
+      <view class="title">{{me.user.nickname || '小馆成员'}}</view>
       <view class="muted">{{me.kitchen.name}} · {{roleText}}</view>
     </view>
     <view class="coin-box">
       <view class="coin-num">{{coinBalance}}</view>
       <view class="muted">{{claimed ? '今日已领' : '今日还没领'}}</view>
+    </view>
   </view>
-</view>
   <button class="btn claim" disabled="{{claimed || claiming}}" bindtap="onClaim">{{claimed ? '今日已领 · 明天再来' : claiming ? '领取中…' : '领今日 1 金币'}}</button>
   <view class="muted small" wx:if="{{allowCoinDebt}}">本厨房已开放金币赊账：余额不够也能先点，欠账记在「我的账单」。</view>
   <view class="muted small" wx:else>本厨房未开放金币赊账：金币不够时请改用拥抱 / 亲吻 / 哄睡。</view>
@@ -20,14 +20,14 @@
   <view class="row">
     <view class="title">我的账单（只读）</view>
     <text class="muted">核销由大厨操作</text>
-    </view>
+  </view>
   <view class="summary">
     <view wx:for="{{summaryRows}}" wx:key="key" class="stat {{item.value > 0 ? 'stat-warn' : ''}}">
       <text class="stat-emoji">{{item.emoji}}</text>
       <text class="stat-num">{{item.value}}</text>
       <text class="stat-label">{{item.label}}</text>
     </view>
-    </view>
+  </view>
   <view class="muted small">{{pendingTotal > 0 ? '以上是还没完成的欠账' : '没有未完成的欠账，轻松～'}}</view>
   <view wx:for="{{bills}}" wx:key="id" class="bill {{item.pending ? '' : 'bill-done'}}">
     <view class="bill-main">
@@ -35,9 +35,9 @@
       <view class="muted">{{item.dishSummary || '—'}}</view>
       <view class="muted">收账：{{item.who}} · {{item.timeText}}<text wx:if="{{item.remark}}"> · {{item.remark}}</text></view>
     </view>
-    </view>
+  </view>
   <view wx:if="{{bills.length === 0 && !loading}}" class="muted small">还没有账单</view>
-    </view>
+</view>
 
 <!-- 金币收支流水 -->
 <view class="card">
@@ -46,14 +46,14 @@
     <view class="ledger-main">
       <view>{{item.reasonText}}</view>
       <view class="muted">{{item.timeText}} · {{item.balanceText}}</view>
-</view>
-    <text class="ledger-delta {{item.pos ? 'pos' : 'neg'}}">{{item.deltaText}}</text>
-</view>
-  <view wx:if="{{ledger.length === 0 && !loading}}" class="muted small">还没有金币记录</view>
     </view>
+    <text class="ledger-delta {{item.pos ? 'pos' : 'neg'}}">{{item.deltaText}}</text>
+  </view>
+  <view wx:if="{{ledger.length === 0 && !loading}}" class="muted small">还没有金币记录</view>
+</view>
 
-<view class="card row" hover-class="card-hover" bindtap="onGoRewards"><text> 奖励商店</text><text class="link">兑换特权券 · 我的卡包 ›</text></view>
+<view class="card row" hover-class="card-hover" bindtap="onGoRewards"><text>奖励商店</text><text class="link">兑换特权券 · 我的卡包 ›</text></view>
 <view class="card">
-  <button class="btn" disabled="{{switching}}" bindtap="onSwitchChef">{{switching ? '切换中…' : ' 今日我来掌勺（切换大厨视角）'}}</button>
   <button class="btn" disabled="{{switching}}" bindtap="onSwitchChef">{{switching ? '切换中…' : '今日我来掌勺（切换大厨视角）'}}</button>
+</view>
 <view class="page-pad"></view>

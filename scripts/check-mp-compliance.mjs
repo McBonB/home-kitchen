@@ -4,7 +4,7 @@
 // 另外挡掉审核机（无彩色 Emoji 字体）会渲染成方框豆腐块 □ 的字符，以及真机 WXML 编译报错的反引号。
 //
 // 用法：node scripts/check-mp-compliance.mjs   （全部通过退出 0，任一项不通过退出 1）
-// 扫描 miniprogram/ 下的 .ts / .wxml / .json（跳过 node_modules/ 与 assets/）。
+// 扫描 miniprogram/ 下的 .ts / .wxml / .json / .wxss（跳过 node_modules/ 与 assets/）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,7 @@ function walk(dir, out = []) {
 const files = walk(MP);
 const tsFiles = files.filter((f) => f.endsWith('.ts'));
 const wxmlFiles = files.filter((f) => f.endsWith('.wxml'));
+const jsonFiles = files.filter((f) => f.endsWith('.json'));
 const rel = (f) => path.relative(ROOT, f);
 const read = (f) => fs.readFileSync(f, 'utf8');
 
@@ -101,7 +102,7 @@ function check(title, bad) {
   // miniprogram/shared/ 是 shared/*.ts 的字节级镜像（sync-shared 门禁锁死，不能在小程序侧单改）：
   // 那里只查硬性项 non-BMP / ZWJ / 变体选择符，不查 BMP 扩展符号
   const isMirror = (f) => rel(f).startsWith('miniprogram/shared');
-  for (const f of [...wxmlFiles, ...tsFiles]) {
+  for (const f of [...wxmlFiles, ...tsFiles, ...jsonFiles]) {
     const src = read(f);
     const lines = src.split('\n');
     let line = 1;
@@ -116,7 +117,7 @@ function check(title, bad) {
       }
     }
   }
-  check('0 处 non-BMP / ZWJ / 变体选择符 / 高风险符号（审核机无 Emoji 字体会出方框豆腐块）', bad);
+  check('0 处 non-BMP / ZWJ / 变体选择符 / 高风险符号（.wxml / .ts / .json，审核机无 Emoji 字体会出方框豆腐块）', bad);
 }
 
 // 7) .wxml 里的外链导流文案
@@ -166,6 +167,36 @@ function check(title, bad) {
     for (const m of src.matchAll(re)) pageExists(m[1].slice(1));
   }
   check('路由完整：app.json pages / tabBar.list / usingComponents / 代码内 url 全部对应真实文件，0 死链', bad);
+}
+
+// 10) WXML 成对标签开闭栈平衡（防手改删标签把整页结构带歪：未闭合的 <view class="card">、多出来的 </view>）
+//     只查必须成对的容器标签；自闭合（<input />、<image /> 等）与 <block wx:if /> 的单边写法不算在内。
+{
+  const PAIRED = ['view', 'block', 'scroll-view', 'swiper', 'swiper-item', 'button', 'text', 'picker', 'template', 'label', 'checkbox-group', 'checkbox', 'navigator', 'form', 'cover-view', 'movable-area', 'movable-view'];
+  const VOID = new Set(['input', 'image', 'icon', 'progress', 'slider', 'switch', 'textarea', 'import', 'include', 'wxs']);
+  const bad = [];
+  for (const f of wxmlFiles) {
+    const src = read(f).replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' ')); // 注释里有标签不算
+    const stack = [];
+    const lineOf = (i) => src.slice(0, i).split('\n').length;
+    // 属性值引号内的 > （如 {{item.value > 0 ? …}}）不算标签结束
+    for (const m of src.matchAll(/<(\/?)([a-zA-Z][\w-]*)\b((?:"[^"]*"|'[^']*'|[^'"<>])*?)(\/?)>/g)) {
+      const [, close, name, attrs, selfClose] = m;
+      if (!PAIRED.includes(name) && !VOID.has(name)) continue;
+      if (close) {
+        const top = stack.pop();
+        if (!top || top.name !== name) {
+          bad.push(`${rel(f)}:${lineOf(m.index)}  </${name}> 对不上${top ? `未闭合的 <${top.name}>（第 ${top.line} 行）` : '空栈'}`);
+          break;
+        }
+        continue;
+      }
+      if (selfClose || VOID.has(name)) continue; // 自闭合 / 空元素不入栈
+      stack.push({ name, line: lineOf(m.index) });
+    }
+    for (const s of stack) bad.push(`${rel(f)}:${s.line}  <${s.name}> 没有闭合`);
+  }
+  check('WXML 成对标签（view / block / scroll-view / button / text / picker / template …）开闭栈平衡，0 未闭合 / 0 多余闭合', bad);
 }
 
 let failed = 0;
