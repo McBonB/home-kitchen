@@ -1,6 +1,6 @@
 # 项目杂草与低级债台账（home-kitchen）
 
-> 最近巡园：2026-12-21（`garden-sweep-1221-2021`）
+> 最近巡园：2026-12-22（`garden-sweep-1222-1607`）
 
 ## 已登记待清低级债（不阻断当前上线，后续迭代择机清）
 
@@ -12,8 +12,11 @@
 | W4 | 前端单测覆盖 | `web/` + `scripts/fac-check.sh` | 当前 `fac-check.sh` 对 `web/` 只跑 `tsc --noEmit` + `vite build`，后续补最小 Vitest 护栏（如 `DishEdit` 恢复与 `Toast` 过滤） | 巡园建议 | 待清 |
 | W5 | 后端既有小债 | `server/src/modules/ingredient/routes.ts:11` / `wish/service.ts:69` | ① 食客 token 可读 `GET /ingredients`（只读字典，无敏感信息，后续可按需收紧）；② `resolveWish` 重复回写回 400（后续可对同 `convertedDishId` 幂等）；③ 批量入库回 200 而非 201 | `v1`~`v4` 巡园汇总 | 待清 |
 | W6 | 小程序门禁 | `scripts/fac-check.sh` | 增加 `.wxml` 禁止反引号检查，避免再出现 `2ec73a9` 类真机编译报错 | 巡园建议 | 已清（mp-21：并入 `scripts/check-mp-compliance.mjs` 第 8 项，随 `fac-check.sh` 跑） |
-| W7 | 目录导出隐私门禁 | `server/src/lib/catalog.ts:45` / `catalog-sync.ts:44` | 私人表校验清单补 `Restaurant/RestaurantDish/DiningOutRecord`，注释表数 22 → 25（排入 `v5-02` 顺手清） | `v5-01` 审查 / `garden-sweep-1221-2021` | 排入 v5-02 |
-| W8 | 冰箱待整理边界与时间简化 | `server/src/modules/inventory/fridge.ts:66` / `server/src/lib/time.ts:38` | ① `fridgeStatus` 待整理列表可加合理上限；② 坏 JSON 请求体统一 400；③ `parseDateKey` 去掉多余的双重 `toShanghaiWall` 偏移 | `garden-sweep-1221-2021` / 主幕僚终验 | 待清 |
+| W7 | 目录导出隐私门禁 | `server/src/lib/catalog.ts:45` / `catalog-sync.ts:44` | 私人表校验清单补 `Restaurant/RestaurantDish/DiningOutRecord`，注释表数 22 → 25 | `v5-01` 审查 / `garden-sweep-1221-2021` | 已清（`v5-02` `2c975d0`） |
+| W8 | 冰箱待整理边界与时间简化 | `server/src/modules/inventory/fridge.ts:66` / `server/src/lib/time.ts:38` / `server/src/app.ts:47` | ① `fridgeStatus` 待整理列表可加合理上限；② 坏 JSON 请求体统一 400（现仍回 500）；③ `parseDateKey` 去掉多余的双重 `toShanghaiWall` 偏移 | `garden-sweep-1221-2021` / `garden-sweep-1222-1607` | 待清 |
+| W9 | 测试缺口 | `server/tests/v5-dining-out.test.ts:239` | 标题写「删餐厅级联」但只打了 3 个 404，需补同厨房删店成功与级联断言 | `garden-sweep-1222-1607` | 待清 |
+| W10 | 暖化文案细节 | `miniprogram/services/fmt.ts:19` | 「接单的收账大厨」被替换成「接单的接单大厨」，在前面补一条长词规则 `接单的收账大厨 → 接单大厨`（排入 `mp-22` 顺手清） | `garden-sweep-1222-1607` | 排入 mp-22 |
+| W11 | 工作树卫生 | 主工作树 `main` & `git worktree prune` | 主工作树临时手修 5 文件将被 `mp-23` 合入后清净（保留开发者工具 `project.config.json`），同时清理 2 个 prunable worktree 与补记 CHANGELOG #15/#16 | `garden-sweep-1222-1607` | 待清（mp-23 合入后顺手清） |
 
 ## 过程打分抓到的
 | 怎样能避免 | 出现记录 | 当前拦法 | 状态 |
