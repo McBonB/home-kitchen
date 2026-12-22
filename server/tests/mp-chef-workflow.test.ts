@@ -315,6 +315,130 @@ describe('mp-22 制作待办 / 暖心表扬 / 实耗确认', () => {
   });
 });
 
+describe('mp-22 返工第 2 轮：切单竞态 / 步骤图 URL / 加菜上限', () => {
+  it('⑦ 切单时 chefViewV2 未回：旧单视图立即清空、弹层全关、activeLoading；期间推进 / 直接上菜 / 扣库 / 加菜 0 次请求；回包后恢复可操作', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z'), order('c2', 'COOKING', '2026-12-18T03:30:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data).toMatchObject({ activeId: 'c1', stage: 'COOKING', activeLoading: false });
+    page.onFinishCooking();
+    expect(page.data.praiseOpen).toBe(true); // 旧单表扬弹窗开着时切单
+    let releaseB!: (v: unknown) => void;
+    calls.chefViewV2.mockImplementationOnce(() => new Promise((r) => { releaseB = r; }));
+    page.onSwitchActive(ev({ id: 'c2' }));
+    expect(page.data).toMatchObject({ activeId: 'c2', activeLoading: true, active: null, stage: '', stageCn: '', cook: [], planned: [], buy: [], checks: {}, praiseOpen: false, fifoOpen: false, addOpen: false });
+    vi.clearAllMocks();
+    await page.onAccept();
+    await page.onStartCooking();
+    page.onFinishCooking();
+    page.onPraiseDeduct();
+    await page.onPraiseServe();
+    await page.serve();
+    await page.onFifoConfirm();
+    page.onOpenAdd();
+    await page.onAddSubmit();
+    await tick();
+    expect(calls.updateOrderStatus).toHaveBeenCalledTimes(0);
+    expect(calls.updateOrderStatusWithDeduction).toHaveBeenCalledTimes(0);
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(0);
+    expect(calls.menu).toHaveBeenCalledTimes(0);
+    expect(page.data).toMatchObject({ activeLoading: true, active: null, praiseOpen: false, fifoOpen: false, addOpen: false, advancing: false });
+    releaseB(view('c2', 'COOKING'));
+    await tick();
+    expect(page.data).toMatchObject({ activeLoading: false, stage: 'COOKING', activeId: 'c2' });
+    expect(page.data.active.id).toBe('c2');
+    await page.serve();
+    expect(calls.updateOrderStatus).toHaveBeenCalledTimes(1);
+    expect(calls.updateOrderStatus).toHaveBeenCalledWith('c2', 'SERVED');
+  });
+
+  it('⑧ 切单后又快速切回：更早那单的过期回包被丢弃，不覆盖当前单；详情拉失败时 activeLoading 也复位', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z'), order('r2', 'PREPARING', '2026-12-18T03:30:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    let releaseR2!: (v: unknown) => void;
+    calls.chefViewV2.mockImplementationOnce(() => new Promise((r) => { releaseR2 = r; }));
+    page.onSwitchActive(ev({ id: 'r2' }));
+    page.onSwitchActive(ev({ id: 'c1' })); // r2 在途时切回 c1
+    await tick();
+    expect(page.data).toMatchObject({ activeId: 'c1', stage: 'COOKING', activeLoading: false });
+    releaseR2(view('r2', 'PREPARING')); // 过期回包到达
+    await tick();
+    expect(page.data).toMatchObject({ activeId: 'c1', stage: 'COOKING', buy: [] });
+    expect(page.data.active.id).toBe('c1');
+    calls.chefViewV2.mockImplementationOnce(async () => { throw new Error('boom'); });
+    page.onSwitchActive(ev({ id: 'r2' }));
+    expect(page.data.activeLoading).toBe(true);
+    await tick();
+    expect(page.data).toMatchObject({ activeId: 'r2', activeLoading: false, wbError: true, active: null, stage: '' });
+    await page.onStartCooking(); // 拉失败同样拦住写入
+    expect(calls.updateOrderStatus).toHaveBeenCalledTimes(0);
+    expect(showToast).toHaveBeenLastCalledWith({ title: '这一单的详情还在加载，稍等一下再点', icon: 'none' });
+  });
+
+  it('⑨ 制作步骤图经过 resolveMediaUrl，与订单详情一致；没有图时为空串不渲染', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z')]);
+    calls.chefViewV2.mockImplementation(async () => view('c1', 'COOKING', { steps: [{ stepOrder: 1, instruction: '看图打蛋', imageUrl: '/uploads/2026-12/step.webp' }, { stepOrder: 2, instruction: '下锅', imageUrl: null }] }));
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    const src = page.data.cook[0].steps[0].imgSrc;
+    expect(src).toBe('https://xiaofan.store/api/v1/media//uploads/2026-12/step.webp');
+    expect(src).not.toBe('/uploads/2026-12/step.webp');
+    expect(page.data.cook[0].steps[1].imgSrc).toBe('');
+  });
+
+  it('⑩ 加菜上限：步进器封顶 20 可提交；手工改到 21 / 超 20 项 / 超 5 个口味在提交前被 Toast 拦截，不发 addOrderItems', async () => {
+    installBackend([order('r1', 'PREPARING', '2026-12-18T02:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    page.onOpenAdd();
+    await tick();
+    for (let i = 0; i < 25; i++) page.onAddPlus(ev({ id: 'd9' }));
+    expect(page.data.menuDishes[0].quantity).toBe(20);
+    expect(page.data.addCount).toBe(20);
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
+    expect(calls.addOrderItems).toHaveBeenCalledWith('r1', [{ dishId: 'd9', quantity: 20, tasteTags: [] }]);
+    await tick();
+    const chips = (n: number) => Array.from({ length: n }, (_, i) => ({ tag: `口味${i}`, on: true }));
+    const dish = (i: string, quantity: number, tags = 0) => ({ id: i, name: `菜${i}`, coverUrl: null, quantity, tasteChips: chips(tags) });
+    // 单项 21
+    page.setData({ menuDishes: [dish('a', 21)] });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenLastCalledWith({ title: '每道菜一次最多加 20 份', icon: 'none' });
+    // 0 份（非正整数）
+    page.setData({ menuDishes: [dish('a', 0)] });
+    await page.onAddSubmit();
+    expect(showToast).toHaveBeenLastCalledWith({ title: '先选要加的菜和份数', icon: 'none' });
+    // 21 项
+    page.setData({ menuDishes: Array.from({ length: 21 }, (_, i) => dish(String(i), 1)) });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenLastCalledWith({ title: '一次最多加 20 道菜', icon: 'none' });
+    // 20 项正好放行
+    page.setData({ menuDishes: Array.from({ length: 20 }, (_, i) => dish(String(i), 1)) });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(2);
+    await tick();
+    // 6 个口味
+    page.setData({ menuDishes: [dish('a', 1, 6)] });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(2);
+    expect(showToast).toHaveBeenLastCalledWith({ title: '每道菜最多选 5 个口味', icon: 'none' });
+    page.setData({ menuDishes: [dish('a', 1, 5)] });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(3);
+    const wxml = readFileSync(MP('pages/chef/orders/index.wxml'), 'utf8');
+    expect(wxml).toContain('加载本单详情中…');
+    expect(wxml).toContain("item.quantity >= 20 ? 'off'");
+  });
+});
+
 describe('mp-22 订单详情：实耗确认后移到 SERVED + 两行分排按钮', () => {
   it('PENDING → PREPARING → COOKING 直接推进不弹扣库；COOKING 推进先表扬，再去实耗弹窗微调确认', async () => {
     installBackend([order('p1', 'PENDING', '2026-12-18T01:00:00.000Z')]);
