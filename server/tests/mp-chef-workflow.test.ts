@@ -1,0 +1,401 @@
+/**
+ * mp-22 大厨首页「当前该干嘛」一站式做饭工作台 + 制作完毕暖心表扬 + 重构实耗确认弹窗。
+ * 用变量路径动态 import 加载 pages/chef/orders/index 与 pages/chef/order-detail/index（TS 不跟进类型，
+ * 避免把 miniprogram/ 拉进 server 的 tsc 范围），接口层用 vi.mock 替身（只给真环境会回的字段）。
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const calls = {
+  orders: vi.fn(), menu: vi.fn(),
+  chefViewV2: vi.fn(), shoppingList: vi.fn(), checkout: vi.fn(), updateOrderStatusWithDeduction: vi.fn(), kitchenStatusV2: vi.fn(), setChefStatus: vi.fn(),
+  updateOrderStatus: vi.fn(), addOrderItems: vi.fn(), bills: vi.fn(),
+};
+vi.mock('../../miniprogram/services/api', () => ({
+  ApiError: class ApiError extends Error {},
+  api: { orders: calls.orders, menu: calls.menu },
+  v104: { updateOrderStatus: calls.updateOrderStatus, addOrderItems: calls.addOrderItems, bills: calls.bills },
+  v2: { chefViewV2: calls.chefViewV2, shoppingList: calls.shoppingList, checkout: calls.checkout, updateOrderStatusWithDeduction: calls.updateOrderStatusWithDeduction, kitchenStatusV2: calls.kitchenStatusV2, setChefStatus: calls.setChefStatus },
+  resolveMediaUrl: (u: string | null) => (u ? `https://xiaofan.store/api/v1/media/${u}` : ''),
+  ORDER_STATUS_LABEL: { PENDING: '待接单', PREPARING: '备菜中', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消' },
+  PAYMENT_LABEL: { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' },
+}));
+
+const MP = (p: string) => resolve(__dirname, '../../miniprogram', p);
+let pageOptions: any;
+let showToast: ReturnType<typeof vi.fn>;
+let storage: Map<string, unknown>;
+const tick = async (n = 30) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+
+function installWx() {
+  showToast = vi.fn();
+  storage = new Map();
+  (globalThis as any).wx = {
+    showToast,
+    navigateTo: vi.fn(),
+    getStorageSync: (k: string) => storage.get(k),
+    setStorageSync: (k: string, v: unknown) => { storage.set(k, v); },
+    removeStorageSync: (k: string) => { storage.delete(k); },
+    setNavigationBarTitle: vi.fn(),
+  };
+  (globalThis as any).Page = (opts: any) => { pageOptions = opts; };
+}
+async function loadPage(rel: string) {
+  vi.resetModules();
+  installWx();
+  pageOptions = undefined;
+  await import(`../../miniprogram/${rel}`);
+  if (!pageOptions) throw new Error(`页面没注册 Page：${rel}`);
+  const page: any = { ...pageOptions, data: JSON.parse(JSON.stringify(pageOptions.data ?? {})), getTabBar: () => ({ init: vi.fn() }) };
+  page.setData = function (this: any, p: Record<string, unknown>) { Object.assign(this.data, p); };
+  for (const [k, v] of Object.entries(page)) if (typeof v === 'function') page[k] = (v as Function).bind(page);
+  return page;
+}
+const ev = (dataset: Record<string, unknown>, detail: unknown = {}) => ({ currentTarget: { dataset }, detail } as never);
+
+// ---------- 一桌真形状的数据（与 server/src/modules/order/service.ts chefView 的字段一致） ----------
+const order = (id: string, status: string, createdAt: string) => ({ id, kitchenId: 'k1', dinerId: 'u1', chefId: null, mealType: 'DINNER', status, note: null, inventoryDeducted: false, createdAt, servedAt: null, items: [{ id: `i-${id}`, dishId: 'd1', dishNameSnapshot: '番茄炒蛋', paymentTypeSnapshot: 'HUG', unitPriceSnapshot: 1, quantity: 2, tasteTags: ['少辣'], itemNote: null }] });
+const view = (id: string, status: string, extra: { planned?: unknown[]; missing?: unknown[]; steps?: unknown[] } = {}) => ({
+  order: { id, status, statusLabel: status, dinerNickname: '小饭', note: null, mealType: 'DINNER', createdAt: '2026-12-18T04:00:00.000Z', inventoryDeducted: false },
+  items: [{ id: `i-${id}`, dishId: 'd1', dishNameSnapshot: '番茄炒蛋', quantity: 2, tasteTags: ['少辣'], itemNote: null, coverUrl: null, slotType: 'MEAT',
+    steps: extra.steps ?? [{ stepOrder: 1, instruction: '打蛋', imageUrl: null }, { stepOrder: 2, instruction: '下锅', imageUrl: null }],
+    ingredients: [{ ingredientId: 'g1', name: '鸡蛋', unit: '个', iconKey: null, imageUrl: null, quantityPerServing: 2, requiredQty: 4, isOptional: false }] }],
+  ingredientSummary: { availableIngredients: [], missingIngredients: extra.missing ?? [] },
+  bills: [{ id: 'b1', orderId: id, dinerId: 'u1', dinerNickname: '小饭', creditorChefId: null, creditorChefNickname: null, paymentType: 'HUG', amount: 2, status: 'PENDING', remark: null, dishSummary: 'x', canVerify: false, canUnverify: false, createdAt: '2026-12-18T04:00:00.000Z', completedAt: null }],
+  plannedConsumptions: extra.planned ?? [{ ingredientId: 'g1', name: '鸡蛋', unit: '个', iconKey: null, imageUrl: null, plannedQty: 4, availableQty: 10 }],
+});
+const LIST = {
+  deficitItems: [{ ingredientId: 'g2', name: '番茄', unit: 'kg', iconKey: null, imageUrl: null, storageZone: 'FRIDGE', defaultShelfLifeDays: 5, totalNeeded: 0.6, availableQty: 0.2, netMissingQty: 0.4 }],
+  seasoningItems: [{ ingredientId: 'g3', name: '生抽', unit: '瓶', iconKey: null, imageUrl: null, stockStatus: 'OUT' }],
+  manualItems: [],
+  summary: { deficitCount: 1, seasoningCount: 1, manualCount: 0, totalNeededKinds: 2 },
+};
+const MENU = { kitchen: { id: 'k1', name: '小馆', chefStatus: 'OPEN', chefStatusNote: null }, categories: [], dishes: [{ id: 'd9', categoryId: 'c1', name: '凉拌黄瓜', coverUrl: null, cookMinutes: 5, defaultPaymentType: 'HUG', defaultPrice: 1, tasteOptions: ['少辣', '多醋'], isActive: true, ingredientCount: 1, stepCount: 1 }] };
+
+/** 用内存里的订单表驱动替身：状态推进 / 加菜后 refresh 看到新数据 */
+function installBackend(orders: Array<ReturnType<typeof order>>) {
+  const byId = new Map(orders.map((o) => [o.id, { ...o }]));
+  calls.orders.mockImplementation(async () => ({ items: [...byId.values()] }));
+  calls.kitchenStatusV2.mockImplementation(async () => ({ id: 'k1', name: '小馆', chefStatus: 'OPEN', chefStatusNote: null, rescueDiscountMode: 'OFF', allowCoinDebt: false, expiryDigestHour: 7 }));
+  calls.bills.mockImplementation(async () => ({ view: 'receivable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: null, receiptSummary: null, statuses: [] }));
+  calls.chefViewV2.mockImplementation(async (id: string) => view(id, byId.get(id)!.status));
+  calls.shoppingList.mockImplementation(async () => JSON.parse(JSON.stringify(LIST)));
+  calls.menu.mockImplementation(async () => MENU);
+  calls.updateOrderStatus.mockImplementation(async (id: string, status: string) => { byId.get(id)!.status = status; return { order: { id, status } }; });
+  calls.addOrderItems.mockImplementation(async (id: string) => ({ order: { id } }));
+  calls.checkout.mockImplementation(async () => ({ batches: [], seasoningUpdated: 0, manualBought: 0, list: LIST }));
+  calls.updateOrderStatusWithDeduction.mockImplementation(async (id: string, status: string) => { byId.get(id)!.status = status; return { order: { id, status, inventoryDeducted: true }, deduction: { deductedDetails: [], shortfalls: [] } }; });
+  return byId;
+}
+
+beforeEach(() => { vi.resetModules(); installWx(); vi.clearAllMocks(); });
+
+describe('mp-22 大厨首页工作台：自动锁定 / 采购 / 加菜', () => {
+  it('① 自动按 COOKING > PREPARING > PENDING 选中当前订单并拉 chefViewV2 + shoppingList；多单出胶囊可切换；无进行中订单显示待命卡', async () => {
+    installBackend([order('p1', 'PENDING', '2026-12-18T01:00:00.000Z'), order('r1', 'PREPARING', '2026-12-18T02:00:00.000Z'), order('c1', 'COOKING', '2026-12-18T03:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    expect(page.getTabBar).toBeTypeOf('function'); // 原生 Tab 页：onShow 同步自定义 TabBar
+    await tick();
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(1);
+    expect(calls.chefViewV2).toHaveBeenCalledWith('c1');
+    expect(calls.shoppingList).toHaveBeenCalledTimes(1);
+    expect(page.data).toMatchObject({ activeId: 'c1', stage: 'COOKING', stageCn: '第 3 步 · 制作菜品', loading: false });
+    expect(page.data.active.dinerNickname).toBe('小饭');
+    expect(page.data.pills.map((p: any) => p.id)).toEqual(['c1', 'r1', 'p1']); // 同级按优先级排
+    expect(page.data.segs[1].list).toHaveLength(2); // 进行中段 = 备菜中 + 烹饪中
+    // 切到备菜中的那单：重拉 chefView，进入采购阶段，清单 = 买菜清单（缺口 + 调料）
+    page.onSwitchActive(ev({ id: 'r1' }));
+    await tick();
+    expect(calls.chefViewV2).toHaveBeenLastCalledWith('r1');
+    expect(page.data.stage).toBe('PREPARING');
+    expect(page.data.buy.map((b: any) => [b.ingredientId, b.qty, b.isSeasoning, b.gapText])).toEqual([['g2', 0.4, false, '缺 0.4 kg'], ['g3', 0, true, '已缺货']]);
+    // 切到待接单：阶段 1，待买清空
+    page.onSwitchActive(ev({ id: 'p1' }));
+    await tick();
+    expect(page.data).toMatchObject({ stage: 'PENDING', buy: [] });
+    expect(page.data.active.dishes[0]).toMatchObject({ name: '番茄炒蛋', quantity: 2, tasteText: '少辣', slotType: 'MEAT' });
+    // 空态：没有待接 / 进行中订单
+    installBackend([order('s1', 'SERVED', '2026-12-18T03:00:00.000Z')]);
+    const idle = await loadPage('pages/chef/orders/index');
+    idle.onShow();
+    await tick();
+    expect(idle.data).toMatchObject({ stage: '', activeId: '', active: null, pills: [] });
+    expect(calls.chefViewV2).toHaveBeenCalledTimes(3); // 空态不拉详情
+  });
+
+  it('② 采购阶段：单项「已采购」按缺口量 + 默认保质期调 v2.checkout（防连点锁）；调料走 seasoningIngredientIds；「全部已采购」一次入库；临时加菜调 v104.addOrderItems', async () => {
+    installBackend([order('r1', 'PREPARING', '2026-12-18T02:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data.stage).toBe('PREPARING');
+    // 单项：在途时连点只发 1 次
+    let release!: (v: unknown) => void;
+    calls.checkout.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    void page.onBuyOne(ev({ id: 'g2' }));
+    void page.onBuyOne(ev({ id: 'g2' }));
+    page.onBuyAll();
+    expect(calls.checkout).toHaveBeenCalledTimes(1);
+    expect(calls.checkout).toHaveBeenCalledWith({ batchItems: [{ ingredientId: 'g2', actualBoughtQty: 0.4, shelfLifeDays: 5 }], seasoningIngredientIds: [] });
+    expect(page.data.buy.find((b: any) => b.ingredientId === 'g2').buying).toBe(true);
+    release({ batches: [], seasoningUpdated: 0, manualBought: 0, list: LIST });
+    await tick();
+    expect(page.data.buyLock).toBe('');
+    expect(page.data.buy.every((b: any) => !b.buying)).toBe(true);
+    expect(showToast).toHaveBeenLastCalledWith({ title: '「番茄」已入库', icon: 'success' });
+    // 调料：只复位，不建批次
+    await page.onBuyOne(ev({ id: 'g3' }));
+    expect(calls.checkout).toHaveBeenLastCalledWith({ batchItems: [], seasoningIngredientIds: ['g3'] });
+    // 全部已采购：一次请求带上两项
+    await page.onBuyAll();
+    expect(calls.checkout).toHaveBeenLastCalledWith({ batchItems: [{ ingredientId: 'g2', actualBoughtQty: 0.4, shelfLifeDays: 5 }], seasoningIngredientIds: ['g3'] });
+    // 临时加菜：拉菜单 → 步进器 + 预设口味 → addOrderItems(activeId, items)，0 自由文本
+    page.onOpenAdd();
+    await tick();
+    expect(calls.menu).toHaveBeenCalledTimes(1);
+    expect(page.data).toMatchObject({ addOpen: true, addCount: 0, menuDishes: [{ id: 'd9', name: '凉拌黄瓜', quantity: 0 }] });
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenLastCalledWith({ title: '先选要加的菜和份数', icon: 'none' });
+    page.onAddPlus(ev({ id: 'd9' }));
+    page.onAddPlus(ev({ id: 'd9' }));
+    page.onAddMinus(ev({ id: 'd9' }));
+    page.onAddTaste(ev({ id: 'd9', tag: '多醋' }));
+    page.onAddTaste(ev({ id: 'd9', tag: '少辣' }));
+    page.onAddTaste(ev({ id: 'd9', tag: '多醋' })); // 再点一次取消
+    expect(page.data.addCount).toBe(1);
+    expect(page.data.menuDishes[0].tasteChips).toEqual([{ tag: '少辣', on: true }, { tag: '多醋', on: false }]);
+    await page.onAddSubmit();
+    expect(calls.addOrderItems).toHaveBeenCalledTimes(1);
+    expect(calls.addOrderItems).toHaveBeenCalledWith('r1', [{ dishId: 'd9', quantity: 1, tasteTags: ['少辣'] }]);
+    expect(page.data).toMatchObject({ addOpen: false, addCount: 0, addSubmitting: false });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '已加 1 道菜', icon: 'success' });
+  });
+
+  it('③ PREPARING → COOKING 直接推进，不弹实耗确认；PENDING 接单后无缝进入采购阶段', async () => {
+    const byId = installBackend([order('r1', 'PREPARING', '2026-12-18T02:00:00.000Z'), order('p1', 'PENDING', '2026-12-18T01:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    // 阶段 1：接单 → 刷新后仍是这单，进入阶段 2
+    page.onSwitchActive(ev({ id: 'p1' }));
+    await tick();
+    expect(page.data.stage).toBe('PENDING');
+    await page.onAccept();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('p1', 'PREPARING');
+    expect(byId.get('p1')!.status).toBe('PREPARING');
+    expect(page.data).toMatchObject({ stage: 'PREPARING', activeId: 'p1', advancing: false });
+    // 阶段 2：开始做菜 → COOKING，不弹扣库
+    page.onSwitchActive(ev({ id: 'r1' }));
+    await tick();
+    await page.onStartCooking();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('r1', 'COOKING');
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled();
+    expect(page.data).toMatchObject({ stage: 'COOKING', fifoOpen: false, praiseOpen: false, activeId: 'r1' });
+    // 连点锁：推进中再点不发第二次
+    let release!: (v: unknown) => void;
+    calls.updateOrderStatus.mockClear();
+    calls.updateOrderStatus.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    const pending = page.onAccept();
+    await page.onAccept();
+    expect(calls.updateOrderStatus).toHaveBeenCalledTimes(1); // 推进在途：第二次被防连点挡住
+    release({ order: { id: 'r1', status: 'PREPARING' } });
+    await pending;
+  });
+});
+
+describe('mp-22 制作待办 / 暖心表扬 / 实耗确认', () => {
+  it('④ 制作阶段：勾选配料与步骤更新进度计数并写入 storage；重新加载不丢；上菜后清理', async () => {
+    const byId = installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data.stage).toBe('COOKING');
+    expect(page.data.totalCount).toBe(3); // 1 配料 + 2 步骤
+    const g = page.data.cook[0].ingredients[0];
+    const s1 = page.data.cook[0].steps[0];
+    expect(page.data.cook[0].steps.map((x: any) => x.stepLabel)).toEqual(['第一步', '第二步']);
+    page.onToggleCheck(ev({ key: g.key }));
+    expect(page.data).toMatchObject({ doneCount: 1, totalCount: 3, progressPct: 33 });
+    expect(page.data.cook[0].ingredients[0].checked).toBe(true);
+    expect(storage.get('hk_cook_checks_c1')).toEqual([g.key]);
+    page.onToggleCheck(ev({ key: s1.key }));
+    expect(page.data).toMatchObject({ doneCount: 2, progressPct: 67 });
+    expect(storage.get('hk_cook_checks_c1')).toEqual([g.key, s1.key]);
+    page.onToggleCheck(ev({ key: s1.key })); // 再点取消
+    expect(page.data.doneCount).toBe(1);
+    expect(storage.get('hk_cook_checks_c1')).toEqual([g.key]);
+    // 切后台再回来（onShow 重拉）：勾选态从 storage 恢复
+    page.onShow();
+    await tick();
+    expect(page.data.cook[0].ingredients[0].checked).toBe(true);
+    expect(page.data.doneCount).toBe(1);
+    // 上菜后清理
+    await page.serve();
+    expect(byId.get('c1')!.status).toBe('SERVED');
+    expect(storage.has('hk_cook_checks_c1')).toBe(false);
+    expect(page.data).toMatchObject({ stage: '', activeId: '' });
+  });
+
+  it('⑤ COOKING 点「制作完毕」先开暖心表扬弹窗，再「去确认食材消耗」开实耗弹窗，− / ＋ 微调后按实耗提交；「暂不扣库存，直接上菜」不扣库', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z')]);
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    page.onFinishCooking();
+    expect(page.data).toMatchObject({ praiseOpen: true, praiseHasDeduct: true, fifoOpen: false });
+    expect(page.data.praiseText).toMatch(/你真棒|辛苦啦|色香味俱全|谢谢大厨/);
+    expect(page.data.praiseDishes).toEqual(['番茄炒蛋 ×2']);
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled(); // 先夸夸，不直接扣库
+    page.onPraiseClose();
+    expect(page.data.praiseOpen).toBe(false);
+    // 去确认食材消耗 → 实耗弹窗（不是扣库）
+    page.onFinishCooking();
+    page.onPraiseDeduct();
+    expect(page.data).toMatchObject({ praiseOpen: false, fifoOpen: true });
+    const row = () => page.data.planned[0];
+    expect(row().qtyText).toBe('4');
+    page.onFifoPlus(ev({ id: 'g1' })); // 计划 4：步长 1
+    expect(row().qtyText).toBe('5');
+    page.onFifoPlus(ev({ id: 'g1' }));
+    page.onFifoMinus(ev({ id: 'g1' }));
+    page.onFifoMinus(ev({ id: 'g1' }));
+    expect(row().qtyText).toBe('4');
+    page.onFifoQty(ev({ id: 'g1' }, { value: '3.5' }));
+    expect(row().qtyText).toBe('3.5');
+    // 非法数字：不发请求并点出是哪一项
+    page.onFifoQty(ev({ id: 'g1' }, { value: 'abc' }));
+    await page.onFifoConfirm();
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenLastCalledWith({ title: '「鸡蛋」实耗要填 0 到 99999 之间的数', icon: 'none' });
+    page.onFifoQty(ev({ id: 'g1' }, { value: '3.5' }));
+    await page.onFifoConfirm();
+    expect(calls.updateOrderStatusWithDeduction).toHaveBeenCalledTimes(1);
+    expect(calls.updateOrderStatusWithDeduction).toHaveBeenCalledWith('c1', 'SERVED', [{ ingredientId: 'g1', qty: 3.5 }]);
+    expect(calls.updateOrderStatus).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenLastCalledWith({ title: '开饭啦，库存已更新', icon: 'none' });
+    expect(page.data).toMatchObject({ praiseOpen: false, fifoOpen: false, fifoSubmitting: false, advancing: false, stage: '' });
+    // 跳过 = qty 0；全部跳过 / 全部恢复；返回回到表扬
+    const again = await loadPage('pages/chef/orders/index');
+    calls.updateOrderStatusWithDeduction.mockClear();
+    calls.orders.mockImplementation(async () => ({ items: [order('c2', 'COOKING', '2026-12-18T03:00:00.000Z')] }));
+    calls.chefViewV2.mockImplementation(async () => view('c2', 'COOKING', { planned: [{ ingredientId: 'g1', name: '鸡蛋', unit: '个', iconKey: null, imageUrl: null, plannedQty: 0.5, availableQty: 1 }, { ingredientId: 'g9', name: '盐', unit: 'g', iconKey: null, imageUrl: null, plannedQty: 300, availableQty: 1 }] }));
+    again.onShow();
+    await tick();
+    again.onFinishCooking();
+    again.onPraiseDeduct();
+    expect(again.data.planned.map((r: any) => r.qtyText)).toEqual(['0.5', '300']);
+    again.onFifoMinus(ev({ id: 'g1' })); // 零头步长 0.1
+    expect(again.data.planned[0].qtyText).toBe('0.4');
+    again.onFifoMinus(ev({ id: 'g9' })); // 300：步长 50
+    expect(again.data.planned[1].qtyText).toBe('250');
+    again.onFifoSkipAll();
+    expect(again.data).toMatchObject({ fifoAllSkipped: true });
+    expect(again.data.planned.every((r: any) => r.skipped)).toBe(true);
+    again.onFifoSkipAll();
+    expect(again.data.planned.every((r: any) => !r.skipped)).toBe(true);
+    again.onFifoBack();
+    expect(again.data).toMatchObject({ fifoOpen: false, praiseOpen: true });
+    // 暂不扣库存，直接上菜：只推 SERVED，不走扣库
+    await again.onPraiseServe();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('c2', 'SERVED');
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled();
+    // 没有可扣配料：表扬弹窗只有「开饭啦」
+    const plain = await loadPage('pages/chef/orders/index');
+    calls.orders.mockImplementation(async () => ({ items: [order('c3', 'COOKING', '2026-12-18T03:00:00.000Z')] }));
+    calls.chefViewV2.mockImplementation(async () => view('c3', 'COOKING', { planned: [] }));
+    plain.onShow();
+    await tick();
+    plain.onFinishCooking();
+    expect(plain.data).toMatchObject({ praiseOpen: true, praiseHasDeduct: false });
+    await plain.onPraiseServe();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('c3', 'SERVED');
+  });
+});
+
+describe('mp-22 订单详情：实耗确认后移到 SERVED + 两行分排按钮', () => {
+  it('PENDING → PREPARING → COOKING 直接推进不弹扣库；COOKING 推进先表扬，再去实耗弹窗微调确认', async () => {
+    installBackend([order('p1', 'PENDING', '2026-12-18T01:00:00.000Z')]);
+    const page = await loadPage('pages/chef/order-detail/index');
+    page.onLoad({ id: 'p1' });
+    page.onShow();
+    await tick();
+    expect(page.data.nextStatus).toBe('PREPARING');
+    await page.onAdvance();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('p1', 'PREPARING');
+    expect(page.data).toMatchObject({ fifoOpen: false, praiseOpen: false, nextStatus: 'COOKING' });
+    await page.onAdvance(); // 开始做菜：开火前不再弹实耗确认
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('p1', 'COOKING');
+    expect(page.data).toMatchObject({ fifoOpen: false, praiseOpen: false, nextStatus: 'SERVED', nextLabel: '制作完毕 · 上菜' });
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled();
+    // 制作完毕 → 表扬 → 去确认食材消耗 → − / ＋ → 确认消耗 · 开饭啦
+    page.onAdvance();
+    expect(page.data).toMatchObject({ praiseOpen: true, fifoOpen: false });
+    expect(calls.updateOrderStatusWithDeduction).not.toHaveBeenCalled();
+    page.onPraiseDeduct();
+    expect(page.data).toMatchObject({ praiseOpen: false, fifoOpen: true });
+    page.onFifoMinus(ev({ id: 'g1' }));
+    page.onFifoMinus(ev({ id: 'g1' }));
+    expect(page.data.planned[0].qtyText).toBe('2');
+    await page.onFifoConfirm();
+    expect(calls.updateOrderStatusWithDeduction).toHaveBeenCalledWith('p1', 'SERVED', [{ ingredientId: 'g1', qty: 2 }]);
+    expect(page.data).toMatchObject({ fifoOpen: false, fifoSubmitting: false, submitting: false, nextStatus: '' });
+    // 「暂不扣库存，直接上菜」在详情页同样只推 SERVED
+    calls.orders.mockImplementation(async () => ({ items: [order('c7', 'COOKING', '2026-12-18T01:00:00.000Z')] }));
+    calls.chefViewV2.mockImplementation(async () => view('c7', 'COOKING'));
+    const other = await loadPage('pages/chef/order-detail/index');
+    other.onLoad({ id: 'c7' });
+    other.onShow();
+    await tick();
+    other.onAdvance();
+    other.onPraiseDeduct();
+    other.onFifoBack();
+    expect(other.data).toMatchObject({ fifoOpen: false, praiseOpen: true });
+    await other.onPraiseServe();
+    expect(calls.updateOrderStatus).toHaveBeenLastCalledWith('c7', 'SERVED');
+  });
+
+  it('⑥ 静态：两页实耗确认底部都是「单行主按钮 + 次要行」结构，没有 3 个按钮挤同一行；表扬文案与按钮 0 Emoji；首页注册封面 / 食材徽章组件', () => {
+    for (const p of ['pages/chef/orders', 'pages/chef/order-detail']) {
+      const wxml = readFileSync(MP(`${p}/index.wxml`), 'utf8');
+      const wxss = readFileSync(MP(`${p}/index.wxss`), 'utf8');
+      const fifo = wxml.slice(wxml.indexOf('确认本次食材消耗'));
+      const rows = fifo.match(/<view class="sheet-actions-row( sec)?">/g) ?? [];
+      expect(rows, p).toEqual(['<view class="sheet-actions-row">', '<view class="sheet-actions-row sec">']);
+      const row1 = fifo.slice(fifo.indexOf('<view class="sheet-actions-row">'), fifo.indexOf('<view class="sheet-actions-row sec">'));
+      expect(row1.match(/<button\b/g)?.length, p).toBe(1);
+      expect(row1).toContain('确认消耗 · 开饭啦');
+      const row2 = fifo.slice(fifo.indexOf('<view class="sheet-actions-row sec">'));
+      expect(row2.match(/<button\b/g)?.length, p).toBe(2);
+      expect(row2).toContain('返回');
+      expect(row2).toContain('全部跳过');
+      expect(fifo).not.toContain('sheet-actions">'); // 实耗弹窗里旧的 3 按钮平排容器已删
+      expect(wxss).toMatch(/\.sheet \.btn-main \{ width: 100%; height: 88rpx; line-height: 88rpx; border-radius: 20rpx; font-size: 30rpx;/);
+      expect(wxss).toMatch(/\.sheet-actions-row \.btn-sec \{ flex: 1; height: 76rpx; line-height: 76rpx; border-radius: 18rpx; font-size: 26rpx;/);
+      expect(fifo).toContain('bindtap="onFifoMinus">−</view>');
+      expect(fifo).toContain('bindtap="onFifoPlus">＋</view>');
+      expect(fifo).toContain('type="digit"');
+      // 表扬弹窗：两行按钮（去确认食材消耗 / 暂不扣库存，直接上菜），0 个非白名单符号
+      const praise = wxml.slice(wxml.indexOf('praise-badge'));
+      expect(praise).toContain('去确认食材消耗');
+      expect(praise).toContain('暂不扣库存，直接上菜');
+      expect(wxml.replace(/[›‹✓×＋−●▲▼→⋯·]/g, '')).not.toMatch(/[\u2190-\u2BFF\uFE0F\u200D]/);
+    }
+    const json = JSON.parse(readFileSync(MP('pages/chef/orders/index.json'), 'utf8'));
+    expect(json.usingComponents).toEqual({ 'dish-cover': '/components/dish-cover/index', 'ingredient-badge': '/components/ingredient-badge/index' });
+    const wxml = readFileSync(MP('pages/chef/orders/index.wxml'), 'utf8');
+    expect(wxml).not.toContain('<hk-tab-bar');
+    expect(wxml).toContain('bindtap="onAccept">');
+    expect(wxml).toContain('接单 · 去备料');
+    expect(wxml).toContain('买齐了 · 开始做菜');
+    expect(wxml).toContain('制作完毕 · 上菜！');
+    expect(wxml).toContain('全部已采购（');
+    expect(wxml).toContain('＋ 临时加道菜');
+    expect(wxml).toContain('厨房现在很安静，等家人点菜开饭吧');
+    expect(wxml).toContain('食材都齐啦，随时可以开始做菜');
+    expect(wxml).toContain('全部步骤已完成，可以上菜啦');
+    expect(readFileSync(MP('pages/chef/orders/index.wxss'), 'utf8')).toMatch(/\.mask \{[^}]*z-index: 200/);
+  });
+});
