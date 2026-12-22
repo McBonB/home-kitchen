@@ -4,9 +4,10 @@
  *  2. 保留页面的关键行为没被合规改造误伤：厨房一键上架 / 下架、我的页切大厨按钮只有 1 个且没有改昵称弹窗、登录页没有接口地址框。
  * 页面用变量路径动态 import（TS 不跟进类型，避免把 miniprogram/ 拉进 server 的 tsc 范围）。
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = { menuWithInactive: vi.fn(), deactivateDish: vi.fn(), updateDish: vi.fn(), switchRole: vi.fn(), switchToChef: vi.fn() };
@@ -50,6 +51,73 @@ describe('mp-21 合规门禁', () => {
     expect(out).toContain('10/10 项全部通过');
     expect(out.match(/^✓ /gm)?.length).toBe(10);
     expect(out).not.toMatch(/^✗ /m);
+  });
+});
+
+/**
+ * 负向守卫：在 os.tmpdir() 的隔离沙箱里复制门禁脚本与 miniprogram/（不碰工作树），
+ * 注入反例后真跑门禁，必须退出 1 且只有对应那 1 项打 ✗（证明是这一项拦的，不是别处误伤）。
+ */
+describe('mp-21 合规门禁负向守卫（隔离沙箱）', () => {
+  let box: string;
+  const ITEM = {
+    media: '✗ 0 处媒体采集 / 上传 API',
+    input: '✗ <input> 只允许独立 password 属性',
+    route: '✗ 路由完整：app.json pages / tabBar.list / usingComponents',
+  };
+  function runGate() {
+    const r = spawnSync(process.execPath, [resolve(box, 'scripts/check-mp-compliance.mjs')], { encoding: 'utf8', cwd: box });
+    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  }
+  function expectOnly(out: string, item: string, hit: string) {
+    const failed = out.split('\n').filter((l) => l.startsWith('✗'));
+    expect(failed, out).toEqual([expect.stringContaining(item)]);
+    expect(out, out).toContain(hit);
+    expect(out).toContain('[check-mp-compliance] 1/10 项不通过');
+  }
+  beforeEach(() => {
+    const repo = resolve(__dirname, '../..');
+    box = mkdtempSync(join(tmpdir(), 'mp-gate-'));
+    cpSync(resolve(repo, 'scripts/check-mp-compliance.mjs'), resolve(box, 'scripts/check-mp-compliance.mjs'), { recursive: true });
+    cpSync(resolve(repo, 'miniprogram'), resolve(box, 'miniprogram'), { recursive: true, filter: (src) => !/(^|[\\/])node_modules([\\/]|$)/.test(src) });
+  });
+  afterEach(() => { rmSync(box, { recursive: true, force: true }); });
+
+  it('沙箱原样真跑：10/10 退出 0（反例失败不是因为副本本身坏了）', () => {
+    const { status, out } = runGate();
+    expect(out).toContain('10/10 项全部通过');
+    expect(status).toBe(0);
+  });
+
+  it('F1：<input type="text" placeholder="password" /> / name="password" / password="false" 都被第 5 项拦住', () => {
+    const f = resolve(box, 'miniprogram/pages/diner/mine/index.wxml');
+    for (const tag of ['<input type="text" placeholder="password" />', '<input type="text" name="password" />', '<input type="text" password="false" />', '<input type="text" password="{{false}}" />']) {
+      const original = readFileSync(f, 'utf8');
+      writeFileSync(f, `${original}\n${tag}\n`);
+      const { status, out } = runGate();
+      expect(status, `${tag}\n${out}`).toBe(1);
+      expectOnly(out, ITEM.input, tag.slice(0, 20));
+    }
+  });
+
+  it('F2：新增 miniprogram/utils/leak.js 写 wx.uploadFile 被第 1 项拦住（.js 也要扫）', () => {
+    const dir = resolve(box, 'miniprogram/utils');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, 'leak.js'), "wx.uploadFile({ url: '', filePath: '', name: 'f' });\n");
+    const { status, out } = runGate();
+    expect(status, out).toBe(1);
+    expectOnly(out, ITEM.media, 'utils/leak.js:1');
+  });
+
+  it('F3：usingComponents 指向不存在的相对路径 / ../ 越界，被第 9 项拦住', () => {
+    const f = resolve(box, 'miniprogram/pages/chef/kitchen/index.json');
+    const original = JSON.parse(readFileSync(f, 'utf8'));
+    for (const ghost of ['../../components/nonexistent/index', '../../../../../etc/passwd']) {
+      writeFileSync(f, JSON.stringify({ ...original, usingComponents: { ...original.usingComponents, ghost } }, null, 2));
+      const { status, out } = runGate();
+      expect(status, `${ghost}\n${out}`).toBe(1);
+      expectOnly(out, ITEM.route, `组件 ghost → ${ghost}`);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * v2-02：亲密货币 3:1 换算（MERGE_UP / SPLIT_DOWN / PARTIAL_COMPLETE）+ GET /bills 扩展 + 小票纯布局。
+ * v2-02：亲密货币 3:1 换算（MERGE_UP / SPLIT_DOWN / PARTIAL_COMPLETE）+ GET /bills 扩展 + 后端小票汇总（小程序小票渲染已在 mp-21 删除）。
  * 覆盖：守恒、找零、COIN 拒绝、不足 400、防自销账 403、第三人 403、跨厨房 404、并发双转不印钱。
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
