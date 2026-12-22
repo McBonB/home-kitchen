@@ -1,5 +1,5 @@
 /**
- * v2-02 小程序账单页守卫：合成 / 拆分 / 部分核销的防连点锁、「我欠 TA 的」只读、小票无欠账时优雅 Toast。
+ * v2-02 小程序账单页守卫：合成 / 拆分 / 部分核销的防连点锁、「我欠 TA 的」只读；mp-21 后小票已删干净。
  * 页面用变量路径动态 import（TS 不跟进类型，避免把 miniprogram/ 拉进 server 的 tsc 范围）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,7 +82,7 @@ describe('v2-02 账单页守卫', () => {
     release({});
     await p1;
     expect(page.data.converting).toBe('');
-    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '合成成功 😘' }));
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '合成成功' }));
   });
 
   it('取消确认框 → 不发任何请求', async () => {
@@ -93,14 +93,14 @@ describe('v2-02 账单页守卫', () => {
     expect(calls.convert).not.toHaveBeenCalled();
   });
 
-  it('「我欠 TA 的」只读：onMerge / onBillMore / onReceipt 全部不发请求', async () => {
+  it('「我欠 TA 的」只读：onMerge / onBillMore 全部不发请求，且页面上没有 onReceipt', async () => {
     const page = await loadPage();
     page.apply({ view: 'payable', pendingSummary: {}, summary: {}, items: [row({})], convertibleByDiner: [{ dinerId: 'd1', canHug: true }], receiptSummary: null });
     page.setData({ view: 'payable' });
     showModal.mockImplementation((o: any) => o.success({ confirm: true }));
     await page.onMerge({ currentTarget: { dataset: { dinerId: 'd1', fromType: 'HUG', nickname: '小饭' } } } as never);
     page.onBillMore({ currentTarget: { dataset: { id: 'b1' } } } as never);
-    await page.onReceipt();
+    expect(page.onReceipt).toBeUndefined();
     expect(calls.convert).not.toHaveBeenCalled();
     expect(showActionSheet).not.toHaveBeenCalled();
     expect(calls.bills).not.toHaveBeenCalled();
@@ -160,12 +160,13 @@ describe('v2-02 账单页守卫', () => {
     expect(page.data.items[0]).toMatchObject({ canSplit: true, canPartial: true, convertLockedReason: null });
   });
 
-  it('无欠账时点「生成催账小票」→ Toast「TA 目前不欠账啦」，不打开弹窗', async () => {
+  it('mp-21：小票已删干净——index.wxml 不含 receiptCanvas / onReceipt / <canvas>，页面不挂 onReceipt', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const wxml = readFileSync(resolve(__dirname, '../../miniprogram/pages/chef/bills/index.wxml'), 'utf8');
+    expect(wxml).not.toMatch(/receiptCanvas|onReceipt|<canvas/);
     const page = await loadPage();
-    page.setData({ view: 'receivable', items: [row({ status: 'COMPLETED', pending: false })] });
-    await page.onReceipt();
-    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'TA 目前不欠账啦' }));
-    expect(page.data.receiptOpen).toBe(false);
-    expect(calls.bills).not.toHaveBeenCalled();
+    expect(page.onReceipt).toBeUndefined();
+    expect(page.data.receiptOpen).toBeUndefined();
   });
 });
