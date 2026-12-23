@@ -387,7 +387,8 @@ describe('场景 9：兼容性与隐私底线', () => {
 });
 
 describe('场景 10（回归）：带数据的存量库升级 0003 迁移', () => {
-  it('SQLite 只允许对空表 ADD COLUMN ... DEFAULT CURRENT_TIMESTAMP；存量 KitchenMember 有行时 0003 仍须成功且零丢数', async () => {
+  it('0003 只有两条纯增量 ALTER TABLE（零 CREATE/DROP/RENAME）；存量 KitchenMember 有行时 migrate deploy 成功且零丢数', async () => {
+
     const fs = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
@@ -395,6 +396,9 @@ describe('场景 10（回归）：带数据的存量库升级 0003 迁移', () =
     const { migrateDeploy } = await import('../src/lib/prisma');
     const migrationsDir = path.resolve(__dirname, '../prisma/migrations');
     const read = (d: string) => fs.readFileSync(path.join(migrationsDir, d, 'migration.sql'), 'utf8');
+    const sql = read('0003_v6_family_invite').replace(/--[^\n]*/g, '');
+    expect(sql.match(/\b(CREATE|DROP|RENAME)\b/i)).toBeNull();
+    expect(sql.match(/ALTER TABLE/g)).toHaveLength(2);
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hk-v104-upgrade-'));
     const url = `file:${path.join(tmp, 'old.db')}`;
@@ -417,25 +421,81 @@ describe('场景 10（回归）：带数据的存量库升级 0003 迁移', () =
       const fresh = new PrismaClient({ datasourceUrl: url });
       const member = await fresh.kitchenMember.findUniqueOrThrow({ where: { id: 'm_old' } });
       expect(member).toMatchObject({ currentRole: 'CHEF', coinBalance: 77, allowedPaymentTypes: '["COIN","HUG"]', kitchenId: 'k_old', userId: 'u_old' });
-      expect(member.lastActiveAt?.toISOString()).toBe(member.joinedAt.toISOString());
+      expect(member.lastActiveAt).toBeNull(); // 老成员：可空列为 NULL，不伪造活跃时间
       expect(await fresh.kitchenMember.count()).toBe(1);
       expect(await fresh.kitchen.findUniqueOrThrow({ where: { id: 'k_old' } })).toMatchObject({ inviteExpiresAt: null, inviteCode: null });
       const cols = (await fresh.$queryRawUnsafe(`PRAGMA table_info("KitchenMember")`)) as Array<{ name: string; notnull: bigint | number; dflt_value: string | null }>;
       const lastActiveCol = cols.find((c) => c.name === 'lastActiveAt')!;
-      expect(Number(lastActiveCol.notnull)).toBe(1);
-      expect(lastActiveCol.dflt_value).toBe('CURRENT_TIMESTAMP');
+      expect(Number(lastActiveCol.notnull)).toBe(0);
+      expect(lastActiveCol.dflt_value).toBeNull();
       expect(((await fresh.$queryRawUnsafe(`PRAGMA index_list("KitchenMember")`)) as Array<{ name: string }>).map((i) => i.name).sort()).toEqual([
         'KitchenMember_kitchenId_currentRole_idx',
         'KitchenMember_kitchenId_userId_key',
         'sqlite_autoindex_KitchenMember_1',
       ]);
-      // 迁移后新代码照常工作：不带 lastActiveAt 新插成员走列默认
-      const nm = await fresh.kitchenMember.create({ data: { kitchenId: 'k_old', userId: 'u2', allowedPaymentTypes: '[]' } });
-      expect(nm.lastActiveAt).toBeInstanceOf(Date);
+      // 迁移后排序：NULL 的老成员排在有活跃时间的记录之后，再按 joinedAt 兜底
+      const nm = await fresh.kitchenMember.create({ data: { kitchenId: 'k_old', userId: 'u2', allowedPaymentTypes: '[]', lastActiveAt: new Date('2026-06-01T00:00:00Z') } });
+      const rows = await fresh.kitchenMember.findMany({ where: { kitchenId: 'k_old' }, orderBy: [{ lastActiveAt: 'desc' }, { joinedAt: 'desc' }] });
+      expect(rows.map((m) => m.id)).toEqual([nm.id, 'm_old']);
       expect(await fresh.kitchenMember.count()).toBe(2);
       await fresh.$disconnect();
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('场景 11（并发）：3 家庭上限原子门禁与同码幂等', () => {
+  it('并发 6 次 create-kitchen：恰 3 次 200、3 次 400，无孤儿厨房', async () => {
+    const preToken = await pre('v6-race-create');
+    const kitchensBefore = await h.prisma.kitchen.count();
+    const rs = await Promise.all(Array.from({ length: 6 }, (_, i) => h.call('POST', '/api/v1/auth/create-kitchen', preToken, { name: `并发第${i}间` })));
+    expect(rs.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 400, 400, 400]);
+    for (const r of rs.filter((x) => x.statusCode !== 200)) {
+      expect(r.json().error.code).toBe('VALIDATION_ERROR');
+      expect(r.json().error.message).toBe('最多只能创建或加入 3 个家庭');
+    }
+    const userId = (await wx('v6-race-create')).user.id;
+    expect(await h.prisma.kitchenMember.count({ where: { userId } })).toBe(3);
+    // 每间新建厨房都恰有 1 位成员（创建者），没有落了厨房却没落成员的孤儿
+    const created = await h.prisma.kitchen.findMany({ where: { name: { startsWith: '并发第' } }, include: { _count: { select: { members: true } } } });
+    expect(created).toHaveLength(3);
+    expect(created.every((k) => k._count.members === 1)).toBe(true);
+    expect(await h.prisma.kitchen.count()).toBe(kitchensBefore + 3);
+    expect(await h.prisma.dish.count({ where: { kitchen: { name: { startsWith: '并发第' } } } })).toBe(18);
+  });
+
+  it('并发 4 次 join-by-invite（4 个不同厨房）：最多成功 3 个，超限 400', async () => {
+    const preToken = await pre('v6-race-join');
+    const codes: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      // 每位东家各自一键建一间独立厨房（defaultMember 会落进同一间默认厨房、共用同一个码）
+      const owner = (await createKitchen(await pre(`v6-race-owner-${i}`), { name: `被邀第${i}间` })).d!;
+      codes.push((await getInvite(owner.token)).d.inviteCode);
+    }
+    const rs = await Promise.all(codes.map((inviteCode) => h.call('POST', '/api/v1/auth/join-by-invite', preToken, { inviteCode })));
+    expect(rs.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 400]);
+    const denied = rs.find((r) => r.statusCode !== 200)!;
+    expect(denied.json().error.message).toBe('最多只能创建或加入 3 个家庭');
+    const userId = (await wx('v6-race-join')).user.id;
+    expect(await h.prisma.kitchenMember.count({ where: { userId } })).toBe(3);
+    for (const inviteCode of codes) {
+      const k = await h.prisma.kitchen.findUniqueOrThrow({ where: { inviteCode } });
+      expect(await h.prisma.kitchenMember.count({ where: { kitchenId: k.id, userId } })).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('并发 4 次 join-by-invite（同一个有效邀请码）：4 次全 200（0 次 500），仅落 1 条成员记录', async () => {
+    const owner = await defaultMember('v6-race-same-code', 'CHEF');
+    const { d: invite } = await getInvite(owner.token);
+    const preToken = await pre('v6-race-same-user');
+    const membersBefore = await h.prisma.kitchenMember.count({ where: { kitchenId: owner.kitchenId } });
+    const rs = await Promise.all(Array.from({ length: 4 }, () => h.call('POST', '/api/v1/auth/join-by-invite', preToken, { inviteCode: invite.inviteCode })));
+    expect(rs.map((r) => r.statusCode)).toEqual([200, 200, 200, 200]);
+    expect(rs.filter((r) => r.json().data.alreadyMember === false)).toHaveLength(1);
+    expect(rs.filter((r) => r.json().data.alreadyMember === true)).toHaveLength(3);
+    const userId = (await wx('v6-race-same-user')).user.id;
+    expect(await h.prisma.kitchenMember.count({ where: { kitchenId: owner.kitchenId, userId } })).toBe(1);
+    expect(await h.prisma.kitchenMember.count({ where: { kitchenId: owner.kitchenId } })).toBe(membersBefore + 1);
   });
 });
