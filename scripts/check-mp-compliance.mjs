@@ -66,11 +66,16 @@ function check(title, bad) {
 
 // 2) 图片分享 / 转发
 {
+  // v6 精准白名单：只有「微信好友邀请卡片」这一种转发放开，且只在大厨小馆设置 / 食客我的两页；
+  // 图片分享、保存相册、朋友圈在任何文件（含白名单页）都照拦
+  const SHARE_PAGES_TS = new Set(['miniprogram/pages/chef/settings/index.ts', 'miniprogram/pages/diner/mine/index.ts']);
+  const SHARE_PAGES_WXML = new Set(['miniprogram/pages/chef/settings/index.wxml', 'miniprogram/pages/diner/mine/index.wxml']);
   const bad = [
-    ...codeFiles.flatMap((f) => hits(f, /\b(showShareImageMenu|saveImageToPhotosAlbum|onShareAppMessage|onShareTimeline|onShareTimeline)\b/g)),
-    ...wxmlFiles.flatMap((f) => hits(f, /open-type\s*=\s*["']share["']/g)),
+    ...codeFiles.flatMap((f) => hits(f, /\b(showShareImageMenu|saveImageToPhotosAlbum|onShareTimeline)\b/g)),
+    ...codeFiles.filter((f) => !SHARE_PAGES_TS.has(rel(f))).flatMap((f) => hits(f, /\bonShareAppMessage\b/g)),
+    ...wxmlFiles.filter((f) => !SHARE_PAGES_WXML.has(rel(f))).flatMap((f) => hits(f, /open-type\s*=\s*["']share["']/g)),
   ];
-  check('0 处图片分享 / 转发（showShareImageMenu / saveImageToPhotosAlbum / onShareAppMessage / open-type="share"）', bad);
+  check('0 处图片分享 / 转发（showShareImageMenu / saveImageToPhotosAlbum / onShareTimeline 全拦；onShareAppMessage / open-type="share" 仅白名单两页放行）', bad);
 }
 
 // 3) <textarea>
