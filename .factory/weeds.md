@@ -1,6 +1,6 @@
 # 项目杂草与低级债台账（home-kitchen）
 
-> 最近巡园：2026-12-22（`garden-sweep-1222-1607`）
+> 最近巡园：2026-12-23（`garden-sweep-1223-1255`）
 
 ## 已登记待清低级债（不阻断当前上线，后续迭代择机清）
 
@@ -15,8 +15,9 @@
 | W7 | 目录导出隐私门禁 | `server/src/lib/catalog.ts:45` / `catalog-sync.ts:44` | 私人表校验清单补 `Restaurant/RestaurantDish/DiningOutRecord`，注释表数 22 → 25 | `v5-01` 审查 / `garden-sweep-1221-2021` | 已清（`v5-02` `2c975d0`） |
 | W8 | 冰箱待整理边界与时间简化 | `server/src/modules/inventory/fridge.ts:66` / `server/src/lib/time.ts:38` / `server/src/app.ts:47` | ① `fridgeStatus` 待整理列表可加合理上限；② 坏 JSON 请求体统一 400（现仍回 500）；③ `parseDateKey` 去掉多余的双重 `toShanghaiWall` 偏移 | `garden-sweep-1221-2021` / `garden-sweep-1222-1607` | 待清 |
 | W9 | 测试缺口 | `server/tests/v5-dining-out.test.ts:239` | 标题写「删餐厅级联」但只打了 3 个 404，需补同厨房删店成功与级联断言 | `garden-sweep-1222-1607` | 待清 |
-| W10 | 暖化文案细节 | `miniprogram/services/fmt.ts:19` | 「接单的收账大厨」被替换成「接单的接单大厨」，在前面补一条长词规则 `接单的收账大厨 → 接单大厨`（排入 `mp-22` 顺手清） | `garden-sweep-1222-1607` | 排入 mp-22 |
-| W11 | 工作树卫生 | 主工作树 `main` & `git worktree prune` | 主工作树临时手修 5 文件将被 `mp-23` 合入后清净（保留开发者工具 `project.config.json`），同时清理 2 个 prunable worktree 与补记 CHANGELOG #15/#16 | `garden-sweep-1222-1607` | 待清（mp-23 合入后顺手清） |
+| W10 | 暖化文案细节 | `miniprogram/services/fmt.ts:19` | 「接单的收账大厨」被替换成「接单的接单大厨」，在前面补一条长词规则 `接单的收账大厨 → 接单大厨` | `garden-sweep-1222-1607` | 已清（`mp-22` `55d3260`） |
+| W11 | 工作树卫生与 CHANGELOG | `.gitignore` / `CHANGELOG.md` | 补记 #16/#17/`590c073`/v6 至 `CHANGELOG.md`，并将微信开发者工具生成的本地临时文件（`info/`、`project.private.config.json` 等）纳入 `.gitignore` | `garden-sweep-1222-1607` / `garden-sweep-1223-1255` | 待清 |
+| W12 | 功能地图与验收基建补课 | `.agents/skills/verify-home-kitchen/` | ① 在 `v6-02` 同步补齐 v6 五接口与小程序入驻/邀请地图行；② 顺手补 `v5-mp-compliance.md:48` `--include=*.js`、`features/README.md:10`、`v4-web-pwa.md` 表数与小程序验收替身模板；③ `590c073` UI 精修已由主幕僚在真开发者工具 14 页全量截图复核并随 `v6-02` 一并复验 | `garden-sweep-1223-1255` | 排入 v6-02 / 后续园丁 |
 
 ## 过程打分抓到的
 | 怎样能避免 | 出现记录 | 当前拦法 | 状态 |
