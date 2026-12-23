@@ -6,6 +6,9 @@ import { ensureDefaultKitchen } from '../../lib/default-kitchen';
 import { signToken, mockOpenid, passcodeMatches } from '../../lib/jwt';
 import { env } from '../../lib/env';
 import { parseAllowedTypes } from '../coin/service';
+import { importCatalogInTx, loadCatalog } from '../../lib/catalog';
+import { Prisma } from '@prisma/client';
+import { assertUnderKitchenCap, freshInvite, INVITE_INVALID_MESSAGE, inviteIsValid } from './invite';
 
 export function assertPasscode(passcode: string): void {
   const expected = env.familyJoinPasscode;
@@ -36,7 +39,8 @@ export async function wxLogin(prisma: PrismaClient, code: string) {
   });
   const memberships = await prisma.kitchenMember.findMany({
     where: { userId: user.id },
-    orderBy: [{ kitchen: { isDefault: 'desc' } }, { joinedAt: 'asc' }],
+    // 冷启动进「最近活跃」的家庭：切换到伴侣厨房（join / join-by-invite / create-kitchen）后 lastActiveAt 最新
+    orderBy: [{ lastActiveAt: 'desc' }, { joinedAt: 'desc' }],
     include: { kitchen: { select: { id: true, name: true } } },
   });
   const member = memberships[0];
@@ -67,12 +71,13 @@ export async function join(prisma: PrismaClient, userId: string, role: Role) {
   const kitchenId = (await ensureDefaultKitchen(prisma)).id;
   const member = await prisma.kitchenMember.upsert({
     where: { kitchenId_userId: { kitchenId, userId } },
-    update: { currentRole: role },
+    update: { currentRole: role, lastActiveAt: new Date() },
     create: {
       kitchenId,
       userId,
       currentRole: role,
       allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES),
+      lastActiveAt: new Date(),
     },
   });
   const kitchen = await prisma.kitchen.findUniqueOrThrow({ where: { id: kitchenId }, select: { id: true, name: true } });
@@ -83,6 +88,92 @@ export async function join(prisma: PrismaClient, userId: string, role: Role) {
     kitchen,
     kitchenId,
     currentRole: member.currentRole as Role,
+  };
+}
+
+export const DEFAULT_NEW_KITCHEN_NAME = '私家小馆';
+
+/** 新厨房名：trim 后 1~20 字；缺省「私家小馆」 */
+export function normalizeKitchenName(raw: string | undefined): string {
+  if (raw === undefined) return DEFAULT_NEW_KITCHEN_NAME;
+  const n = raw.trim();
+  const len = Array.from(n).length;
+  if (len < 1 || len > 20) throw AppError.validation('家庭名称需为 1~20 个字');
+  return n;
+}
+
+/**
+ * 一键创建家庭（v6）：建独立厨房（非默认）+ 预装 Git 托管的示例菜单 + 把当前用户设为首位成员，同一事务落下。
+ * 每人最多 MAX_KITCHENS_PER_USER 个厨房（创建 + 加入合计）。返回结构与 join() 一致。
+ */
+export async function createKitchen(prisma: PrismaClient, userId: string, role: Role, rawName?: string) {
+  const name = normalizeKitchenName(rawName);
+  await assertUnderKitchenCap(await prisma.kitchenMember.count({ where: { userId } }));
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  // 邀请码 @unique：16 位随机码撞车概率可忽略，真撞上（P2002）就换一个重来
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const kitchenId = await prisma.$transaction(async (tx) => {
+        const kitchen = await tx.kitchen.create({ data: { name, isDefault: false, ...freshInvite() } });
+        await importCatalogInTx(tx, kitchen.id, loadCatalog());
+        await tx.kitchenMember.create({
+          data: { kitchenId: kitchen.id, userId, currentRole: role, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), lastActiveAt: new Date() },
+        });
+        return kitchen.id;
+      });
+      return {
+        token: signToken({ userId, kitchenId, role, scope: 'member' }),
+        user: publicUser(user),
+        kitchen: { id: kitchenId, name },
+        kitchenId,
+        currentRole: role,
+      };
+    } catch (e) {
+      if (attempt < 2 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
+      throw e;
+    }
+  }
+}
+
+/** 公开：邀请卡片预览。不存在 / 过期 / 没生成过 一律同一种回答，不泄露厨房与成员信息。 */
+export async function invitePreview(prisma: PrismaClient, rawCode: string) {
+  const kitchen = await prisma.kitchen.findUnique({
+    where: { inviteCode: rawCode.trim() },
+    select: { id: true, name: true, inviteCode: true, inviteExpiresAt: true },
+  });
+  if (!kitchen || !inviteIsValid(kitchen)) return { valid: false as const, reason: 'EXPIRED_OR_INVALID' };
+  return { valid: true as const, kitchenId: kitchen.id, kitchenName: kitchen.name, expiresAt: kitchen.inviteExpiresAt };
+}
+
+/**
+ * 凭邀请码加入家庭（v6）。已是成员 → 只刷新活跃时间与身份，金币/支付方式原样保留（幂等）；
+ * 不是成员 → 受 MAX_KITCHENS_PER_USER 约束后新建成员。签发该厨房的新 JWT。
+ */
+export async function joinByInvite(prisma: PrismaClient, userId: string, rawCode: string, role: Role) {
+  const kitchen = await prisma.kitchen.findUnique({
+    where: { inviteCode: rawCode.trim() },
+    select: { id: true, name: true, inviteCode: true, inviteExpiresAt: true },
+  });
+  if (!kitchen || !inviteIsValid(kitchen)) throw AppError.validation(INVITE_INVALID_MESSAGE);
+  const where = { kitchenId_userId: { kitchenId: kitchen.id, userId } };
+  const existing = await prisma.kitchenMember.findUnique({ where });
+  let member;
+  if (existing) {
+    member = await prisma.kitchenMember.update({ where, data: { currentRole: role, lastActiveAt: new Date() } });
+  } else {
+    await assertUnderKitchenCap(await prisma.kitchenMember.count({ where: { userId } }));
+    member = await prisma.kitchenMember.create({
+      data: { kitchenId: kitchen.id, userId, currentRole: role, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), lastActiveAt: new Date() },
+    });
+  }
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  return {
+    token: signToken({ userId, kitchenId: kitchen.id, role, scope: 'member' }),
+    user: publicUser(user),
+    kitchen: { id: kitchen.id, name: kitchen.name },
+    kitchenId: kitchen.id,
+    currentRole: normalizeRole(member.currentRole),
+    alreadyMember: !!existing,
   };
 }
 
