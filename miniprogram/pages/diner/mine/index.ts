@@ -96,7 +96,9 @@ Page({
       const [me, daily, ledger, bills, invite] = await Promise.all([api.me(), v104.dailyCoinStatus(), v104.coinLedger(), v104.bills('payable'), api.kitchenInvite().catch(() => null)]);
       const rows = toSummaryRows(bills.pendingSummary);
       this.setData({
-        ...(invite ? { inviteCode: invite.inviteCode, inviteKitchenName: invite.kitchenName } : {}),
+        // 刷新失败也清空旧码：不让分享按钮发出失效或错家庭的邀请
+        inviteCode: invite?.inviteCode ?? '',
+        inviteKitchenName: invite?.kitchenName ?? '',
         me,
         roleText: me.currentRole === 'CHEF' ? '大厨视角' : '食客视角',
         coinBalance: me.coinBalance,

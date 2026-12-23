@@ -718,4 +718,39 @@ describe('v6 双视角微信邀请卡片（大厨小馆设置 / 食客我的）'
       expect(ts).toContain("'邀请你加入「' + (this.data.inviteKitchenName || '私家小馆') + '」，今天吃什么由你点'");
     }
   });
+
+  it('chef/settings：首次拿到旧码后，再次 refresh 邀请接口失败 → 清空旧码与旧家庭名、分享路径不再带旧码', async () => {
+    calls.kitchenMembers.mockResolvedValue({ items: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ allowCoinDebt: false });
+    calls.kitchenInvite.mockResolvedValueOnce(invite('C1'));
+    const page = await loadPage('pages/chef/settings/index');
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data).toMatchObject({ inviteCode: 'C1', inviteKitchenName: '老窝', inviteMemberCount: 3 });
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data).toMatchObject({ loading: false, inviteCode: '', inviteKitchenName: '', inviteMemberCount: 0 });
+    expect(page.data.members).toHaveLength(0);
+    const share = page.onShareAppMessage();
+    expect(share.path).not.toContain('C1');
+    expect(share).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
+  });
+
+  it('diner/mine：首次拿到旧码后，再次 refresh 邀请接口失败 → 清空旧码与旧家庭名、分享路径不再带旧码', async () => {
+    calls.request.mockResolvedValue({ user: { nickname: '小饭' }, kitchen: { name: '老窝' }, currentRole: 'DINER', coinBalance: 1, allowedPaymentTypes: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ claimDate: '', claimedToday: false, coinBalance: 1, allowCoinDebt: false });
+    calls.coinLedger.mockResolvedValue({ items: [] });
+    calls.bills.mockResolvedValue({ view: 'payable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: null, receiptSummary: null });
+    calls.kitchenInvite.mockResolvedValueOnce(invite('D1'));
+    const page = await loadPage('pages/diner/mine/index');
+    await page.refresh();
+    expect(page.data).toMatchObject({ inviteCode: 'D1', inviteKitchenName: '老窝' });
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    await page.refresh();
+    expect(page.data).toMatchObject({ inviteCode: '', inviteKitchenName: '', roleText: '食客视角' });
+    const share = page.onShareAppMessage();
+    expect(share.path).not.toContain('D1');
+    expect(share).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
+  });
 });

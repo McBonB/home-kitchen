@@ -43,10 +43,12 @@ Page({
   async refresh() {
     this.setData({ loading: true });
     try {
-      // 邀请码只静默预热（失败不影响本页其他设置；拿不到就先禁用「微信邀请」按钮）
+      // 邀请码只静默预热；拿不到（含刷新失败）就清空旧码，「微信邀请」按钮禁用、分享退化为普通入驻页，不发失效或错家庭的码
       const [members, daily, kitchen, invite] = await Promise.all([v104.kitchenMembers(), v104.dailyCoinStatus(), v2.kitchenStatusV2(), api.kitchenInvite().catch(() => null)]);
       this.setData({
-        ...(invite ? { inviteCode: invite.inviteCode, inviteKitchenName: invite.kitchenName, inviteMemberCount: invite.memberCount } : {}),
+        inviteCode: invite?.inviteCode ?? '',
+        inviteKitchenName: invite?.kitchenName ?? '',
+        inviteMemberCount: invite?.memberCount ?? 0,
         members: members.items.map((m) => ({
           userId: m.userId,
           nickname: m.nickname || '小馆成员',
