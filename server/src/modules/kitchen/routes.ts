@@ -6,6 +6,7 @@ import type { NotifyService } from '../notify/service';
 import { AppError, ok } from '../../lib/errors';
 import { requireAuth, requireRole } from '../../plugins/auth';
 import { parseAllowedTypes } from '../coin/service';
+import { freshInvite, inviteIsValid } from '../auth/invite';
 
 const coinDebtSchema = z.object({ allowCoinDebt: z.boolean() }).strict();
 const paymentMethodsSchema = z.object({ allowedPaymentTypes: z.array(z.enum(PAYMENT_TYPES)).min(1).max(4) }).strict();
@@ -23,6 +24,29 @@ export function kitchenRoutes(app: FastifyInstance, opts: { prisma: PrismaClient
     });
     if (!kitchen) throw AppError.notFound('厨房不存在');
     return ok(kitchen);
+  });
+
+  /** v6 家庭邀请码（大厨、食客均可取）：没有或已过期就懒生成一个 7 天有效的码；重复调用返回同一个未过期码 */
+  app.get('/kitchen/invite', { preHandler: requireAuth }, async (req, reply) => {
+    const kitchenId = req.auth!.kitchenId;
+    const kitchen = await opts.prisma.kitchen.findUnique({ where: { id: kitchenId }, select: { id: true, name: true, inviteCode: true, inviteExpiresAt: true } });
+    if (!kitchen) throw AppError.notFound('厨房不存在');
+    if (!inviteIsValid(kitchen)) await opts.prisma.kitchen.update({ where: { id: kitchenId }, data: freshInvite() });
+    const after = await opts.prisma.kitchen.findUniqueOrThrow({ where: { id: kitchenId }, select: { name: true, inviteCode: true, inviteExpiresAt: true, _count: { select: { members: true } } } });
+    reply.header('cache-control', 'no-store');
+    return ok({ kitchenId, kitchenName: after.name, memberCount: after._count.members, inviteCode: after.inviteCode, expiresAt: after.inviteExpiresAt });
+  });
+
+  /** v6 重置邀请码：旧码即刻失效（预览与加入都报失效），返回新码与新的 7 天期限 */
+  app.post('/kitchen/invite/rotate', { preHandler: requireAuth }, async (req, reply) => {
+    const kitchenId = req.auth!.kitchenId;
+    const updated = await opts.prisma.kitchen.update({
+      where: { id: kitchenId },
+      data: freshInvite(),
+      select: { name: true, inviteCode: true, inviteExpiresAt: true, _count: { select: { members: true } } },
+    });
+    reply.header('cache-control', 'no-store');
+    return ok({ kitchenId, kitchenName: updated.name, memberCount: updated._count.members, inviteCode: updated.inviteCode, expiresAt: updated.inviteExpiresAt });
   });
 
   /** 成员列表（供大厨分配支付方式） */

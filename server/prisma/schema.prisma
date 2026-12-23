@@ -14,7 +14,8 @@ datasource db {
 model Kitchen {
   id                String               @id @default(cuid())
   name              String
-  inviteCode        String?              @unique // 预留二期裂变
+  inviteCode        String?              @unique // 家庭邀请码（16 位 URL 安全随机串，v6）
+  inviteExpiresAt   DateTime?            // 邀请码过期时间；为空或已过期 = 邀请码不可用
   isDefault         Boolean              @default(false)
   chefStatus        String               @default("OPEN") // OPEN | TIRED_QUICK_ONLY | STRIKE_SWAP
   chefStatusNote    String?
@@ -64,6 +65,7 @@ model KitchenMember {
   coinBalance         Int      @default(0)
   allowedPaymentTypes String   // JSON 数组，默认 ["COIN","HUG","KISS","SLEEP"]（应用层写入）
   joinedAt            DateTime @default(now())
+  lastActiveAt        DateTime? // 最近一次进入/切换到该厨房；wxLogin 冷启动按它倒序取最新活跃家庭（v6）。可空：迁移前加入的老成员为 NULL，排在有活跃时间的记录之后、再按 joinedAt 兜底
 
   kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
