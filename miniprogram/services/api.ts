@@ -267,6 +267,9 @@ export const api = {
   updateOrderStatus: (id: string, status: string) =>
     request<{ order: Order }>(`/orders/${id}/status`, { method: 'PATCH', data: { status } }),
   kitchenStatus: () => request<{ id: string; name: string; chefStatus: string; chefStatusNote: string | null }>('/kitchen/status'),
+  // ---------- v6：家庭邀请码（大厨、食客都能取；没有或过期时后端懒生成 7 天有效的码） ----------
+  kitchenInvite: () => request<KitchenInviteInfo>('/kitchen/invite'),
+  rotateKitchenInvite: () => request<KitchenInviteInfo>('/kitchen/invite/rotate', { method: 'POST' }),
   // ---------- 菜单 / 分类 / 菜品 / 原材料 ----------
   menuWithInactive: () => request<Menu>('/menu?includeInactive=true'),
   deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
@@ -363,21 +366,40 @@ export interface Inventory {
 }
 
 /** 带 Authorization 头的 join（预登录态 token 走 header） */
-export async function joinWithPreToken(preToken: string, passcode: string, role: Role) {
-  const header: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${preToken}` };
+export function joinWithPreToken(preToken: string, passcode: string, role: Role) {
+  return postWithToken<{ token: string; kitchenId: string; currentRole: Role; user: { id: string } }>('/auth/join', preToken, { passcode, role });
+}
+
+/** v6 入驻三件套共用的请求体：预登录态 / 正式 token 都走 Authorization 头；不弹统一 Toast，由入驻页自己说人话 */
+export interface JoinedByInvite extends JoinedResult { alreadyMember: boolean }
+type JoinedResult = { token: string; kitchenId: string; currentRole: Role; user: { id: string } };
+async function postWithToken<T extends JoinedResult>(path: string, token: string, data: Record<string, unknown>): Promise<T> {
+  const header: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
   const res = await new Promise<WechatMiniprogram.RequestSuccessCallbackResult>((resolve, reject) =>
-    wx.request({
-      url: `${getBaseUrl()}/auth/join`,
-      method: 'POST',
-      data: { passcode, role },
-      header,
-      success: resolve,
-      fail: reject,
-    }),
-    );
-  const body = res.data as { ok?: boolean; data?: { token: string; kitchenId: string; currentRole: Role; user: { id: string } }; error?: ApiErrorPayload };
+    wx.request({ url: `${getBaseUrl()}${path}`, method: 'POST', data, header, success: resolve, fail: reject }),
+  );
+  const body = res.data as { ok?: boolean; data?: T; error?: ApiErrorPayload };
   if (res.statusCode === 200 && body?.ok && body.data?.token) return body.data;
-  throw new ApiError(res.statusCode, body?.error ?? { code: 'HTTP_ERROR', message: `入驻失败（${res.statusCode}）` });
+  const payload = body?.error ?? { code: 'HTTP_ERROR', message: `入驻失败（${res.statusCode}）` };
+  throw new ApiError(res.statusCode, payload);
+}
+
+/** v6 家庭邀请码（GET /kitchen/invite 与 POST /kitchen/invite/rotate 同结构） */
+export interface KitchenInviteInfo { kitchenId: string; kitchenName: string; memberCount: number; inviteCode: string; expiresAt: string }
+/** v6 邀请卡片预览：无效时只有原因，零家庭 / 成员信息 */
+export type InvitePreview = { valid: true; kitchenId: string; kitchenName: string; expiresAt: string } | { valid: false; reason: string };
+
+/** v6 一键创建我的家庭（后端默认名「私家小馆」并预装 6 道示例菜） */
+export function createKitchenWithToken(token: string, role: Role) {
+  return postWithToken<JoinedResult>('/auth/create-kitchen', token, { role });
+}
+/** v6 邀请卡片预览（公开接口，不带 token） */
+export function invitePreview(code: string) {
+  return request<InvitePreview>(`/auth/invite-preview?code=${encodeURIComponent(code)}`, { auth: false, silent: true, noReenter: true });
+}
+/** v6 凭邀请码加入家庭 */
+export function joinByInviteWithToken(token: string, inviteCode: string, role: Role) {
+  return postWithToken<JoinedByInvite>('/auth/join-by-invite', token, { inviteCode, role });
 }
 
 

@@ -1,20 +1,69 @@
 <view class="wrap">
   <view wx:if="{{checking}}" class="muted checking">正在进馆…</view>
-  <view class="hero">
-    <image class="logo" src="/assets/brand-logo.svg" mode="aspectFit" />
-    <view class="title">私家小馆</view>
-    <view class="muted">输入家庭口令，选好今天的身份，开饭。</view>
-  </view>
-
-  <view class="card">
-    <view class="label">家庭口令</view>
-    <input class="input" password type="text" placeholder="问掌勺的人要" value="{{passcode}}" bindinput="onPasscode" />
-    <view class="label">今天的身份</view>
-    <view class="roles">
-      <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客</view>
-      <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨</view>
+  <block wx:else>
+    <view class="hero">
+      <image class="logo" src="/assets/brand-logo.svg" mode="aspectFit" />
+      <view class="title">私家小馆</view>
+      <view class="muted">选好今天的身份，开饭。</view>
     </view>
-    <button class="btn" loading="{{loading}}" disabled="{{loading || checking}}" bindtap="onJoin">进馆</button>
-    <view wx:if="{{error}}" class="error">{{error}}</view>
-  </view>
+
+    <!-- 场景 A：收到家庭邀请（有效） -->
+    <view wx:if="{{mode === 'invite'}}" class="card invite-card">
+      <view class="invite-eyebrow">收到家庭邀请</view>
+      <view class="invite-title">邀请你加入「{{inviteKitchenName}}」</view>
+      <view wx:if="{{currentKitchenId}}" class="switch-note">你当前在「{{currentKitchenName}}」，接受邀请后将切换到「{{inviteKitchenName}}」</view>
+      <view class="label">以哪个身份加入</view>
+      <view class="roles">
+        <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客</view>
+        <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨</view>
+      </view>
+      <button class="btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onAcceptInvite">{{submitting ? '加入中…' : currentKitchenId ? '切换并加入这个家' : '接受邀请 · 进馆'}}</button>
+      <button wx:if="{{currentKitchenId}}" class="btn btn-ghost gap-top" disabled="{{submitting}}" bindtap="onStayCurrent">留在现在的家</button>
+      <view wx:else class="link" bindtap="onBackToChoose">先不加入，返回重选</view>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+    </view>
+
+    <!-- 场景 A：邀请已失效 / 已重置 -->
+    <view wx:elif="{{mode === 'inviteInvalid'}}" class="card invite-card">
+      <view class="invite-eyebrow">收到家庭邀请</view>
+      <view class="invite-title">这个邀请已失效或已重置</view>
+      <view class="muted">请让家人重新发一张邀请卡片给你</view>
+      <button class="btn gap-top" bindtap="onBackToChoose">返回重新选择</button>
+      <view wx:if="{{currentKitchenId}}" class="link" bindtap="onStayCurrent">回到当前小馆 ›</view>
+    </view>
+
+    <!-- 场景 B：冷启动，创建 / 加入 -->
+    <block wx:else>
+      <view class="card">
+        <view class="card-title">创建我的家庭</view>
+        <view class="muted card-sub">开启专属家庭厨房，自动预装 6 道家常示例菜谱，之后随时微信邀请家人加入</view>
+        <view class="label">我的身份</view>
+        <view class="roles">
+          <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨 · 我来做</view>
+          <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客 · 我来点</view>
+        </view>
+        <button class="btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onCreateKitchen">{{submitting ? '创建中…' : '一键创建并进馆'}}</button>
+        <view wx:if="{{error}}" class="error">{{error}}</view>
+      </view>
+
+      <view class="card">
+        <view class="card-title">加入家人的家庭</view>
+        <view class="step"><text class="step-n">1</text><text>让已建家的家人在「我的」或「小馆设置」点「微信邀请家人加入」</text></view>
+        <view class="step"><text class="step-n">2</text><text>在微信聊天里点开邀请卡片，即可一键加入</text></view>
+      </view>
+
+      <view class="fold" bindtap="onTogglePasscode">已有家庭口令？用口令进馆 {{passcodeOpen ? '▲' : '▼'}}</view>
+      <view wx:if="{{passcodeOpen}}" class="card">
+        <view class="label">家庭口令</view>
+        <input class="input" password type="text" placeholder="问掌勺的人要" value="{{passcode}}" bindinput="onPasscode" />
+        <view class="label">今天的身份</view>
+        <view class="roles">
+          <view class="role {{role === 'DINER' ? 'on' : ''}}" data-role="DINER" bindtap="onPickRole">食客</view>
+          <view class="role {{role === 'CHEF' ? 'on' : ''}}" data-role="CHEF" bindtap="onPickRole">大厨</view>
+        </view>
+        <button class="btn" loading="{{loading}}" disabled="{{loading}}" bindtap="onJoin">口令进馆</button>
+        <view wx:if="{{error}}" class="error">{{error}}</view>
+      </view>
+    </block>
+  </block>
 </view>

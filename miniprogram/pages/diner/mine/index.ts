@@ -64,7 +64,7 @@ function toSummaryRows(summary: Record<string, number>): SummaryRow[] {
   return summaryRows(summary).map((r) => ({ ...r, emoji: PAYMENT_EMOJI[r.key] ?? '', label: PAYMENT_LABEL[r.key] ?? r.key }));
 }
 
-/** 食客端「我的」：金币余额 / 一键领币 / 金币流水 / 我的心意（严格只读，没有任何收下按钮）/ 切换大厨视角。 */
+/** 食客端「我的」：金币余额 / 一键领币 / 金币流水 / 我的心意（严格只读，没有任何收下按钮）/ 微信邀请家人 / 切换大厨视角。 */
 Page({
   data: {
     me: null as Me | null,
@@ -79,6 +79,9 @@ Page({
     summaryRows: [] as SummaryRow[],
     pendingTotal: 0,
     loading: true,
+    // v6：微信邀请家人（邀请码静默预热，拿不到就先禁用邀请按钮）
+    inviteCode: '',
+    inviteKitchenName: '',
   },
   onShow() {
     // 原生 Tab 页：每次显示都同步自定义 TabBar 的角色 / 高亮
@@ -90,9 +93,12 @@ Page({
   },
   async refresh() {
     try {
-      const [me, daily, ledger, bills] = await Promise.all([api.me(), v104.dailyCoinStatus(), v104.coinLedger(), v104.bills('payable')]);
+      const [me, daily, ledger, bills, invite] = await Promise.all([api.me(), v104.dailyCoinStatus(), v104.coinLedger(), v104.bills('payable'), api.kitchenInvite().catch(() => null)]);
       const rows = toSummaryRows(bills.pendingSummary);
       this.setData({
+        // 刷新失败也清空旧码：不让分享按钮发出失效或错家庭的邀请
+        inviteCode: invite?.inviteCode ?? '',
+        inviteKitchenName: invite?.kitchenName ?? '',
         me,
         roleText: me.currentRole === 'CHEF' ? '大厨视角' : '食客视角',
         coinBalance: me.coinBalance,
@@ -136,6 +142,15 @@ Page({
   // ---------- 奖励商店 ----------
   onGoRewards() {
     wx.navigateTo({ url: '/pages/diner/rewards/index' });
+  },
+
+  // ---------- v6：微信邀请家人 ----------
+  /** 与大厨「小馆设置」同一张卡片：标题与路径固定，path 带邀请码 */
+  onShareAppMessage() {
+    return {
+      title: '邀请你加入「' + (this.data.inviteKitchenName || '私家小馆') + '」，今天吃什么由你点',
+      path: this.data.inviteCode ? '/pages/onboarding/index?invite=' + encodeURIComponent(this.data.inviteCode) : '/pages/onboarding/index',
+    };
   },
 
   // ---------- 今日我来掌勺 ----------

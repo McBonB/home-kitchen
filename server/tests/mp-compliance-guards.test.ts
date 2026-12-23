@@ -3,6 +3,7 @@
  *  1. 真跑 scripts/check-mp-compliance.mjs，10 项门禁必须退出 0（CI 里删页面 / 漏闭合 / 残留 Emoji 都会被这里拦）。
  *  2. mp-23 回归：仓库页用 <ingredient-badge> 画图标、订单详情 onShow 自动拉详情不卡「加载中」、fmtBillRemark 英文枚举转中文。
  *  3. 保留页面的关键行为没被合规改造误伤：厨房一键上架 / 下架、我的页切大厨按钮只有 1 个且没有改昵称弹窗、登录页没有接口地址框。
+ *  4. v6：分享白名单只在两页（沙箱负向）；入驻页「创建 / 邀请」双路径；大厨设置与食客我的的邀请卡片与重置防连点。
  * 页面用变量路径动态 import（TS 不跟进类型，避免把 miniprogram/ 拉进 server 的 tsc 范围）。
  */
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,27 +12,42 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const calls = { menuWithInactive: vi.fn(), deactivateDish: vi.fn(), updateDish: vi.fn(), switchRole: vi.fn(), switchToChef: vi.fn(), chefViewV2: vi.fn() };
+const calls = {
+  menuWithInactive: vi.fn(), deactivateDish: vi.fn(), updateDish: vi.fn(), switchRole: vi.fn(), switchToChef: vi.fn(), chefViewV2: vi.fn(),
+  // v6
+  request: vi.fn(), silentRelogin: vi.fn(), getToken: vi.fn(), wxLogin: vi.fn(), invitePreview: vi.fn(), joinByInviteWithToken: vi.fn(), createKitchenWithToken: vi.fn(),
+  joinWithPreToken: vi.fn(), kitchenInvite: vi.fn(), rotateKitchenInvite: vi.fn(), kitchenMembers: vi.fn(), dailyCoinStatus: vi.fn(), coinLedger: vi.fn(), bills: vi.fn(),
+};
+const spies = { setRole: vi.fn(), setToken: vi.fn(), goRoleHome: vi.fn() };
 vi.mock('../../miniprogram/services/api', () => ({
-  ApiError: class ApiError extends Error {},
-  api: { menuWithInactive: calls.menuWithInactive, deactivateDish: calls.deactivateDish, updateDish: calls.updateDish, switchRole: calls.switchRole },
-  v104: { switchToChef: calls.switchToChef },
-  v2: { chefViewV2: calls.chefViewV2 },
+  ApiError: class ApiError extends Error { status = 0; code = 'UNKNOWN'; },
+  api: {
+    menuWithInactive: calls.menuWithInactive, deactivateDish: calls.deactivateDish, updateDish: calls.updateDish, switchRole: calls.switchRole,
+    wxLogin: calls.wxLogin, me: calls.request, kitchenInvite: calls.kitchenInvite, rotateKitchenInvite: calls.rotateKitchenInvite,
+  },
+  v104: { switchToChef: calls.switchToChef, kitchenMembers: calls.kitchenMembers, dailyCoinStatus: calls.dailyCoinStatus, coinLedger: calls.coinLedger, bills: calls.bills },
+  v2: { chefViewV2: calls.chefViewV2, kitchenStatusV2: async () => ({ rescueDiscountMode: 'OFF', expiryDigestHour: 9 }) },
+  request: calls.request, silentRelogin: calls.silentRelogin, getToken: calls.getToken, getRole: () => 'DINER',
+  invitePreview: calls.invitePreview, joinByInviteWithToken: calls.joinByInviteWithToken, createKitchenWithToken: calls.createKitchenWithToken, joinWithPreToken: calls.joinWithPreToken,
   resolveMediaUrl: (u: string | null) => (u ? `https://xiaofan.store/api/v1/media/${u}` : ''),
   ORDER_STATUS_LABEL: { PENDING: '待接单', COOKING: '烹饪中', SERVED: '已开饭', CANCELLED: '已取消' },
   PAYMENT_LABEL: { COIN: '金币', HUG: '拥抱', KISS: '亲吻', SLEEP: '哄睡' },
-  setRole: vi.fn(),
-  setToken: vi.fn(),
-  goRoleHome: vi.fn(),
+  RESCUE_MODE_LABEL: { DOWNGRADE_ONE: '降一档', FREE: '免单', OFF: '关闭' },
+  isRole: (v: string) => v === 'CHEF' || v === 'DINER',
+  ...spies,
 }));
 
 const MP = (p: string) => resolve(__dirname, '../../miniprogram', p);
 let pageOptions: any;
 let showToast: ReturnType<typeof vi.fn>;
+let showModal: ReturnType<typeof vi.fn>;
+let wxLogin: ReturnType<typeof vi.fn>;
 
 function installWx() {
   showToast = vi.fn();
-  (globalThis as any).wx = { showToast, navigateTo: vi.fn(), getStorageSync: () => undefined, setNavigationBarTitle: vi.fn() };
+  showModal = vi.fn();
+  wxLogin = vi.fn((o: any) => o.success({ code: 'wx-code' }));
+  (globalThis as any).wx = { showToast, navigateTo: vi.fn(), getStorageSync: () => undefined, setNavigationBarTitle: vi.fn(), showModal, login: wxLogin, switchTab: vi.fn(), reLaunch: vi.fn() };
   (globalThis as any).Page = (opts: any) => { pageOptions = opts; };
 }
 async function loadPage(rel: string) {
@@ -48,7 +64,16 @@ async function loadPage(rel: string) {
   return page;
 }
 
-beforeEach(() => { vi.resetModules(); installWx(); vi.clearAllMocks(); });
+beforeEach(() => {
+  vi.resetModules(); installWx(); vi.clearAllMocks();
+  // v6 页面的缺省环境：没登录态、没加入过任何家庭
+  calls.getToken.mockReturnValue('');
+  calls.silentRelogin.mockResolvedValue(false);
+});
+const meOf = (kitchenId: string, kitchenName: string, currentRole = 'DINER') => ({ user: { id: 'u1', nickname: null, avatarUrl: null }, kitchen: { id: kitchenId, name: kitchenName, chefStatus: 'OPEN', chefStatusNote: null }, currentRole, coinBalance: 0, allowedPaymentTypes: [] });
+const joined = (token: string, kitchenId: string, currentRole: string, alreadyMember = false) => ({ token, kitchenId, currentRole, alreadyMember, user: { id: 'u1' } });
+/** 让 async 页面方法跑完（等状态，不等时间） */
+async function settle(fn: () => unknown) { let done = false; void Promise.resolve(fn()).finally(() => { done = true; }); for (let i = 0; i < 50 && !done; i++) await Promise.resolve(); }
 afterEach(() => { vi.useRealTimers(); });
 
 describe('mp-21 合规门禁', () => {
@@ -72,6 +97,7 @@ describe('mp-21 合规门禁负向守卫（隔离沙箱）', () => {
     media: '✗ 0 处媒体采集 / 上传 API',
     input: '✗ <input> 只允许独立 password 属性',
     route: '✗ 路由完整：app.json pages / tabBar.list / usingComponents',
+    share: '✗ 0 处图片分享 / 转发',
   };
   function runGate() {
     const r = spawnSync(process.execPath, [resolve(box, 'scripts/check-mp-compliance.mjs')], { encoding: 'utf8', cwd: box });
@@ -106,6 +132,31 @@ describe('mp-21 合规门禁负向守卫（隔离沙箱）', () => {
       expect(status, `${tag}\n${out}`).toBe(1);
       expectOnly(out, ITEM.input, tag.slice(0, 20));
     }
+  });
+
+  it('F2-share：非白名单页写 onShareAppMessage / open-type="share"，或白名单页写 showShareImageMenu / onShareTimeline / saveImageToPhotosAlbum，都被第 2 项拦住', () => {
+    const cases: Array<[string, string]> = [
+      ['miniprogram/pages/chef/bills/index.ts', '\nPage({ onShareAppMessage() { return {}; } });\n'],
+      ['miniprogram/pages/chef/kitchen/index.wxml', '\n<button class="btn" open-type="share">分享</button>\n'],
+      ['miniprogram/pages/onboarding/index.wxml', '\n<button class="btn" open-type=\'share\'>分享</button>\n'],
+      ['miniprogram/pages/chef/settings/index.ts', '\nwx.showShareImageMenu({ path: "a.png" });\n'],
+      ['miniprogram/pages/chef/settings/index.ts', '\nwx.saveImageToPhotosAlbum({ filePath: "a.png" });\n'],
+      ['miniprogram/pages/diner/mine/index.ts', '\nPage({ onShareTimeline() { return {}; } });\n'],
+      ['miniprogram/services/api.ts', '\nexport const onShareAppMessage = () => ({});\n'],
+    ];
+    for (const [rel, inject] of cases) {
+      const f = resolve(box, rel);
+      const original = readFileSync(f, 'utf8');
+      writeFileSync(f, `${original}${inject}`);
+      const { status, out } = runGate();
+      writeFileSync(f, original); // 立刻还原，下一条反例不叠加
+      expect(status, `${rel}${inject}\n${out}`).toBe(1);
+      expectOnly(out, ITEM.share, rel);
+    }
+    // 全部撤掉后沙箱回到 10/10
+    const { status, out } = runGate();
+    expect(out).toContain('10/10 项全部通过');
+    expect(status).toBe(0);
   });
 
   it('F2：新增 miniprogram/utils/leak.js 写 wx.uploadFile 被第 1 项拦住（.js 也要扫）', () => {
@@ -352,5 +403,354 @@ describe('mp-21 保留页面关键行为', () => {
     const inputs = wxml.match(/<input\b[^>]*>/g) ?? [];
     expect(inputs.length).toBeGreaterThan(0);
     for (const tag of inputs) expect(tag).toMatch(/\bpassword\b/);
+  });
+});
+
+describe('v6 入驻页：一键创建 / 邀请卡片双路径（mp-compliance-guards.test.ts）', () => {
+  it('冷启动新用户：看「创建 / 加入」两张卡、默认大厨；一键创建走 wx-login 预登录态 → create-kitchen → 进馆，防连点', async () => {
+    calls.wxLogin.mockResolvedValue({ joined: false, preToken: 'pre1', user: { id: 'u1', nickname: null } });
+    let release!: (v: unknown) => void;
+    calls.createKitchenWithToken.mockImplementation(() => new Promise((r) => { release = r; }));
+    const page = await loadPage('pages/onboarding/index');
+    expect(page.data.checking).toBe(true);
+    await page.onLoad({});
+    expect(page.data).toMatchObject({ checking: false, mode: 'choose', role: 'CHEF', passcodeOpen: false });
+    expect(calls.silentRelogin).toHaveBeenCalledTimes(1);
+    expect(spies.goRoleHome).not.toHaveBeenCalled();
+    const p = page.onCreateKitchen();
+    const again = page.onCreateKitchen();
+    for (let i = 0; i < 20; i++) await Promise.resolve(); // 等到「预登录 → 创建请求在途」
+    expect(page.data.submitting).toBe(true);
+    expect(calls.createKitchenWithToken).toHaveBeenCalledTimes(1); // 第二下被防连点吃掉
+    expect(calls.createKitchenWithToken).toHaveBeenCalledWith('pre1', 'CHEF'); // 不传自定义名，后端默认「私家小馆」
+    expect(spies.goRoleHome).not.toHaveBeenCalled(); // 回包前不跳页
+    release(joined('tk-new', 'k-new', 'CHEF'));
+    await Promise.all([p, again]);
+    expect(spies.setToken).toHaveBeenCalledWith('tk-new');
+    expect(spies.setRole).toHaveBeenCalledWith('CHEF');
+    expect(spies.goRoleHome).toHaveBeenCalledWith('CHEF');
+    expect(page.data.submitting).toBe(false);
+    expect(page.data.error).toBe('');
+    // 选食客再创建：以食客身份建家
+    page.onPickRole({ currentTarget: { dataset: { role: 'DINER' } } } as never);
+    expect(page.data.role).toBe('DINER');
+  });
+
+  it('冷启动老用户：有 token 且 /auth/me 有效 → 不停在入驻页，直接按当前角色进主页', async () => {
+    calls.getToken.mockReturnValue('tok-old');
+    calls.request.mockResolvedValue(meOf('k-old', '老窝', 'CHEF'));
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({});
+    expect(page.data.checking).toBe(false);
+    expect(spies.goRoleHome).toHaveBeenCalledWith('CHEF');
+    expect(spies.setRole).toHaveBeenCalledWith('CHEF');
+    expect(calls.invitePreview).not.toHaveBeenCalled();
+  });
+
+  it('带邀请码进入（新用户）：识别身份与预览并发；默认食客；接受邀请 → join-by-invite → setToken / setRole / 进馆', async () => {
+    calls.wxLogin.mockResolvedValue({ joined: false, preToken: 'pre2', user: { id: 'u1', nickname: null } });
+    calls.invitePreview.mockResolvedValue({ valid: true, kitchenId: 'k-inv', kitchenName: '爸妈的家', expiresAt: '2026-12-30T00:00:00.000Z' });
+    calls.joinByInviteWithToken.mockResolvedValue(joined('tk-inv', 'k-inv', 'DINER'));
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({ invite: 'AbC_-123' });
+    expect(calls.invitePreview).toHaveBeenCalledWith('AbC_-123');
+    expect(page.data).toMatchObject({ checking: false, mode: 'invite', inviteCode: 'AbC_-123', inviteKitchenName: '爸妈的家', role: 'DINER', currentKitchenId: '', currentKitchenName: '' });
+    expect(spies.goRoleHome).not.toHaveBeenCalled(); // 不静默跳过
+    await page.onAcceptInvite();
+    expect(wxLogin).toHaveBeenCalledTimes(1);
+    expect(calls.wxLogin).toHaveBeenCalledWith('wx-code');
+    expect(calls.joinByInviteWithToken).toHaveBeenCalledWith('pre2', 'AbC_-123', 'DINER');
+    expect(spies.setToken).toHaveBeenCalledWith('tk-inv');
+    expect(spies.setRole).toHaveBeenCalledWith('DINER');
+    expect(spies.goRoleHome).toHaveBeenCalledWith('DINER');
+    expect(page.data.submitting).toBe(false);
+  });
+
+  it('带邀请码进入（已在别的家）：绝不被静默踢走，停在邀请卡并提示将切换；「留在现在的家」回原家；「切换并加入」用现有 token', async () => {
+    calls.getToken.mockReturnValue('tok-old');
+    calls.request.mockResolvedValue(meOf('k-old', '老窝', 'CHEF'));
+    calls.invitePreview.mockResolvedValue({ valid: true, kitchenId: 'k-inv', kitchenName: '爸妈的家', expiresAt: '' });
+    calls.joinByInviteWithToken.mockResolvedValue(joined('tk-inv', 'k-inv', 'DINER'));
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({ invite: 'CODE2' });
+    expect(page.data).toMatchObject({ mode: 'invite', currentKitchenId: 'k-old', currentKitchenName: '老窝', inviteKitchenName: '爸妈的家' });
+    expect(spies.goRoleHome).not.toHaveBeenCalled();
+    expect(wxLogin).not.toHaveBeenCalled(); // 已有登录态，不再 wx.login
+    page.onStayCurrent();
+    expect(spies.goRoleHome).toHaveBeenCalledWith('CHEF');
+    page.onPickRole({ currentTarget: { dataset: { role: 'CHEF' } } } as never);
+    const p = page.onAcceptInvite();
+    const again = page.onAcceptInvite();
+    await Promise.all([p, again]);
+    expect(calls.joinByInviteWithToken).toHaveBeenCalledTimes(1); // 防连点
+    expect(calls.joinByInviteWithToken).toHaveBeenCalledWith('tok-old', 'CODE2', 'CHEF');
+    expect(spies.goRoleHome).toHaveBeenLastCalledWith('DINER'); // join-by-invite 回什么角色就进什么视角
+  });
+
+  it('邀请的就是当前这个家：Toast「你已经在这个家里啦」并直接进馆，不出现邀请卡', async () => {
+    calls.getToken.mockReturnValue('tok-old');
+    calls.request.mockResolvedValue(meOf('k-same', '老窝', 'CHEF'));
+    calls.invitePreview.mockResolvedValue({ valid: true, kitchenId: 'k-same', kitchenName: '老窝', expiresAt: '' });
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({ invite: 'SAME' });
+    expect(showToast).toHaveBeenCalledWith({ title: '你已经在这个家里啦', icon: 'none' });
+    expect(spies.goRoleHome).toHaveBeenCalledWith('CHEF');
+    expect(page.data.mode).toBe('choose');
+    expect(calls.joinByInviteWithToken).not.toHaveBeenCalled();
+  });
+
+  it('邀请失效 / 预览接口打不通：温和失效卡；「返回重新选择」清掉邀请态；已有家庭时「回到当前小馆」可回', async () => {
+    calls.getToken.mockReturnValue('tok-old');
+    calls.request.mockResolvedValue(meOf('k-old', '老窝', 'CHEF'));
+    calls.invitePreview.mockResolvedValueOnce({ valid: false, reason: 'EXPIRED_OR_INVALID' }).mockRejectedValueOnce(new Error('net'));
+    let round = 0;
+    for (const invite of ['OLD', 'BAD%']) {
+      const before = spies.goRoleHome.mock.calls.length;
+      const page = await loadPage('pages/onboarding/index');
+      await page.onLoad({ invite });
+      expect(page.data).toMatchObject({ checking: false, mode: 'inviteInvalid', currentKitchenId: 'k-old', currentRole: 'CHEF', inviteCode: invite });
+      expect(spies.goRoleHome.mock.calls.length).toBe(before); // 停在失效卡，不跳页
+      page.onStayCurrent();
+      expect(spies.goRoleHome.mock.calls.length).toBe(before + 1);
+      expect(spies.goRoleHome).toHaveBeenLastCalledWith('CHEF'); // 按刚识别到的身份回，不读本机旧缓存
+      round++;
+    }
+    expect(round).toBe(2);
+    expect(calls.invitePreview).toHaveBeenCalledTimes(2); // 两轮各预览 1 次（失效 / 打不通）
+    const wxml = readFileSync(MP('pages/onboarding/index.wxml'), 'utf8');
+    expect(wxml).toContain('这个邀请已失效或已重置');
+    expect(wxml).toContain('请让家人重新发一张邀请卡片给你');
+    expect(wxml).toContain('返回重新选择');
+    calls.getToken.mockReturnValue('');
+    calls.request.mockReset();
+    const fresh = await loadPage('pages/onboarding/index');
+    calls.invitePreview.mockResolvedValue({ valid: false, reason: 'EXPIRED_OR_INVALID' });
+    await fresh.onLoad({ invite: 'OLD' });
+    expect(fresh.data.mode).toBe('inviteInvalid');
+    expect(calls.request).not.toHaveBeenCalled(); // 无 token 且静默重登没换到登录态：不发 /auth/me
+    expect(calls.invitePreview).toHaveBeenCalledTimes(3);
+    fresh.onBackToChoose();
+    expect(fresh.data).toMatchObject({ mode: 'choose', inviteCode: '', inviteKitchenName: '', role: 'CHEF' });
+  });
+
+  it('坏转义的邀请码不抛不丢：decodeURIComponent 失败按原样交后端判；空 / 非字符串 invite 走冷启动', async () => {
+    const onboarding = '../../miniprogram/pages/onboarding/index'; // 变量路径：server 的 tsc 不跟进小程序类型
+    const { decodeInvite } = await import(onboarding);
+    expect(decodeInvite('%E0%A4%A')).toBe('%E0%A4%A');
+    expect(decodeInvite('ABC%20')).toBe('ABC');
+    expect(decodeInvite('  ABC  ')).toBe('ABC');
+    expect(decodeInvite('')).toBe('');
+    expect(decodeInvite(undefined)).toBe('');
+    expect(decodeInvite(null)).toBe('');
+    calls.invitePreview.mockResolvedValue({ valid: false, reason: 'EXPIRED_OR_INVALID' });
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({ invite: '%E0%A4%A' });
+    expect(calls.invitePreview).toHaveBeenCalledWith('%E0%A4%A');
+    calls.invitePreview.mockClear();
+    await page.onLoad({ invite: '   ' });
+    expect(calls.invitePreview).not.toHaveBeenCalled();
+    expect(page.data.mode).toBe('choose');
+  });
+
+  it('点「接受邀请」时码已被重置：再问一次预览，确实失效才换失效卡；网络不通 / 满 3 个家庭则照实报错、不换卡', async () => {
+    calls.invitePreview.mockResolvedValueOnce({ valid: true, kitchenId: 'k-inv', kitchenName: '爸妈的家', expiresAt: '' });
+    calls.joinByInviteWithToken.mockRejectedValue(new Error('邀请链接已失效或已重置，请让家人重新发一个'));
+    calls.invitePreview.mockResolvedValueOnce({ valid: false, reason: 'EXPIRED_OR_INVALID' });
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({ invite: 'GONE' });
+    await page.onAcceptInvite();
+    expect(page.data).toMatchObject({ mode: 'inviteInvalid', inviteKitchenName: '', submitting: false, error: '' });
+    // 网络不通：预览也打不通 → 不冒充「已失效」
+    calls.invitePreview.mockResolvedValueOnce({ valid: true, kitchenId: 'k-inv', kitchenName: '爸妈的家', expiresAt: '' });
+    calls.invitePreview.mockRejectedValueOnce(new Error('net'));
+    const netPage = await loadPage('pages/onboarding/index');
+    await netPage.onLoad({ invite: 'NET' });
+    calls.joinByInviteWithToken.mockRejectedValueOnce(new Error('网络不给力，稍后再试'));
+    await netPage.onAcceptInvite();
+    expect(netPage.data).toMatchObject({ mode: 'invite', error: '网络不给力，稍后再试', submitting: false });
+    // 预览仍有效（如满 3 个家庭）：后端原话照实显示
+    calls.invitePreview.mockResolvedValue({ valid: true, kitchenId: 'k-inv', kitchenName: '爸妈的家', expiresAt: '' });
+    const capPage = await loadPage('pages/onboarding/index');
+    await capPage.onLoad({ invite: 'CAP' });
+    calls.joinByInviteWithToken.mockRejectedValueOnce(new Error('最多只能创建或加入 3 个家庭'));
+    await capPage.onAcceptInvite();
+    expect(capPage.data).toMatchObject({ mode: 'invite', error: '最多只能创建或加入 3 个家庭' });
+    // 创建失败也照实报错并解锁
+    calls.wxLogin.mockResolvedValue({ joined: false, preToken: 'p', user: { id: 'u1', nickname: null } });
+    calls.createKitchenWithToken.mockRejectedValueOnce(new Error('网络不给力，稍后再试'));
+    capPage.onBackToChoose();
+    await capPage.onCreateKitchen();
+    expect(capPage.data).toMatchObject({ submitting: false, error: '网络不给力，稍后再试' });
+    expect(spies.setToken).not.toHaveBeenCalled();
+  });
+
+  it('口令兜底：默认折叠，展开后口令框仍是独立 password；空口令不发请求；有口令走 joinWithPreToken 进馆', async () => {
+    calls.wxLogin.mockResolvedValue({ joined: false, preToken: 'pre9', user: { id: 'u1', nickname: null } });
+    calls.joinWithPreToken.mockResolvedValue(joined('tk', 'k', 'DINER'));
+    const page = await loadPage('pages/onboarding/index');
+    await page.onLoad({});
+    const wxml = readFileSync(MP('pages/onboarding/index.wxml'), 'utf8');
+    expect(wxml).toContain('已有家庭口令？用口令进馆');
+    expect(page.data.passcodeOpen).toBe(false);
+    page.onTogglePasscode();
+    expect(page.data.passcodeOpen).toBe(true);
+    page.onTogglePasscode();
+    expect(page.data.passcodeOpen).toBe(false);
+    page.onJoin();
+    await settle(() => {});
+    expect(page.data.error).toBe('请输入家庭口令');
+    expect(calls.joinWithPreToken).not.toHaveBeenCalled();
+    page.onPasscode({ detail: { value: '8888' } } as never);
+    expect(page.data).toMatchObject({ passcode: '8888', error: '' });
+    await page.onJoin();
+    expect(calls.joinWithPreToken).toHaveBeenCalledWith('pre9', '8888', 'CHEF'); // 折叠区沿用当前身份（冷启动默认大厨）
+    expect(spies.goRoleHome).toHaveBeenCalledWith('DINER');
+    expect(page.data.loading).toBe(false);
+  });
+
+  it('入驻页 0 自由文本输入、0 分享：全页唯一 <input> 带 password，没有 open-type / onShareAppMessage（门禁第 2 / 5 项兜底）', () => {
+    const wxml = readFileSync(MP('pages/onboarding/index.wxml'), 'utf8');
+    const ts = readFileSync(MP('pages/onboarding/index.ts'), 'utf8');
+    expect(wxml.match(/<input\b[^>]*>/g)).toHaveLength(1);
+    expect(wxml).not.toMatch(/open-type/);
+    expect(ts).not.toMatch(/onShareAppMessage|showShareImageMenu|onShareTimeline/);
+    expect(wxml).toContain('一键创建并进馆');
+    expect(wxml).toContain('创建我的家庭');
+    expect(wxml).toContain('加入家人的家庭');
+  });
+});
+
+describe('v6 双视角微信邀请卡片（大厨小馆设置 / 食客我的）', () => {
+  const invite = (code: string) => ({ kitchenId: 'k-old', kitchenName: '老窝', memberCount: 3, inviteCode: code, expiresAt: '2026-12-30T00:00:00.000Z' });
+  const TITLE = '邀请你加入「老窝」，今天吃什么由你点';
+
+  it('chef/settings：refresh 静默预热邀请码与成员数；onShareAppMessage 返回固定文案 + 带码路径', async () => {
+    calls.kitchenMembers.mockResolvedValue({ items: [{ userId: 'u1', nickname: '小饭', currentRole: 'CHEF', coinBalance: 0, allowedPaymentTypes: ['COIN'] }] });
+    calls.dailyCoinStatus.mockResolvedValue({ allowCoinDebt: false });
+    calls.kitchenInvite.mockResolvedValue(invite('C1'));
+    const page = await loadPage('pages/chef/settings/index');
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data.loading).toBe(false);
+    expect(page.data).toMatchObject({ inviteCode: 'C1', inviteKitchenName: '老窝', inviteMemberCount: 3 });
+    expect(page.onShareAppMessage()).toEqual({ title: TITLE, path: '/pages/onboarding/index?invite=C1' });
+    // 邀请接口失败：本页其他设置照常，邀请按钮禁用、分享退化为普通入驻页
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    const bare = await loadPage('pages/chef/settings/index');
+    bare.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(bare.data).toMatchObject({ loading: false, inviteCode: '', inviteKitchenName: '', inviteMemberCount: 0 });
+    expect(bare.data.members).toHaveLength(1);
+    expect(bare.onShareAppMessage()).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
+    const wxml = readFileSync(MP('pages/chef/settings/index.wxml'), 'utf8');
+    expect(wxml.match(/open-type="share"/g)).toHaveLength(1);
+    expect(wxml).toContain('微信邀请家人加入');
+    expect(wxml).toContain('重置邀请链接');
+  });
+
+  it('chef/settings：onRotateInvite 先二次确认、从第一下起防连点；确认后换新码并 Toast；取消不动旧码', async () => {
+    calls.kitchenMembers.mockResolvedValue({ items: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ allowCoinDebt: false });
+    calls.kitchenInvite.mockResolvedValue(invite('C1'));
+    let release!: (v: unknown) => void;
+    calls.rotateKitchenInvite.mockImplementation(() => new Promise((r) => { release = r; }));
+    const page = await loadPage('pages/chef/settings/index');
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    page.onRotateInvite();
+    page.onRotateInvite(); // 弹窗还开着 / 重置在途：第二下不算
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(showModal.mock.calls[0][0].title).toBe('重置邀请链接');
+    expect(page.data.rotatingInvite).toBe(true);
+    expect(calls.rotateKitchenInvite).not.toHaveBeenCalled(); // 没点「重置」之前不发请求
+    const onConfirm = showModal.mock.calls[0][0].success as (r: { confirm: boolean }) => void;
+    onConfirm({ confirm: true });
+    expect(calls.rotateKitchenInvite).toHaveBeenCalledTimes(1);
+    expect(page.data.rotatingInvite).toBe(true); // 在途仍锁着
+    page.onRotateInvite();
+    expect(showModal).toHaveBeenCalledTimes(1);
+    release(invite('C2'));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data).toMatchObject({ inviteCode: 'C2', inviteKitchenName: '老窝', rotatingInvite: false });
+    expect(showToast).toHaveBeenLastCalledWith({ title: '旧邀请已作废，已生成新邀请', icon: 'none' });
+    expect(page.onShareAppMessage().path).toBe('/pages/onboarding/index?invite=C2');
+    // 取消：不发请求、旧码保留、解锁
+    page.onRotateInvite();
+    (showModal.mock.calls[1][0].success as (r: { confirm: boolean }) => void)({ confirm: false });
+    expect(calls.rotateKitchenInvite).toHaveBeenCalledTimes(1);
+    expect(page.data).toMatchObject({ inviteCode: 'C2', rotatingInvite: false });
+    // 弹窗自己失败（fail 回调）：同样解锁
+    page.onRotateInvite();
+    (showModal.mock.calls[2][0].fail as () => void)();
+    expect(page.data.rotatingInvite).toBe(false);
+    // 重置接口报错：Toast 由 api 层负责，页面解锁
+    calls.rotateKitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    page.onRotateInvite();
+    (showModal.mock.calls[3][0].success as (r: { confirm: boolean }) => void)({ confirm: true });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data.rotatingInvite).toBe(false);
+    expect(page.data.inviteCode).toBe('C2');
+  });
+
+  it('diner/mine：refresh 静默预热邀请码；「邀请家人加入」卡在「今日我来掌勺」上方；onShareAppMessage 与大厨侧同文案同路径', async () => {
+    calls.request.mockResolvedValue({ user: { nickname: '小饭' }, kitchen: { name: '老窝' }, currentRole: 'DINER', coinBalance: 1, allowedPaymentTypes: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ claimDate: '', claimedToday: false, coinBalance: 1, allowCoinDebt: false });
+    calls.coinLedger.mockResolvedValue({ items: [] });
+    calls.bills.mockResolvedValue({ view: 'payable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: null, receiptSummary: null });
+    calls.kitchenInvite.mockResolvedValue(invite('D1'));
+    const page = await loadPage('pages/diner/mine/index');
+    await page.refresh();
+    expect(page.data).toMatchObject({ loading: false, inviteCode: 'D1', inviteKitchenName: '老窝' });
+    expect(page.onShareAppMessage()).toEqual({ title: TITLE, path: '/pages/onboarding/index?invite=D1' });
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    const bare = await loadPage('pages/diner/mine/index');
+    await bare.refresh();
+    expect(bare.data).toMatchObject({ loading: false, inviteCode: '' });
+    expect(bare.onShareAppMessage()).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
+    const wxml = readFileSync(MP('pages/diner/mine/index.wxml'), 'utf8');
+    expect(wxml.match(/open-type="share"/g)).toHaveLength(1);
+    expect(wxml.indexOf('邀请家人加入')).toBeLessThan(wxml.indexOf('onSwitchChef'));
+    expect(wxml.indexOf('邀请家人加入')).toBeGreaterThan(wxml.indexOf('金币流水'));
+    // 两页分享路径写法一致：都 encodeURIComponent 邀请码
+    for (const f of ['pages/chef/settings/index.ts', 'pages/diner/mine/index.ts']) {
+      const ts = readFileSync(MP(f), 'utf8');
+      expect(ts).toContain("'/pages/onboarding/index?invite=' + encodeURIComponent(");
+      expect(ts).toContain("'邀请你加入「' + (this.data.inviteKitchenName || '私家小馆') + '」，今天吃什么由你点'");
+    }
+  });
+
+  it('chef/settings：首次拿到旧码后，再次 refresh 邀请接口失败 → 清空旧码与旧家庭名、分享路径不再带旧码', async () => {
+    calls.kitchenMembers.mockResolvedValue({ items: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ allowCoinDebt: false });
+    calls.kitchenInvite.mockResolvedValueOnce(invite('C1'));
+    const page = await loadPage('pages/chef/settings/index');
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data).toMatchObject({ inviteCode: 'C1', inviteKitchenName: '老窝', inviteMemberCount: 3 });
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    page.onShow();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(page.data).toMatchObject({ loading: false, inviteCode: '', inviteKitchenName: '', inviteMemberCount: 0 });
+    expect(page.data.members).toHaveLength(0);
+    const share = page.onShareAppMessage();
+    expect(share.path).not.toContain('C1');
+    expect(share).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
+  });
+
+  it('diner/mine：首次拿到旧码后，再次 refresh 邀请接口失败 → 清空旧码与旧家庭名、分享路径不再带旧码', async () => {
+    calls.request.mockResolvedValue({ user: { nickname: '小饭' }, kitchen: { name: '老窝' }, currentRole: 'DINER', coinBalance: 1, allowedPaymentTypes: [] });
+    calls.dailyCoinStatus.mockResolvedValue({ claimDate: '', claimedToday: false, coinBalance: 1, allowCoinDebt: false });
+    calls.coinLedger.mockResolvedValue({ items: [] });
+    calls.bills.mockResolvedValue({ view: 'payable', pendingSummary: {}, summary: {}, items: [], convertibleByDiner: null, receiptSummary: null });
+    calls.kitchenInvite.mockResolvedValueOnce(invite('D1'));
+    const page = await loadPage('pages/diner/mine/index');
+    await page.refresh();
+    expect(page.data).toMatchObject({ inviteCode: 'D1', inviteKitchenName: '老窝' });
+    calls.kitchenInvite.mockRejectedValueOnce(new Error('boom'));
+    await page.refresh();
+    expect(page.data).toMatchObject({ inviteCode: '', inviteKitchenName: '', roleText: '食客视角' });
+    const share = page.onShareAppMessage();
+    expect(share.path).not.toContain('D1');
+    expect(share).toEqual({ title: '邀请你加入「私家小馆」，今天吃什么由你点', path: '/pages/onboarding/index' });
   });
 });
