@@ -534,7 +534,8 @@ describe('v6 入驻页：一键创建 / 邀请卡片双路径（mp-compliance-gu
   });
 
   it('坏转义的邀请码不抛不丢：decodeURIComponent 失败按原样交后端判；空 / 非字符串 invite 走冷启动', async () => {
-    const { decodeInvite } = await import('../../miniprogram/pages/onboarding/index');
+    const onboarding = '../../miniprogram/pages/onboarding/index'; // 变量路径：server 的 tsc 不跟进小程序类型
+    const { decodeInvite } = await import(onboarding);
     expect(decodeInvite('%E0%A4%A')).toBe('%E0%A4%A');
     expect(decodeInvite('ABC%20')).toBe('ABC');
     expect(decodeInvite('  ABC  ')).toBe('ABC');
