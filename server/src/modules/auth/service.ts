@@ -79,20 +79,35 @@ export function normalizeRole(raw: string): Role {
   return (ROLES as readonly string[]).includes(raw) ? (raw as Role) : 'DINER';
 }
 
-/** 口令通过后：入驻默认厨房（已入驻则只更新角色），签发 7 天 JWT。 */
+/**
+ * 口令通过后：入驻默认厨房（已入驻则只更新角色，不受上限拦截），签发 7 天 JWT。
+ * 与 createKitchen / joinByInvite 同一道门：按用户加锁 + 事务内先锁用户行，再数上限（3 家庭创建 + 加入合计）。
+ */
 export async function join(prisma: PrismaClient, userId: string, role: Role) {
   const kitchenId = (await ensureDefaultKitchen(prisma)).id;
-  const member = await prisma.kitchenMember.upsert({
-    where: { kitchenId_userId: { kitchenId, userId } },
-    update: { currentRole: role, lastActiveAt: new Date() },
-    create: {
-      kitchenId,
-      userId,
-      currentRole: role,
-      allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES),
-      lastActiveAt: new Date(),
-    },
-  });
+  const currentRole = await withUserMembershipLock(userId, () =>
+    prisma.$transaction(async (tx) => {
+      await lockUserRow(tx, userId);
+      const where = { kitchenId_userId: { kitchenId, userId } };
+      const data = { currentRole: role, lastActiveAt: new Date() };
+      if (await tx.kitchenMember.findUnique({ where })) {
+        const member = await tx.kitchenMember.update({ where, data });
+        return member.currentRole;
+      }
+      await assertUnderKitchenCap(await tx.kitchenMember.count({ where: { userId } }));
+      try {
+        const member = await tx.kitchenMember.create({
+          data: { kitchenId, userId, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), ...data },
+        });
+        return member.currentRole;
+      } catch (e) {
+        // 跨进程极小概率：另一进程刚把同一人加进默认厨房（(kitchenId, userId) 唯一）→ 视作已加入
+        if (!isUniqueViolation(e)) throw e;
+        const member = await tx.kitchenMember.update({ where, data });
+        return member.currentRole;
+      }
+    }),
+  );
   const kitchen = await prisma.kitchen.findUniqueOrThrow({ where: { id: kitchenId }, select: { id: true, name: true } });
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   return {
@@ -100,7 +115,7 @@ export async function join(prisma: PrismaClient, userId: string, role: Role) {
     user: publicUser(user),
     kitchen,
     kitchenId,
-    currentRole: member.currentRole as Role,
+    currentRole: normalizeRole(currentRole),
   };
 }
 
@@ -117,7 +132,7 @@ export function normalizeKitchenName(raw: string | undefined): string {
 
 /**
  * 一键创建家庭（v6）：建独立厨房（非默认）+ 预装 Git 托管的示例菜单 + 把当前用户设为首位成员，同一事务落下。
- * 每人最多 MAX_KITCHENS_PER_USER 个厨房（创建 + 加入合计）。返回结构与 join() 一致。
+ * 每人最多 MAX_KITCHENS_PER_USER 个厨房（创建 + 加入合计，含 join() 入驻默认厨房）。返回结构与 join() 一致。
  */
 export async function createKitchen(prisma: PrismaClient, userId: string, role: Role, rawName?: string) {
   const name = normalizeKitchenName(rawName);

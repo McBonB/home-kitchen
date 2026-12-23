@@ -348,6 +348,43 @@ describe('场景 8：最多 3 个家庭', () => {
   });
 });
 
+  it('满 3 后原 POST /auth/join 口令入驻默认厨房同样报 400、成员数不变；已是默认厨房成员仍可凭口令切角色', async () => {
+    // 已是默认厨房成员 + 2 间自建 = 满 3：口令重进默认厨房只切角色，不被上限拦
+    const member = await defaultMember('v6-cap-join-member', 'DINER');
+    for (const name of ['一', '二']) {
+      const c = await createKitchen(member.token, { name: `口令成员的第${name}间` });
+      expect(c.r.statusCode, c.r.body).toBe(200);
+      member.token = c.d!.token;
+    }
+    expect(await h.prisma.kitchenMember.count({ where: { userId: member.userId } })).toBe(3);
+    const rejoin = await h.call('POST', '/api/v1/auth/join', member.token, { passcode: PASSCODE, role: 'CHEF' });
+    expect(rejoin.statusCode, rejoin.body).toBe(200);
+    expect(rejoin.json().data.currentRole).toBe('CHEF');
+    expect(rejoin.json().data.kitchenId).toBe(member.kitchenId);
+    expect(await h.prisma.kitchenMember.count({ where: { userId: member.userId } })).toBe(3);
+
+    // 3 间全是自建（没进过默认厨房）：口令进不去
+    const u = await wx('v6-cap-join');
+    expect(u.joined).toBe(false);
+    let token = u.preToken!;
+    for (let i = 1; i <= MAX_KITCHENS_PER_USER; i++) {
+      const c = await createKitchen(token, { name: `口令拒绝的第${i}间` });
+      expect(c.r.statusCode, c.r.body).toBe(200);
+      token = c.d!.token;
+    }
+    const denied = await h.call('POST', '/api/v1/auth/join', token, { passcode: PASSCODE, role: 'CHEF' });
+    expectError(denied, 400, 'VALIDATION_ERROR');
+    expect(denied.json().error.message).toBe('最多只能创建或加入 3 个家庭');
+    expect(await h.prisma.kitchenMember.count({ where: { userId: u.user.id } })).toBe(3);
+    const defaultKitchen = await h.prisma.kitchen.findFirstOrThrow({ where: { isDefault: true } });
+    expect(await h.prisma.kitchenMember.count({ where: { kitchenId: defaultKitchen.id, userId: u.user.id } })).toBe(0);
+    // 对照：没满的人照常能凭口令进默认厨房
+    const fresh = await createKitchen(await pre('v6-cap-join-fresh'), { name: '口令放行' });
+    const ok = await h.call('POST', '/api/v1/auth/join', fresh.d!.token, { passcode: PASSCODE, role: 'CHEF' });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json().data.kitchenId).toBe(defaultKitchen.id);
+  });
+
 describe('场景 9：兼容性与隐私底线', () => {
   it('原 POST /auth/join 口令入驻照常，并刷新 lastActiveAt 让冷启动回到默认厨房', async () => {
     const u = await wx('v6-compat');
