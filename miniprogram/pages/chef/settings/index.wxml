@@ -1,5 +1,14 @@
 <view wx:if="{{loading}}" class="empty">加载中…</view>
 <block wx:else>
+  <!-- v6：家庭成员与邀请 -->
+  <view class="card">
+    <view class="title">家庭成员与邀请</view>
+    <view class="muted small">{{inviteKitchenName || '私家小馆'}} · 共 {{inviteMemberCount || members.length}} 位成员</view>
+    <view class="muted small">发微信卡片邀请家人加入，免输口令；7 天内有效，发错群可随时重置</view>
+    <button class="btn gap-top" open-type="share" disabled="{{!inviteCode || rotatingInvite}}">微信邀请家人加入</button>
+    <button class="btn btn-ghost gap-top" disabled="{{rotatingInvite}}" bindtap="onRotateInvite">{{rotatingInvite ? '重置中…' : '重置邀请链接'}}</button>
+  </view>
+
   <!-- 成员支付方式 -->
   <view class="card">
     <view class="title">成员能用什么付</view>

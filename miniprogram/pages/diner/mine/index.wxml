@@ -53,6 +53,12 @@
 </view>
 
 <view class="card row" hover-class="card-hover" bindtap="onGoRewards"><text>奖励商店</text><text class="link">兑换特权券 · 我的卡包 ›</text></view>
+<!-- v6：微信邀请家人加入同一个家 -->
+<view class="card">
+  <view class="title">邀请家人加入</view>
+  <view class="muted small">家人点开微信卡片就能加入同一个家，免输口令</view>
+  <button class="btn btn-ghost gap-top" open-type="share" disabled="{{!inviteCode}}">微信邀请家人加入</button>
+</view>
 <view class="card">
   <button class="btn" disabled="{{switching}}" bindtap="onSwitchChef">{{switching ? '切换中…' : '今日我来掌勺（切换大厨视角）'}}</button>
 </view>

@@ -1,5 +1,5 @@
 import { PAYMENT_TYPES, type PaymentType } from '../../../shared/constants';
-import { v104, v2, PAYMENT_LABEL, RESCUE_MODE_LABEL, type RescueDiscountMode } from '../../../services/api';
+import { api, v104, v2, PAYMENT_LABEL, RESCUE_MODE_LABEL, type RescueDiscountMode } from '../../../services/api';
 
 interface MemberRow {
   userId: string;
@@ -14,10 +14,15 @@ const ROLE_TEXT: Record<string, string> = { CHEF: '大厨', DINER: '食客' };
 const RESCUE_OPTIONS: RescueDiscountMode[] = ['DOWNGRADE_ONE', 'FREE', 'OFF'];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-/** 大厨「小馆设置」：成员可用支付方式分配；金币预支开关；冰箱急救区特惠；每日临期播报时间。 */
+/** 大厨「小馆设置」：家庭成员与微信邀请；成员可用支付方式分配；金币预支开关；冰箱急救区特惠；每日临期播报时间。 */
 Page({
   data: {
     loading: true,
+    // v6：家庭成员与邀请
+    inviteCode: '',
+    inviteKitchenName: '',
+    inviteMemberCount: 0,
+    rotatingInvite: false,
     // 成员支付方式
     members: [] as MemberRow[],
     savingMember: '',
@@ -38,8 +43,10 @@ Page({
   async refresh() {
     this.setData({ loading: true });
     try {
-      const [members, daily, kitchen] = await Promise.all([v104.kitchenMembers(), v104.dailyCoinStatus(), v2.kitchenStatusV2()]);
+      // 邀请码只静默预热（失败不影响本页其他设置；拿不到就先禁用「微信邀请」按钮）
+      const [members, daily, kitchen, invite] = await Promise.all([v104.kitchenMembers(), v104.dailyCoinStatus(), v2.kitchenStatusV2(), api.kitchenInvite().catch(() => null)]);
       this.setData({
+        ...(invite ? { inviteCode: invite.inviteCode, inviteKitchenName: invite.kitchenName, inviteMemberCount: invite.memberCount } : {}),
         members: members.items.map((m) => ({
           userId: m.userId,
           nickname: m.nickname || '小馆成员',
@@ -56,6 +63,41 @@ Page({
       /* handled */
     } finally {
       this.setData({ loading: false });
+    }
+  },
+
+  // ---------- v6：家庭成员与邀请 ----------
+  /** 微信分享邀请卡片：path 带邀请码，家人点开即进入驻页场景 A；没码时退化为普通入驻页 */
+  onShareAppMessage() {
+    return {
+      title: '邀请你加入「' + (this.data.inviteKitchenName || '私家小馆') + '」，今天吃什么由你点',
+      path: this.data.inviteCode ? '/pages/onboarding/index?invite=' + encodeURIComponent(this.data.inviteCode) : '/pages/onboarding/index',
+    };
+  },
+  /** 重置邀请链接：先二次确认；从点第一下起就上锁，防连点把新码再重置掉 */
+  onRotateInvite() {
+    if (this.data.rotatingInvite) return; // 防连点
+    this.setData({ rotatingInvite: true });
+    wx.showModal({
+      title: '重置邀请链接',
+      content: '旧邀请会立刻作废，已发出去的卡片打不开。确定重置吗？',
+      confirmText: '重置',
+      success: (r) => {
+        if (r.confirm) void this.doRotateInvite();
+        else this.setData({ rotatingInvite: false });
+      },
+      fail: () => this.setData({ rotatingInvite: false }),
+    });
+  },
+  async doRotateInvite() {
+    try {
+      const r = await api.rotateKitchenInvite();
+      this.setData({ inviteCode: r.inviteCode, inviteKitchenName: r.kitchenName, inviteMemberCount: r.memberCount });
+      wx.showToast({ title: '旧邀请已作废，已生成新邀请', icon: 'none' });
+    } catch {
+      /* handled */
+    } finally {
+      this.setData({ rotatingInvite: false });
     }
   },
 

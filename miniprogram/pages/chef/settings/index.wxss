@@ -11,3 +11,4 @@
 .type-box { width: 34rpx; height: 34rpx; border-radius: 10rpx; border: 2rpx solid #d6d3d1; background: #fff; color: #fff; font-size: 22rpx; text-align: center; line-height: 34rpx; }
 .type.on .type-box { background: #c2410c; border-color: #c2410c; }
 .sm { font-size: 24rpx; }
+button.btn.gap-top:not([size="mini"]) { margin-top: 16rpx; }
