@@ -4,9 +4,9 @@
       <view class="title">厨房 · 菜单</view>
     </view>
     <view class="actions">
-      <button class="btn-ghost btn sm" size="mini" bindtap="onGoRewards"> 奖励商店</button>
-      <button class="btn sm" size="mini" bindtap="onGoSettings"> 小馆设置</button>
-      <button class="btn-ghost btn sm" size="mini" bindtap="onBackDiner"> 切回食客视角</button>
+      <button class="btn-ghost btn sm" size="mini" bindtap="onGoRewards">奖励商店</button>
+      <button class="btn-ghost btn sm" size="mini" bindtap="onGoSettings">小馆设置</button>
+      <button class="btn-ghost btn sm" size="mini" bindtap="onBackDiner">切回食客</button>
     </view>
   </view>
 
@@ -19,7 +19,7 @@
     <view class="cats">
       <view wx:for="{{categories}}" wx:key="id" class="cat">
         <text class="cat-name">{{item.name}}</text>
-        <text class="muted">{{item.slotLabel}} · {{item.dishCount}} 道</text>
+        <text class="muted">{{item.slotLabel && item.slotLabel !== item.name ? item.slotLabel + ' · ' : ''}}{{item.dishCount}} 道菜</text>
     </view>
     </view>
       </view>

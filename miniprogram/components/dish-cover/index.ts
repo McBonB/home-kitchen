@@ -13,12 +13,22 @@ Component({
     mode: { type: String, value: 'aspectFill' },
   },
   data: { src: '' },
+  lifetimes: {
+    attached() {
+      this.updateSrc();
+    },
+  },
   observers: {
     'coverUrl, slotType'() {
-      this.setData({ src: this.properties.coverUrl ? resolveMediaUrl(this.properties.coverUrl) : getDefaultDishCover(this.properties.slotType) });
+      this.updateSrc();
     },
   },
   methods: {
+    updateSrc() {
+      const raw = (this.properties.coverUrl || '').trim();
+      const valid = raw && raw !== 'null' && raw !== 'undefined' ? raw : '';
+      this.setData({ src: valid ? resolveMediaUrl(valid) : getDefaultDishCover(this.properties.slotType) });
+    },
     onError() {
       const fallback = getDefaultDishCover(this.properties.slotType);
       if (this.data.src !== fallback) this.setData({ src: fallback });

@@ -1,20 +1,27 @@
-<!-- 顶部紧凑营业牌 -->
-<view class="board card">
-  <view class="board-opts">
+<!-- 顶部可折叠营业牌（默认收起，只占一条轻栏，点击展开切换后自动收起） -->
+<view class="board-bar">
+  <view class="board-toggle" bindtap="onToggleBoard">
+    <view class="board-left">
+      <view class="board-dot {{board === 'OPEN' ? 'open' : board === 'TIRED_QUICK_ONLY' ? 'tired' : 'strike'}}"></view>
+      <text class="board-status">{{chefStatusText || '火力全开'}}</text>
+      <text class="muted small" wx:if="{{kitchen}}"> · {{kitchen.name}}</text>
+    </view>
+    <text class="board-arrow">{{boardSaving ? '切换中…' : boardOpen ? '收起 ▲' : '营业牌 ▼'}}</text>
+  </view>
+  <view wx:if="{{boardOpen}}" class="board-opts">
     <view wx:for="{{boardOptions}}" wx:key="key" class="board-opt {{board === item.key ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onBoardPick">
       <text class="mark">{{item.mark}}</text>{{item.label}}
     </view>
   </view>
-  <view class="board-foot">
-    <text class="muted small">今日营业牌 · {{chefStatusText}}<text wx:if="{{kitchen}}"> · {{kitchen.name}}</text></text>
-    <text class="muted small" wx:if="{{boardSaving}}">切换中…</text>
-  </view>
 </view>
 
-<!-- 主工作区：自动锁定当前该干嘛的那一单 -->
-<view wx:if="{{pills.length > 1}}" class="pills">
-  <view wx:for="{{pills}}" wx:key="id" class="pill {{activeId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onSwitchActive">
-    <text class="pill-status">{{item.statusText}}</text>{{item.label}}
+<!-- 主工作区：自动锁定当前该干嘛的那一单（多单时用清爽切换条，无截断横滑胶囊） -->
+<view wx:if="{{pills.length > 1}}" class="multi-bar">
+  <text class="multi-label">进行中 · 第 {{activeIndex + 1}} / {{pills.length}} 单</text>
+  <view class="multi-ops">
+    <view class="multi-step" data-dir="-1" bindtap="onStepActive">‹</view>
+    <view class="multi-step" data-dir="1" bindtap="onStepActive">›</view>
+    <view class="multi-pick" bindtap="onOpenSwitcher">切换订单 ▼</view>
   </view>
 </view>
 
@@ -83,9 +90,11 @@
     <button class="buy-btn" size="mini" disabled="{{!!buyLock}}" data-id="{{item.ingredientId}}" bindtap="onBuyOne">{{item.buying ? '入库中…' : '已采购'}}</button>
   </view>
 
-  <button wx:if="{{buy.length > 1}}" class="btn btn-ghost btn-line" disabled="{{!!buyLock}}" bindtap="onBuyAll">全部已采购（{{buy.length}} 项）</button>
-  <button class="btn btn-ghost btn-line" bindtap="onOpenAdd">＋ 临时加道菜</button>
-  <button class="btn btn-main" disabled="{{advancing}}" bindtap="onStartCooking">{{advancing ? '切换中…' : '买齐了 · 开始做菜'}}</button>
+  <view class="wb-actions">
+    <button wx:if="{{buy.length > 1}}" class="btn btn-ghost btn-line" disabled="{{!!buyLock}}" bindtap="onBuyAll">全部已采购（{{buy.length}} 项）</button>
+    <button class="btn btn-ghost btn-line" bindtap="onOpenAdd">＋ 临时加道菜</button>
+    <button class="btn btn-main" disabled="{{advancing}}" bindtap="onStartCooking">{{advancing ? '切换中…' : '买齐了 · 开始做菜'}}</button>
+  </view>
   <view class="link-line" data-id="{{active.id}}" bindtap="onOpenDetail">完整详情 ›</view>
 </view>
 
@@ -174,15 +183,36 @@
 </view>
 <view class="page-pad"></view>
 
+<!-- 多单切换弹层：竖向完整展示，不截断 -->
+<view wx:if="{{switcherOpen}}" class="mask" bindtap="onCloseSwitcher">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-title">切换当前处理的订单</view>
+    <view class="muted small">共 {{pills.length}} 单进行中，点选要处理的一单</view>
+    <scroll-view scroll-y class="switcher-scroll">
+      <view wx:for="{{pills}}" wx:key="id" class="sw-row {{activeId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onSwitchActive">
+        <view class="sw-head">
+          <text class="tag">{{item.statusText}}</text>
+          <text wx:if="{{activeId === item.id}}" class="sw-cur">当前</text>
+        </view>
+        <view class="sw-dishes">{{item.label}}</view>
+      </view>
+    </scroll-view>
+    <view class="sheet-actions-row sec">
+      <button class="btn btn-ghost btn-sec" bindtap="onCloseSwitcher">关闭</button>
+    </view>
+  </view>
+</view>
+
 <!-- 临时加道菜弹层（0 自由文本：步进器 + 预设口味标签） -->
 <view wx:if="{{addOpen}}" class="mask" bindtap="onAddClose">
   <view class="sheet" catchtap="noop">
     <view class="sheet-title">临时加道菜</view>
     <view class="muted small">家人临时想吃什么，从在售菜品里加，按本单方式记心意。</view>
     <scroll-view scroll-y class="add-scroll">
-      <view wx:if="{{menuDishes.length === 0}}" class="muted pad-box">菜单里暂时没有在售菜品</view>
+      <view wx:if="{{addLoading}}" class="muted pad-box">加载菜单中…</view>
+      <view wx:elif="{{menuDishes.length === 0}}" class="muted pad-box">菜单里暂时没有在售菜品</view>
       <view wx:for="{{menuDishes}}" wx:key="id" class="add-row">
-        <dish-cover cover-url="{{item.coverUrl || ''}}" width="72" height="72" radius="16" />
+        <dish-cover cover-url="{{item.coverUrl || ''}}" slot-type="{{item.slotType || 'OTHER'}}" width="72" height="72" radius="16" />
         <view class="add-main">
           <view class="add-name">{{item.name}}</view>
           <view wx:if="{{item.quantity > 0 && item.tasteChips.length}}" class="chips">
@@ -240,11 +270,11 @@
         <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
         <view class="fifo-main">
           <view class="fifo-name">{{item.name}}</view>
-          <view class="muted">仓库可用 {{item.availableText}} · 计划 {{item.plannedText}}</view>
+          <view class="muted fifo-sub">可用 {{item.availableText}} · 需 {{item.plannedText}}</view>
         </view>
         <view class="stepper">
           <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoMinus">−</view>
-          <input class="fifo-inp" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
+          <input class="fifo-inp {{item.skipped ? 'disabled' : ''}}" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
           <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoPlus">＋</view>
         </view>
         <text class="muted unit">{{item.unit}}</text>

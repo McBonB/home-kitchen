@@ -1,7 +1,7 @@
 .me-main { flex: 1; min-width: 0; }
 .coin-box { text-align: right; }
 .coin-num { font-size: 36rpx; font-weight: 700; color: #b45309; }
-.claim { margin-top: 16rpx; }
+button.btn.claim:not([size="mini"]) { margin-top: 16rpx; }
 .small { font-size: 22rpx; margin-top: 8rpx; }
 .page-pad { height: 160rpx; }
 .summary { display: flex; gap: 12rpx; margin: 16rpx 0 12rpx; }

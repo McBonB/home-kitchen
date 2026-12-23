@@ -24,6 +24,11 @@ Component({
     label: { type: String, value: '' },
   },
   data: { src: '', stage: STAGE_CUSTOM, broken: false },
+  lifetimes: {
+    attached() {
+      if (!this.data.src && !this.data.broken) this.enterStage(this.firstStage(), true);
+    },
+  },
   observers: {
     'imageUrl, iconKey, storageZone'() {
       // 换图 / 换图标 / 换分区：整条阶梯显式归零后重新尝试，不受上一轮已跌到的级位拖累
@@ -31,15 +36,20 @@ Component({
     },
   },
   methods: {
+    clean(v: string): string {
+      const s = (v || '').trim();
+      return s && s !== 'null' && s !== 'undefined' ? s : '';
+    },
     /** 第一个「有图可试」的级：有实拍图从 0 开始，没实拍图但有图标从 1 开始，否则从 2 开始。 */
     firstStage(): number {
-      const { imageUrl, iconKey } = this.properties;
-      if (imageUrl) return STAGE_CUSTOM;
-      if (iconKey) return STAGE_ICON;
+      if (this.clean(this.properties.imageUrl)) return STAGE_CUSTOM;
+      if (this.clean(this.properties.iconKey)) return STAGE_ICON;
       return STAGE_ZONE;
     },
     srcFor(stage: number): string {
-      const { imageUrl, iconKey, storageZone } = this.properties;
+      const imageUrl = this.clean(this.properties.imageUrl);
+      const iconKey = this.clean(this.properties.iconKey);
+      const storageZone = this.clean(this.properties.storageZone) || 'PANTRY';
       if (stage === STAGE_CUSTOM && imageUrl) return resolveMediaUrl(imageUrl);
       if (stage === STAGE_ICON && iconKey) return ingredientIconAssetPath(iconKey);
       return getDefaultIngredientCover(storageZone);

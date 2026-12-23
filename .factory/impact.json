@@ -1,0 +1,129 @@
+{
+  "core_full_paths": [
+    "server/prisma/**",
+    "server/src/app.ts",
+    "server/src/index.ts",
+    "shared/**",
+    "scripts/fac-check.sh",
+    "scripts/sync-shared.mjs",
+    "scripts/check-mp-compliance.mjs",
+    ".github/**"
+  ],
+  "cross_platform_paths": [
+    "scripts/gen-ingredient-icons.mjs"
+  ],
+  "max_incremental_files": 12,
+  "rules": [
+    {
+      "paths": [
+        "server/src/modules/auth/**",
+        "server/src/lib/catalog.ts"
+      ],
+      "tests": [
+        "tests/auth-tenant.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/catalog/**",
+        "server/src/modules/ingredient/**",
+        "server/src/modules/dish/**"
+      ],
+      "tests": [
+        "tests/catalog-media.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/order/**"
+      ],
+      "tests": [
+        "tests/order-triview-notify.test.ts",
+        "tests/e2e-v1-lifecycle.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/bill/**"
+      ],
+      "tests": [
+        "tests/four-pay-bills.test.ts",
+        "tests/v2-bill-conversion.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/inventory/**",
+        "server/src/lib/time.ts"
+      ],
+      "tests": [
+        "tests/inventory-expiry.test.ts",
+        "tests/v2-fridge-shopping-rescue.test.ts",
+        "tests/v5-fridge-natural-day-tidy.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/dining/**"
+      ],
+      "tests": [
+        "tests/v5-dining-out.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/review/**",
+        "server/src/modules/stats/**"
+      ],
+      "tests": [
+        "tests/v3-review-stats-badges.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "server/src/modules/wish/**",
+        "server/src/modules/reward/**"
+      ],
+      "tests": [
+        "tests/v3-wish-reward-wxsub.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "miniprogram/pages/chef/orders/**",
+        "miniprogram/pages/chef/order-detail/**"
+      ],
+      "tests": [
+        "tests/mp-chef-workflow.test.ts",
+        "tests/mp-compliance-guards.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "miniprogram/pages/chef/bills/**"
+      ],
+      "tests": [
+        "tests/v2-bills-page.test.ts",
+        "tests/mp-compliance-guards.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "miniprogram/**"
+      ],
+      "tests": [
+        "tests/mp-compliance-guards.test.ts",
+        "tests/mp-chef-workflow.test.ts"
+      ]
+    },
+    {
+      "paths": [
+        "web/**"
+      ],
+      "tests": [
+        "tests/v4-web-auth.test.ts"
+      ]
+    }
+  ],
+  "incremental_cmd": "npm --prefix server exec -- vitest run {tests}"
+}

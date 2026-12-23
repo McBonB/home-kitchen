@@ -23,7 +23,7 @@
         </view>
         <text class="cost">{{item.costText}}</text>
       </view>
-      <button class="btn sm" size="mini" disabled="{{item.off || redeemingId !== ''}}" data-id="{{item.id}}" data-title="{{item.title}}" data-cost="{{item.coinCost}}" data-off="{{item.off}}" data-affordable="{{item.affordable}}" bindtap="onRedeem">
+      <button class="btn card-btn" disabled="{{item.off || redeemingId !== ''}}" data-id="{{item.id}}" data-title="{{item.title}}" data-cost="{{item.coinCost}}" data-off="{{item.off}}" data-affordable="{{item.affordable}}" bindtap="onRedeem">
         {{redeemingId === item.id ? '兑换中…' : !item.affordable ? '金币不够' : '一键兑换'}}
       </button>
     </view>

@@ -17,7 +17,7 @@
     </view>
         <text class="tag">待兑现</text>
     </view>
-      <button class="btn sm" size="mini" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '兑现中…' : '确认兑现'}}</button>
+      <button class="btn card-btn" disabled="{{verifyingId !== ''}}" data-id="{{item.id}}" data-title="{{item.rewardTitle}}" bindtap="onVerify">{{verifyingId === item.id ? '兑现中…' : '确认兑现'}}</button>
         </view>
     <view wx:if="{{used.length}}" class="card">
       <view class="title small-title">已兑现记录</view>
@@ -49,7 +49,7 @@
         <text class="cost">{{item.costText}}</text>
     </view>
       <view class="item-btns">
-        <button class="btn-ghost btn sm" size="mini" disabled="{{togglingId !== ''}}" data-id="{{item.id}}" data-active="{{item.isActive}}" data-title="{{item.title}}" bindtap="onToggleActive">{{item.isActive ? '下架' : '上架'}}</button>
+        <button class="btn-ghost btn card-btn" disabled="{{togglingId !== ''}}" data-id="{{item.id}}" data-active="{{item.isActive}}" data-title="{{item.title}}" bindtap="onToggleActive">{{item.isActive ? '下架' : '上架'}}</button>
       </view>
       </view>
   </block>

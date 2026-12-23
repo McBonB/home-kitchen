@@ -161,11 +161,11 @@
         <ingredient-badge image-url="{{item.imageUrl || ''}}" icon-key="{{item.iconKey || ''}}" storage-zone="{{item.storageZone || 'PANTRY'}}" size="56" />
         <view class="fifo-main">
           <view class="fifo-name">{{item.name}}</view>
-          <view class="muted">仓库可用 {{item.availableText}} · 计划 {{item.plannedText}}</view>
+          <view class="muted fifo-sub">可用 {{item.availableText}} · 需 {{item.plannedText}}</view>
         </view>
         <view class="stepper">
           <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoMinus">−</view>
-          <input class="fifo-inp" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
+          <input class="fifo-inp {{item.skipped ? 'disabled' : ''}}" type="digit" value="{{item.qtyText}}" disabled="{{item.skipped}}" data-id="{{item.ingredientId}}" bindinput="onFifoQty" />
           <view class="step-btn" data-id="{{item.ingredientId}}" bindtap="onFifoPlus">＋</view>
         </view>
         <text class="muted unit">{{item.unit}}</text>

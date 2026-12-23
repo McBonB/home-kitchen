@@ -585,5 +585,35 @@ describe('mp-22 订单详情：实耗确认后移到 SERVED + 两行分排按钮
     expect(wxml).toContain('食材都齐啦，随时可以开始做菜');
     expect(wxml).toContain('全部步骤已完成，可以上菜啦');
     expect(readFileSync(MP('pages/chef/orders/index.wxss'), 'utf8')).toMatch(/\.mask \{[^}]*z-index: 200/);
+    // 营业牌默认收起、切单弹层替代横滑胶囊、全局 button.btn 覆盖微信 v2 默认 184px
+    expect(wxml).toContain('boardOpen');
+    expect(wxml).not.toContain('class="pills"');
+    expect(wxml).toContain('切换当前处理的订单');
+    const appWxss = readFileSync(MP('app.wxss'), 'utf8');
+    expect(appWxss).toMatch(/button\.btn:not\(\[size="mini"\]\)[\s\S]*width:\s*100%/);
+    expect(appWxss).toMatch(/button\.btn:not\(\[size="mini"\]\)[\s\S]*display:\s*flex/);
+  });
+
+  it('⑬ 营业牌默认收起，点开切换状态后自动收起；多单支持 ‹ / › 步进切换与竖向切单弹层', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z'), order('r2', 'PREPARING', '2026-12-18T03:30:00.000Z')]);
+    calls.setChefStatus.mockResolvedValue({ chefStatus: 'TIRED_QUICK_ONLY' });
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    expect(page.data.boardOpen).toBe(false);
+    page.onToggleBoard();
+    expect(page.data.boardOpen).toBe(true);
+    page.onBoardPick(ev({ key: 'TIRED_QUICK_ONLY' }));
+    await tick();
+    expect(calls.setChefStatus).toHaveBeenCalledWith({ chefStatus: 'TIRED_QUICK_ONLY' });
+    expect(page.data.boardOpen).toBe(false);
+    expect(page.data.activeIndex).toBe(0);
+    page.onOpenSwitcher();
+    expect(page.data.switcherOpen).toBe(true);
+    page.onStepActive(ev({ dir: 1 }));
+    await tick();
+    expect(page.data.activeId).toBe('r2');
+    expect(page.data.activeIndex).toBe(1);
+    expect(page.data.switcherOpen).toBe(false);
   });
 });

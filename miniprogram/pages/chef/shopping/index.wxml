@@ -12,7 +12,7 @@
     <view class="card">
       <view class="row">
         <view class="title">净缺口 <text class="muted">{{deficit.length}} 项</text></view>
-        <text class="link" bindtap="onToggleAll">{{selectedCount === deficit.length + seasoning.length + manual.length ? '全不选' : '全选'}}</text>
+        <text wx:if="{{deficit.length + seasoning.length + manual.length > 0}}" class="link" bindtap="onToggleAll">{{selectedCount === deficit.length + seasoning.length + manual.length ? '全不选' : '全选'}}</text>
       </view>
       <view class="muted small">待做未扣库订单的总需求 − 冰箱有效余量（过期批次不算）</view>
       <view wx:if="{{deficit.length === 0}}" class="empty">没有缺口，冰箱够用</view>

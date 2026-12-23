@@ -4,8 +4,10 @@
 .coin-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16rpx; padding-top: 16rpx; border-top: 1rpx solid #f5f0e8; }
 .coin { font-size: 30rpx; }
 .coin-num { font-weight: 700; color: #b45309; }
-.claim { background: #ffedd5; color: #c2410c; font-size: 24rpx; line-height: 2; border-radius: 999rpx; }
-.claim[disabled] { background: #f5f5f4; color: #a8a29e; }
+.claim,
+button.claim[size="mini"] { background: #ffedd5; color: #c2410c; font-size: 24rpx; font-weight: 600; border-radius: 999rpx; margin: 0; padding: 0 24rpx; width: auto; height: auto; min-height: 58rpx; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1.2; }
+button.claim::after, button.step::after { border: none; }
+button.claim[size="mini"][disabled] { background: #f5f5f4; color: #a8a29e; }
 .layout { display: flex; height: calc(100vh - 420rpx); }
 .layout.with-rescue { height: calc(100vh - 780rpx); }
 .small { font-size: 22rpx; }
@@ -36,7 +38,8 @@
 .tastes { margin-top: 8rpx; display: flex; flex-wrap: wrap; gap: 8rpx; }
 .chip.mini { font-size: 20rpx; padding: 2rpx 12rpx; }
 .cart-num { margin-left: 12rpx; font-size: 22rpx; color: #c2410c; font-weight: 600; }
-.step { color: #c2410c; background: #ffedd5; line-height: 2; }
+.step,
+button.step[size="mini"] { color: #c2410c; background: #ffedd5; margin: 0; padding: 0; width: 56rpx; height: 56rpx; min-height: 56rpx; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 32rpx; font-weight: 600; flex-shrink: 0; }
 .stepper { display: flex; align-items: center; margin-top: 12rpx; }
 .num { min-width: 48rpx; text-align: center; }
 .cart-bar { position: fixed; left: 24rpx; right: 24rpx; bottom: calc(130rpx + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: center; gap: 12rpx; background: #1c1917; color: #fff; border-radius: 999rpx; padding: 12rpx 16rpx 12rpx 32rpx; box-shadow: 0 8rpx 24rpx rgba(28, 25, 23, 0.25); }
@@ -44,7 +47,7 @@
 .cart-count { font-weight: 600; }
 .cart-amount { font-size: 22rpx; color: #d6d3d1; }
 .cart-pay { font-size: 22rpx; color: #fdba74; }
-.cart-bar .btn { padding: 0 28rpx; line-height: 2.2; }
+.cart-bar .btn { padding: 0 28rpx; min-height: 64rpx; }
 
 /* 弹窗层：原生 custom-tab-bar 位于独立顶层，底部需预留 140rpx + 安全区避让，内容区放 scroll-view 支持顺畅上下滑动 */
 .mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(28, 25, 23, 0.45); display: flex; align-items: flex-end; z-index: 200; }

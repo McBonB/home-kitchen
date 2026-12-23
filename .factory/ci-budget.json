@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "project": "home-kitchen",
+  "visibility": "unknown",
+  "account_limits": {
+    "max_total_jobs": 20,
+    "max_macos_jobs": 5
+  },
+  "runners": [
+    {
+      "label": "ubuntu-latest",
+      "type": "github-hosted",
+      "os": "linux",
+      "max_concurrency": 20,
+      "jobs_in_workflows": 1
+    }
+  ],
+  "recommended_shards": {
+    "max_total_jobs": 20,
+    "max_macos_jobs": 5,
+    "current_push_total_jobs": 1,
+    "current_push_macos_jobs": 0,
+    "suggested_push_total_jobs": 1,
+    "suggested_push_macos_jobs": 0,
+    "notes": [
+      "可见性探测不到，按保守并发计算（总 20 / macOS 5）"
+    ]
+  },
+  "local_precheck": [
+    "./scripts/fac-check.sh",
+    "./.agents/skills/verify-home-kitchen/scripts/verify-check.sh"
+  ],
+  "detected_entries": [],
+  "generated_at": "2026-12-23T02:48:56Z",
+  "workflows": [
+    {
+      "file": "ci.yml",
+      "name": "CI",
+      "push": true,
+      "jobs": [
+        {
+          "name": "check",
+          "count": 1,
+          "macos": 0,
+          "runners": [
+            "ubuntu-latest"
+          ]
+        }
+      ]
+    }
+  ],
+  "workflow_totals": {
+    "push_jobs": 1,
+    "push_macos_jobs": 0
+  }
+}

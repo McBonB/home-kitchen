@@ -26,7 +26,7 @@ interface ActiveView {
   dishes: ActiveDish[];
   bills: BillRow[];
 }
-interface AddDish { id: string; name: string; coverUrl: string | null; quantity: number; tasteChips: Array<{ tag: string; on: boolean }> }
+interface AddDish { id: string; name: string; coverUrl: string | null; slotType: string; quantity: number; tasteChips: Array<{ tag: string; on: boolean }> }
 interface Pill { id: string; label: string; statusText: string }
 interface CookDish {
   id: string;
@@ -108,21 +108,25 @@ Page({
     chefStatusText: '',
     boardOptions: BOARD_OPTIONS,
     board: 'OPEN' as BoardKey,
+    boardOpen: false,
     boardSaving: false,
     // ---------- 工作台 ----------
     stage: '' as '' | Stage,
     stageCn: '',
     wbError: false,
     activeId: '',
+    activeIndex: 0,
+    switcherOpen: false,
     /** 当前单详情在途：此时旧单视图已清空，所有写操作一律拦住 */
     activeLoading: false,
-    pills: [] as Pill[],
+    pills: [] as Array<Pill & { dinerNickname?: string }>,
     active: null as ActiveView | null,
     // 阶段 2：采购
     buy: [] as BuyRow[],
     buyLock: '',
     // 阶段 2：临时加菜
     addOpen: false,
+    addLoading: false,
     /** 加菜草稿绑定的订单：提交时必须仍等于 activeId，防止 A 单草稿写进 B 单 */
     addOrderId: '',
     menuDishes: [] as AddDish[],
@@ -179,6 +183,7 @@ Page({
         board: (BOARD_OPTIONS.some((b) => b.key === kitchen.chefStatus) ? kitchen.chefStatus : 'OPEN') as BoardKey,
         pills: live.map((o) => ({ id: o.id, label: o.dishSummary, statusText: o.statusText })),
         activeId,
+        activeIndex: Math.max(0, live.findIndex((o) => o.id === activeId)),
       });
       this.applySeg();
       await this.loadWorkbench(all.find((o) => o.id === activeId) ?? null);
@@ -193,9 +198,9 @@ Page({
   },
   /** 拉当前单的 chefView（封面 / 菜谱 / 计划消耗）+ 厨房买菜清单；在途令牌：切单 / 刷新重叠只认最后一次 */
   async loadWorkbench(order: UiOrder | null) {
-    const token = ++this._activeSeq;
+    const token = (this._activeSeq = (this._activeSeq || 0) + 1);
     if (!order) {
-      this._activeSeq++; // 空选：之前在途的回包也作废
+      this._activeSeq = (this._activeSeq || 0) + 1; // 空选：之前在途的回包也作废
       this.setData({ ...this.emptyActive(), activeLoading: false });
       return;
     }
@@ -252,14 +257,35 @@ Page({
   },
   onSwitchActive(e: WechatMiniprogram.TouchEvent<{ id: string }>) {
     const id = e.currentTarget.dataset.id;
-    if (!id || id === this.data.activeId || this.data.advancing) return;
-    this._activeSeq++; // 旧单在途回包立即作废
-    this.setData({ activeId: id, ...this.emptyActive(), fifoSubmitting: false, fifoAllSkipped: false, activeLoading: true, ...this.orderModalsReset() });
-    void this.loadWorkbench(this._orders.find((o) => o.id === id) ?? null);
+    if (!id || id === this.data.activeId || this.data.advancing) {
+      if (this.data.switcherOpen) this.setData({ switcherOpen: false });
+      return;
+    }
+    this._activeSeq = (this._activeSeq || 0) + 1; // 旧单在途回包立即作废
+    const activeIndex = Math.max(0, this.data.pills.findIndex((p) => p.id === id));
+    this.setData({ activeId: id, activeIndex, ...this.emptyActive(), fifoSubmitting: false, fifoAllSkipped: false, activeLoading: true, ...this.orderModalsReset() });
+    void this.loadWorkbench((this._orders || []).find((o) => o.id === id) ?? null);
+  },
+  onStepActive(e: WechatMiniprogram.TouchEvent<{ dir: number }>) {
+    const pills = this.data.pills;
+    if (pills.length <= 1 || this.data.advancing) return;
+    const dir = Number(e.currentTarget.dataset.dir) || 1;
+    const cur = Math.max(0, pills.findIndex((p) => p.id === this.data.activeId));
+    const next = pills[(cur + dir + pills.length) % pills.length];
+    if (next) this.onSwitchActive({ currentTarget: { dataset: { id: next.id } } } as never);
+  },
+  onOpenSwitcher() {
+    if (this.data.pills.length > 1) this.setData({ switcherOpen: true });
+  },
+  onCloseSwitcher() {
+    this.setData({ switcherOpen: false });
+  },
+  onToggleBoard() {
+    this.setData({ boardOpen: !this.data.boardOpen });
   },
   /** 依附于当前订单的弹层与草稿的空状态（手动切单 / 自动换单 / 加菜关闭与失配时统一用） */
   orderModalsReset() {
-    return { praiseOpen: false, fifoOpen: false, addOpen: false, addOrderId: '', menuDishes: [] as AddDish[], addCount: 0 };
+    return { praiseOpen: false, fifoOpen: false, addOpen: false, addLoading: false, switcherOpen: false, addOrderId: '', menuDishes: [] as AddDish[], addCount: 0 };
   },
   resetOrderModals() {
     this.setData(this.orderModalsReset());
@@ -320,13 +346,17 @@ Page({
     if (this.data.addOpen || !this.canOperate()) return;
     const orderId = this.data.activeId;
     // 每次打开都从空草稿开始，并记下绑定单；上一单 / 上一轮的勾选不带进来
-    this.setData({ addOpen: true, addOrderId: orderId, menuDishes: [], addCount: 0 });
+    this.setData({ addOpen: true, addLoading: true, addOrderId: orderId, menuDishes: [], addCount: 0 });
     try {
       const m = await api.menu();
       if (!this.data.addOpen || this.data.addOrderId !== orderId) return; // 菜单回包前已关掉或换了单：丢弃
-      this.setData({ menuDishes: m.dishes.filter((d: MenuDish) => d.isActive).map((d) => ({ id: d.id, name: d.name, coverUrl: d.coverUrl, quantity: 0, tasteChips: (d.tasteOptions ?? []).map((tag) => ({ tag, on: false })) })) });
+      const slotByCat: Record<string, string> = {};
+      for (const c of m.categories ?? []) slotByCat[c.id] = c.slotType || 'OTHER';
+      this.setData({ menuDishes: m.dishes.filter((d: MenuDish) => d.isActive).map((d) => ({ id: d.id, name: d.name, coverUrl: d.coverUrl, slotType: slotByCat[d.categoryId] || 'OTHER', quantity: 0, tasteChips: (d.tasteOptions ?? []).map((tag) => ({ tag, on: false })) })) });
     } catch {
       /* handled */
+    } finally {
+      if (this.data.addOrderId === orderId) this.setData({ addLoading: false });
     }
   },
   patchDish(id: string, fn: (d: AddDish) => AddDish) {
@@ -526,7 +556,7 @@ Page({
     this.setData({ boardSaving: true });
     try {
       const r = await v2.setChefStatus({ chefStatus: this.data.board });
-      this.setData({ chefStatusText: BOARD_OPTIONS.find((b) => b.key === r.chefStatus)?.label ?? r.chefStatus });
+      this.setData({ chefStatusText: BOARD_OPTIONS.find((b) => b.key === r.chefStatus)?.label ?? r.chefStatus, boardOpen: false });
       wx.showToast({ title: this.data.board === 'STRIKE_SWAP' ? '已甩锅，喊对方接棒啦' : '营业牌已更新', icon: 'none' });
     } catch {
       /* handled */
