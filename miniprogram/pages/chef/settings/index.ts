@@ -1,5 +1,5 @@
 import { PAYMENT_TYPES, type PaymentType } from '../../../shared/constants';
-import { api, v104, v2, PAYMENT_LABEL, RESCUE_MODE_LABEL, type RescueDiscountMode } from '../../../services/api';
+import { api, v104, v2, setRole, setToken, goRoleHome, PAYMENT_LABEL, RESCUE_MODE_LABEL, type RescueDiscountMode } from '../../../services/api';
 
 interface MemberRow {
   userId: string;
@@ -36,6 +36,7 @@ Page({
     hours: HOURS,
     digestHourIndex: 9,
     savingHour: false,
+    switching: false,
   },
   onShow() {
     void this.refresh();
@@ -182,6 +183,20 @@ Page({
       /* handled */
     } finally {
       this.setData({ savingHour: false });
+    }
+  },
+  async onBackDiner() {
+    if (this.data.switching) return;
+    this.setData({ switching: true });
+    try {
+      const res = await api.switchRole('DINER');
+      setToken(res.token);
+      setRole(res.currentRole);
+      goRoleHome(res.currentRole);
+    } catch {
+      /* handled */
+    } finally {
+      this.setData({ switching: false });
     }
   },
 });

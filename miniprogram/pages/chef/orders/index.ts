@@ -1,5 +1,5 @@
 import { ORDER_FLOW } from '../../../shared/constants';
-import { v104, v2, api, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type MenuDish, type Order, type PlannedConsumption, type ShoppingList, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
+import { v104, v2, api, setRole, setToken, goRoleHome, resolveMediaUrl, type ChefViewV2, type CustomerBillView, type MenuDish, type Order, type PlannedConsumption, type ShoppingList, ORDER_STATUS_LABEL, PAYMENT_LABEL } from '../../../services/api';
 import { BILL_STATUS_LABEL, fmtWarmCopy, fmtTime, qtyText } from '../../../services/fmt';
 import { buildBuy, checkoutPayload, fifoRow, pickPraise, stepLabel, stepQty, toConsumptions, EMPTY_LIST, type BuyRow, type FifoRow } from './workbench';
 type BoardKey = 'OPEN' | 'TIRED_QUICK_ONLY' | 'STRIKE_SWAP';
@@ -557,7 +557,15 @@ Page({
     try {
       const r = await v2.setChefStatus({ chefStatus: this.data.board });
       this.setData({ chefStatusText: BOARD_OPTIONS.find((b) => b.key === r.chefStatus)?.label ?? r.chefStatus, boardOpen: false });
-      wx.showToast({ title: this.data.board === 'STRIKE_SWAP' ? '已甩锅，喊对方接棒啦' : '营业牌已更新', icon: 'none' });
+      if (r.chefStatus === 'STRIKE_SWAP') {
+        wx.showToast({ title: '已甩锅，切回食客视角', icon: 'none' });
+        const sw = await api.switchRole('DINER');
+        setToken(sw.token);
+        setRole(sw.currentRole);
+        goRoleHome(sw.currentRole);
+        return;
+      }
+      wx.showToast({ title: '营业牌已更新', icon: 'none' });
     } catch {
       /* handled */
     } finally {

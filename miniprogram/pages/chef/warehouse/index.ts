@@ -1,4 +1,4 @@
-import { api, setRole, setToken, goRoleHome, STORAGE_ZONE_LABEL, STOCK_STATUS_LABEL, INVENTORY_LOG_REASON_LABEL, Inventory, InventoryItem, InventoryBatchView, InventoryLogItem, StorageZone, StockStatus } from '../../../services/api';
+import { api, STORAGE_ZONE_LABEL, STOCK_STATUS_LABEL, INVENTORY_LOG_REASON_LABEL, Inventory, InventoryItem, InventoryBatchView, InventoryLogItem, StorageZone, StockStatus } from '../../../services/api';
 import { STORAGE_ZONES, STOCK_STATUS } from '../../../shared/constants';
 import { fmtWarmCopy } from '../../../services/fmt';
 
@@ -260,11 +260,4 @@ Page({
     this.setData({ logsOpen: false });
   },
   noop() {},
-
-  async onBackDiner() {
-    const res = await api.switchRole('DINER');
-    setToken(res.token);
-    setRole(res.currentRole);
-    goRoleHome(res.currentRole);
-  },
 });

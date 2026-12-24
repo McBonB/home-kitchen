@@ -8,13 +8,16 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = {
-  orders: vi.fn(), menu: vi.fn(),
+  orders: vi.fn(), menu: vi.fn(), switchRole: vi.fn(), setToken: vi.fn(), setRole: vi.fn(), goRoleHome: vi.fn(),
   chefViewV2: vi.fn(), shoppingList: vi.fn(), checkout: vi.fn(), updateOrderStatusWithDeduction: vi.fn(), kitchenStatusV2: vi.fn(), setChefStatus: vi.fn(),
   updateOrderStatus: vi.fn(), addOrderItems: vi.fn(), bills: vi.fn(),
 };
 vi.mock('../../miniprogram/services/api', () => ({
   ApiError: class ApiError extends Error {},
-  api: { orders: calls.orders, menu: calls.menu },
+  api: { orders: calls.orders, menu: calls.menu, switchRole: calls.switchRole },
+  setToken: calls.setToken,
+  setRole: calls.setRole,
+  goRoleHome: calls.goRoleHome,
   v104: { updateOrderStatus: calls.updateOrderStatus, addOrderItems: calls.addOrderItems, bills: calls.bills },
   v2: { chefViewV2: calls.chefViewV2, shoppingList: calls.shoppingList, checkout: calls.checkout, updateOrderStatusWithDeduction: calls.updateOrderStatusWithDeduction, kitchenStatusV2: calls.kitchenStatusV2, setChefStatus: calls.setChefStatus },
   resolveMediaUrl: (u: string | null) => (u ? `https://xiaofan.store/api/v1/media/${u}` : ''),
@@ -615,5 +618,21 @@ describe('mp-22 订单详情：实耗确认后移到 SERVED + 两行分排按钮
     expect(page.data.activeId).toBe('r2');
     expect(page.data.activeIndex).toBe(1);
     expect(page.data.switcherOpen).toBe(false);
+  });
+
+  it('⑭ 营业牌点「罢工甩锅」保存 STRIKE_SWAP 后自动切回食客视角并跳食客首页', async () => {
+    installBackend([order('c1', 'COOKING', '2026-12-18T03:00:00.000Z')]);
+    calls.setChefStatus.mockResolvedValue({ chefStatus: 'STRIKE_SWAP' });
+    calls.switchRole.mockResolvedValue({ token: 'tok-diner', currentRole: 'DINER', kitchenId: 'k1' });
+    const page = await loadPage('pages/chef/orders/index');
+    page.onShow();
+    await tick();
+    page.onBoardPick(ev({ key: 'STRIKE_SWAP' }));
+    await tick();
+    expect(calls.setChefStatus).toHaveBeenCalledWith({ chefStatus: 'STRIKE_SWAP' });
+    expect(calls.switchRole).toHaveBeenCalledWith('DINER');
+    expect(calls.setToken).toHaveBeenCalledWith('tok-diner');
+    expect(calls.setRole).toHaveBeenCalledWith('DINER');
+    expect(calls.goRoleHome).toHaveBeenCalledWith('DINER');
   });
 });

@@ -411,6 +411,11 @@ describe('mp-21 保留页面关键行为', () => {
     page.onFilter({ currentTarget: { dataset: { filter: 'inactive' } } } as never);
     expect(page.data.selectedCat).toBe('');
     expect(page.data.visible.map((d: { id: string }) => d.id)).toEqual(['d3']);
+    // 大厨端手动「切回食客」入口收敛至小馆设置：厨房/账单/仓库均无切回按钮
+    expect(readFileSync(MP('pages/chef/kitchen/index.wxml'), 'utf8')).not.toContain('onBackDiner');
+    expect(readFileSync(MP('pages/chef/bills/index.wxml'), 'utf8')).not.toContain('onBackDiner');
+    expect(readFileSync(MP('pages/chef/warehouse/index.wxml'), 'utf8')).not.toContain('onBackDiner');
+    expect(readFileSync(MP('pages/chef/settings/index.wxml'), 'utf8')).toContain('onBackDiner');
   });
 
   it('diner/mine：WXML 只有 1 个切大厨按钮、标签闭合；页面挂 onSwitchChef、没有改昵称弹窗', async () => {

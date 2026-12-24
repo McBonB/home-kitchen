@@ -56,5 +56,10 @@
   </view>
     <picker range="{{hours}}" value="{{digestHourIndex}}" bindchange="onPickHour"><view class="type on">{{savingHour ? '…' : digestHourIndex + ' 点'}}</view></picker>
     </view>
+  <view class="card">
+    <view class="title">视角切换</view>
+    <view class="muted small">今天不掌勺时，可切回食客视角去点菜</view>
+    <button class="btn-ghost btn gap-top" disabled="{{switching}}" bindtap="onBackDiner">{{switching ? '切换中…' : '切回食客视角'}}</button>
+  </view>
   <view class="page-pad"></view>
 </block>

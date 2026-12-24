@@ -1,7 +1,6 @@
-import { v104, api, type BillsView, type CustomerBillView, type ConvertibleDiner, type ConvertBillsPayload, setRole, setToken, goRoleHome } from '../../../services/api';
+import { v104, type BillsView, type CustomerBillView, type ConvertibleDiner, type ConvertBillsPayload } from '../../../services/api';
 import { BILL_STATUS_LABEL, fmtBillRemark, fmtWarmCopy, fmtTime, summaryRows, PAYMENT_EMOJI } from '../../../services/fmt';
 import { PAYMENT_LABEL } from '../../../services/api';
-import { Role } from '../../../shared/constants';
 type View = 'receivable' | 'payable';
 
 interface BillRow {
@@ -117,7 +116,6 @@ Page({
     pendingTotal: 0,
     items: [] as BillRow[],
     loading: true,
-    switching: false,
     /** 一键合成区（仅 receivable） */
     convertible: [] as ConvertibleRow[],
     converting: '' as string,
@@ -281,21 +279,5 @@ Page({
   },
   noop() {
     /* 阻止弹窗内容区点击冒泡到遮罩 */
-  },
-
-  async onBackDiner() {
-    if (this.data.switching) return;
-    this.setData({ switching: true });
-    try {
-      const role: Role = 'DINER';
-      const res = await api.switchRole(role);
-      setToken(res.token);
-      setRole(res.currentRole);
-      goRoleHome(res.currentRole);
-    } catch {
-      /* handled */
-    } finally {
-      this.setData({ switching: false });
-    }
   },
 });

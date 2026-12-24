@@ -67,8 +67,6 @@
       </view>
       </view>
 
-  <view class="card"><button class="btn-ghost btn" disabled="{{switching}}" bindtap="onBackDiner"> 切回食客视角</button></view>
-
   <!-- 收下一部分：选择本次数量 -->
   <view wx:if="{{partial.open}}" class="mask" bindtap="onPartialClose">
     <view class="sheet" catchtap="noop">

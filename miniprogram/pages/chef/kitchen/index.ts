@@ -1,4 +1,4 @@
-import { api, PAYMENT_LABEL, setRole, setToken, goRoleHome, type Menu, type MenuCategory, type MenuDish } from '../../../services/api';
+import { api, PAYMENT_LABEL, type Menu, type MenuCategory, type MenuDish } from '../../../services/api';
 
 const SLOT_LABEL: Record<string, string> = { MEAT: '荤菜', VEGGIE: '素菜', SOUP: '汤羹', STAPLE: '主食', DRINK: '饮品', OTHER: '其他' };
 
@@ -14,7 +14,7 @@ interface UiCat extends MenuCategory {
   tabCount: number;
 }
 
-/** 大厨「厨房」：分类胶囊筛选 + 菜品在售/已下架一键切换 + 奖励兑现与小馆设置入口 + 视角切换。 */
+/** 大厨「厨房」：分类胶囊筛选 + 菜品在售/已下架一键切换 + 奖励兑现与小馆设置入口。 */
 Page({
   data: {
     loading: true,
@@ -123,14 +123,8 @@ Page({
   onGoRewards() {
     wx.navigateTo({ url: '/pages/chef/rewards/index' });
   },
-  /** 小馆设置：成员支付方式 / 金币预支开关 / 特惠单 / 临期播报时间 */
+  /** 小馆设置：成员支付方式 / 金币预支开关 / 特惠单 / 临期播报时间 / 切回食客视角 */
   onGoSettings() {
     wx.navigateTo({ url: '/pages/chef/settings/index' });
-  },
-  async onBackDiner() {
-    const res = await api.switchRole('DINER');
-    setToken(res.token);
-    setRole(res.currentRole);
-    goRoleHome(res.currentRole);
   },
 });
