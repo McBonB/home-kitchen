@@ -1,4 +1,4 @@
-# 手机 H5 / PWA 底座 + 口令昵称登录 + 食客端 7 页（v4-01）+ 大厨端 8 页 + Canvas 催账小票（v4-02）
+# 手机 H5 / PWA 底座 + 口令昵称登录 + 食客端 7 页（v4-01）+ 大厨端 8 页 + Canvas 催账小票（v4-02） + v7 宽屏大厨管理后台（第 29~31 行）
 
 对应规格 §3「视角与身份」、§2「点菜 / 盲盒 / 许愿 / 订单 / 打卡 / 我的 / 奖励商店」各行；部署 `https://xiaofan.store/kitchen/`（后端 Fastify 直接托管 `web/dist`，同域反代 `/api`、`/uploads`）。
 **现状（v4-01 合入后）：** 「接口」行由 `server/tests/v4-web-auth.test.ts` 真 SQLite 集成测试走；「H5」行在真服务上用浏览器（手机尺寸）手打，页面截图留证。**大厨端 8 页已在 v4-02 落地（第 18~26 行）**，在真服务上用浏览器（手机尺寸）按下面「怎么操作」第 11~14 条逐页手打，每步用接口回查落库结果，页面截图留证。
@@ -38,12 +38,15 @@
 | 26 | 菜品彻底删除（v7 管理后台）：`DELETE /dishes/:id?hard=true` | 大厨权限、强带 `kitchenId`；不带 `hard`（或 `hard` 为其它任何值）保持软下架 `{ id, isActive: false }`；`hard=true` 单事务：跨厨房 `404 NOT_FOUND`；有任何 `OrderItem` / `Review` 引用 → `409 VALIDATION_ERROR`「这道菜已有历史订单或打卡记录，不能彻底删除，请改用下架」+ `details { orderItemCount, reviewCount }`，菜品原样保留；无引用 → 先把 `DishWish.convertedDishId` 解绑为 `null`，再删菜品（级联清 `DishIngredient` / `RecipeStep`），回 `{ id, deleted: true }`；食客 `403 FORBIDDEN_ROLE`、未登录 `401`（`server/tests/v7-admin-backend.test.ts`） |
 | 27 | 食材彻底删除（v7 管理后台）：`DELETE /ingredients/:id` | 大厨权限、强带 `kitchenId`；跨厨房 `404`；仍被 菜谱 `DishIngredient` / 库存批次 `InventoryBatch` / 出入库流水 `InventoryLog` / 买菜清单 `ShoppingItem` 任一引用 → `409 VALIDATION_ERROR`「该食材仍被菜谱、库存或买菜清单使用，暂不能删除」+ `details { dishCount, batchCount, logCount, shoppingCount }`；全部为 0 → 真删，回 `{ id, deleted: true }`；食客 `403`、未登录 `401`（`server/tests/v7-admin-backend.test.ts`） |
 | 28 | 邀请码登录 Web 管理后台（v7）：`POST /auth/web-login-by-invite` | 公开接口、`cache-control: no-store`；body `.strict()` `{ inviteCode: trim 1..64, nickname: trim 1..24 字, role 缺省 CHEF }`；邀请码不存在 / 过期 / 已重置 → `400 VALIDATION_ERROR`「邀请码无效或已过期，请从小程序获取最新邀请码」且不建用户；认人只在目标厨房内按同昵称（恰一位复用 `userId`、多于一位 `409 NICKNAME_TAKEN`、0 位按确定性 openid 建/取用户）；成员写入与 `join-by-invite` 同一道门（按用户加锁 + 事务首行锁 `User` + `MAX_KITCHENS_PER_USER` + `P2002` 幂等），同昵称并发首登不 500；回 `{ token, user, kitchen, kitchenId, currentRole }`（`server/tests/v7-admin-backend.test.ts`） |
+| 29 | 宽屏大厨管理后台布局 + 食客端预览（v7，`web/src/components/AdminLayout.tsx`、`styles/admin.css`） | ≥ 960px 时 `.app.app-admin` 撤掉 480px 手机框：左侧 236px 固定导航（品牌头「私家小馆 · 管理后台」+ 当前小馆名 / 昵称；三组：菜单管理「菜单与菜谱 / 原材料字典 / 奖励商店」、厨房日常「接单与做饭 / 仓库与冰箱 / 买菜清单 / 心意账单 / 出去吃」、系统设置「小馆设置」；`/chef/dish-edit` 与「菜单与菜谱」同一项高亮）+ 右侧主内容限宽 1280 居中，底部 TabBar 隐藏；< 960px 左侧栏隐藏、照旧走 5 Tab（「厨房」排第一）。侧栏「👁 预览食客端」= `sessionStorage.hk_admin_preview=1` → `PATCH /auth/role DINER` → 落 `/`，顶部出深色细条「当前为食客端预览」+「返回大厨管理后台」（切回 CHEF、清标记、落 `/chef/kitchen`）；以大厨身份进站自动清标记，不会把预览细条带到下次正常切视角。大厨登录 / 未知路由默认落 `/chef/kitchen`，`/chef/dish-edit`、`/chef/ingredients`、`/chef/settings`、`/chef/rewards` 都归「厨房」Tab 高亮。桌面 1440 与手机 390 视口 `scrollWidth <= clientWidth`；`:hover` 全部包在 `(hover: hover) and (pointer: fine)` |
+| 30 | 登录页「家庭口令 / 家庭邀请码」双模式（`/kitchen/` 登录页） | 卡片仍 440/480 居中；分段切「家庭口令」（口令 + 显示 / 隐藏 + 昵称 → `POST /auth/web-login`）与「家庭邀请码」（邀请码 + 昵称，提示「在小程序「小馆设置」或「我的」获取 7 天邀请码」→ `POST /auth/web-login-by-invite`）；初始身份默认 **大厨管理后台**（可点切「食客视角」），按钮文案「进入管理后台」/「进门吃饭」；邀请码空 → 前端拦「先输入家庭邀请码」，无效码 → 后端红条「邀请码无效或已过期…」 |
+| 31 | 菜单与菜谱双栏 + 彻底删除（`/chef/kitchen`、`/chef/dish-edit`、`/chef/ingredients`、`/chef/settings`） | 厨房页：统计条（总菜品 / 在售 / 已下架 / 分类数）+「＋ 新增菜品」；桌面左栏 260px 分类（「全部菜品」+ 各分类带菜数，点击即筛右侧；改名 / 删除，有菜禁删；「＋ 新增分类」）、右栏搜菜名 + 全部 / 在售 / 已下架 + 菜品卡（封面、菜名、分类标签、耗时 / 标价 / 配料数 / 步数、状态徽章；编辑 / 下架或上架 / 彻底删除）；手机端堆叠单列，快捷区保留 新增菜品 / 原材料 / 奖励商店 / 设置 / 出去吃 / 预览食客端。「彻底删除」二次确认（写明「无历史订单的菜品将彻底删除；有订单请使用下架」）→ `DELETE /dishes/:id?hard=true`，409 把后端原因 toast 出来且菜品保留。菜品编辑页桌面双栏（左：封面 / 基本信息 / 口味 / 在售；右：配料 / 分步菜谱），编辑已有菜底部有「彻底删除菜品」危险按钮，成功回 `/chef/kitchen`。原材料字典桌面多列网格，卡片点开编辑 + 「删除」→ `DELETE /ingredients/:id`（409 提示仍被菜谱 / 库存 / 买菜清单使用）。小馆设置顶部「家庭邀请码」卡：`GET /kitchen/invite` 显示小馆名、成员数、等宽邀请码、有效期；「复制邀请码」（剪贴板不可用时提示手抄，不报假成功）；「重置邀请码」二次确认 → `POST /kitchen/invite/rotate` |
 
 ## 怎么到这里
 
 - 后端：工作树根目录 `./.agents/skills/verify-home-kitchen/scripts/verify-ctl.sh start`，端口在 `_tmp/evidence/server.env` 的 `PORT=`；先 `npm --prefix web run build` 让 `web/dist/index.html` 存在，`/kitchen/` 才会挂。
 - 拿 token：`POST /auth/web-login {"passcode":"verify-local-passcode","nickname":"阿明","role":"CHEF"}` → `data.token`；食客换昵称与 `role: "DINER"`。
-- H5：浏览器（或手机 Safari / Chrome）打开 `http://127.0.0.1:<PORT>/kitchen/`；本地开发 `npm --prefix web run dev`（5173 端口，`/api`、`/uploads` 代理到 3100）。
+- H5：浏览器（或手机 Safari / Chrome）打开 `http://127.0.0.1:<PORT>/kitchen/`；电脑宽屏（≥ 960px）以大厨登录直接进「菜单与菜谱」，左侧栏切换各页；把浏览器窗口拉窄到 390px 看手机布局；本地开发 `npm --prefix web run dev`（5173 端口，`/api`、`/uploads` 代理到 3100）。
 - 大厨端（第 18~25 行）：同上起服务并 build 后，以「阿明」`role: "CHEF"` 登录，按下面「怎么操作」第 11~14 条逐页走；需要食客下单时再以另一个昵称 `role: "DINER"` 登录造数。
 
 ## 怎么操作
@@ -68,7 +71,8 @@ npm --prefix web run build         # sync-assets + tsc --noEmit + vite build
 11. **接单三联动**（第 18 行）：食客下一单 → 大厨接单页「待接单 1」→ 点卡进详情 → 接单 → 开火烹饪弹实耗确认 → 确认并推进 →（仓库没货时）盘差提示 → 开饭啦；`GET /orders/:id/chef-view` 的 `inventoryDeducted` 为 `true`、`plannedConsumptions` 为 `[]`，`GET /inventory/logs` 出现「做菜扣库」。许愿：食客许一道菜 → 接单页出现许愿卡 →「温柔退回」填回复 → 食客端看到大厨回复；「一键接招」→ 许愿变已接招且生成在售新菜。
 12. **账单与小票**（第 19、20 行）：已开饭的账单卡点「核销」变已核销，切「已完成」点「撤销核销」变回待核销；1 睡觉点「向下拆分」→ 3 亲吻，点「部分核销」留 1 → 变 1 + 2；3 拥抱点「🤗 3 拥抱 → 😘 1 亲吻」→ 换成 1 亲吻（备注「由 N 条拥抱账单合成」）；「生成催账小票」弹层出锯齿小票图（红章「请尽快结清」），「下载 PNG」开始下载，「分享」在没有系统分享面板的环境 20 秒后自动放行不锁死；食客还在备菜中的订单账单带 🔒 原因。
 13. **仓库 / 买菜**（第 21、22 行）：仓库「＋ 入库」选番茄数量 2 → 卡片出现批次与保质期徽章；点批次行把余量改成 1；生抽点「快用完 · 点我切换」依次变缺货、充足；「📋 流水」能看到刚才的入库与调整。买菜：再下一单番茄炒蛋 ×3 → 净缺口出现番茄，勾「已买」改实买 8 →「一键入库」→ 仓库番茄 9 个、该行从清单消失。
-14. **厨房 / 菜品 / 食材 / 设置 / 奖励**（第 23~25 行）：新增分类 → 改名 → 删除（有菜的分类删除置灰）；红烧肉「下架」后点菜页不见，「已下架」里「上架」回来；从许愿卡「去补菜谱并接招」保存 → 许愿自动变已接招且新菜带配料与两步菜谱；原材料字典新增「土豆」自动匹配图标、图标网格 72 个；小馆设置给小饭去掉金币保存后 `GET /kitchen/members` 只剩拥抱 / 亲吻 / 睡觉；特权券配置新增一张 → 食客兑换 → 待核销卡包「核销」→ 已核销记录出现。
+15. **宽屏后台 / 邀请码 / 彻底删除**（第 29~31 行）：电脑 1440 宽以「阿明」CHEF 登录 → 直接落 `/chef/kitchen`，左侧栏三组导航、无底部 TabBar、页面无横向滚动条；点「👁 预览食客端」→ 食客点菜页顶部出「当前为食客端预览」细条 → 点「返回大厨管理后台」回厨房页且细条消失；侧栏「退出登录」→ 回登录页。登录页切「家庭邀请码」，先 `GET /kitchen/invite` 拿码，用新昵称提交 → 进后台且 `GET /kitchen/members` 多一人；乱填码 → 红条不进页面。厨房页左栏点分类 → 右栏只剩该分类；搜「红」→ 只剩菜名含「红」的；新建一道没下过单的菜点「彻底删除」→ 确认后列表消失、`GET /dishes/:id` 404；红烧肉（已有订单）点「彻底删除」→ toast「这道菜已有历史订单或打卡记录…请改用下架」且菜还在。原材料字典加「芫荽」后点「删除」→ 字典消失；番茄点「删除」→ toast「该食材仍被菜谱、库存或买菜清单使用…」。小馆设置顶部邀请码卡「复制邀请码」→ 粘贴出同码；「重置邀请码」→ 确认后码变、旧码在登录页填入报无效。
+16. **厨房 / 菜品 / 食材 / 设置 / 奖励**（第 23~25 行）：新增分类 → 改名 → 删除（有菜的分类删除置灰）；红烧肉「下架」后点菜页不见，「已下架」里「上架」回来；从许愿卡「去补菜谱并接招」保存 → 许愿自动变已接招且新菜带配料与两步菜谱；原材料字典新增「土豆」自动匹配图标、图标网格 72 个；小馆设置给小饭去掉金币保存后 `GET /kitchen/members` 只剩拥抱 / 亲吻 / 睡觉；特权券配置新增一张 → 食客兑换 → 待核销卡包「核销」→ 已核销记录出现。
 
 ## 容易看错的地方
 
@@ -86,4 +90,7 @@ npm --prefix web run build         # sync-assets + tsc --noEmit + vite build
 - **实耗确认弹层里的「不够，会扣到 0 止损」**：仓库可用量小于计划量时后端不报错，扣到 0 为止，差额在推进后的「已推进，但有盘差」弹层和库存流水里。
 - **小票「分享」在电脑 Chrome 上会等 20 秒**：没有系统分享面板时 `navigator.share()` 可能既不弹也不返回，前端 20 秒放行；手机 Safari / Chrome 会正常弹面板。
 - **Webhook 填 `127.0.0.1` / 内网地址保存不了**：后端盲 SSRF 防护拒绝回环 / 私网地址，提示会显示原因；本机不联网，「一键测通」对公网地址会记一条 FAILED 日志，真实送达留给线上。
-- **大厨子页没有 TabBar**：订单详情、菜品编辑、原材料字典、设置、奖励商店是全高页面，左上角「‹」回上一层；「切回食客视角」在厨房页快捷区。
+- **大厨子页没有 TabBar**：订单详情、菜品编辑、原材料字典、设置、奖励商店是全高页面，左上角「‹」回上一层；手机端「预览食客端」在厨房页快捷区。
+- **电脑宽屏和手机是两套骨架**：≥ 960px 走左侧栏（TabBar 被 CSS 隐藏，不是没渲染），< 960px 左侧栏隐藏、走底部 5 Tab；两套用同一份页面代码，只靠 `admin.css` 的媒体查询切换，没有独立的桌面路由。
+- **「预览食客端」与「我的 › 今日我来掌勺」不同**：预览会记 `hk_admin_preview` 才出「返回大厨管理后台」细条；食客自己正常切到大厨再切回来不会出细条（以大厨身份进站时标记已清）。
+- **邀请码 7 天有效是懒续期的**：`GET /kitchen/invite` 发现已过期会直接换一个新码返回，所以设置页看到「⏳ 日期」很近时刷新一下就会变新码；「重置」是手动立刻作废旧码。

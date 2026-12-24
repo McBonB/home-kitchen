@@ -20,7 +20,9 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.code = payload?.code || 'UNKNOWN';
-    this.details = (payload?.details ?? []).map((d) => d?.message ?? '').filter(Boolean);
+    // details 多数是 [{ message }] 数组；v7 彻底删除的 409 给的是计数对象 { orderItemCount, … }（原因在 message 里），不是数组就不取
+    const raw = payload?.details;
+    this.details = Array.isArray(raw) ? raw.map((d) => d?.message ?? '').filter(Boolean) : [];
   }
 }
 
@@ -244,6 +246,8 @@ export type ConvertPayload =
   | { action: 'MERGE_UP'; dinerId: string; fromType: 'HUG' | 'KISS'; targetCount?: number; billIds?: string[] }
   | { action: 'SPLIT_DOWN'; billId: string; splitCount?: number }
   | { action: 'PARTIAL_COMPLETE'; billId: string; completeAmount: number };
+// ---- v7 宽屏管理后台 ----
+export interface KitchenInviteInfo { kitchenId: string; kitchenName: string; memberCount: number; inviteCode: string; expiresAt: string }
 export interface KitchenMemberView { userId: string; nickname: string | null; currentRole: Role; coinBalance: number; allowedPaymentTypes: PaymentType[] }
 // ---- v5 冰箱自然日 + 出去吃 ----
 export interface ExpiredBatchView { id: string; ingredientId: string; ingredientName: string; unit: string; iconKey: string | null; imageUrl: string | null; storageZone: string; qty: number; expiryDateKey: string; expiresAt: string; expiredDays: number; alreadySwept: boolean }
@@ -294,6 +298,8 @@ export const api = {
   // ---- 登录 / 身份 ----
   webLogin: (data: { passcode: string; nickname: string; role: Role }) =>
     request<LoginResult>('/auth/web-login', { method: 'POST', data, auth: false }),
+  /** 凭 7 天家庭邀请码登录（任意家庭；role 缺省 CHEF） */
+  webLoginByInvite: (body: { inviteCode: string; nickname: string; role?: Role }) => request<LoginResult>('/auth/web-login-by-invite', { method: 'POST', data: body, auth: false }),
   me: () => request<Me>('/auth/me'),
   updateProfile: (nickname: string) => request<{ user: { id: string; nickname: string | null; avatarUrl: string | null } }>('/auth/profile', { method: 'PATCH', data: { nickname } }),
   switchRole: (role: Role) => request<{ currentRole: Role; token: string; kitchenId: string }>('/auth/role', { method: 'PATCH', data: { role } }),
@@ -309,12 +315,16 @@ export const api = {
   createDish: (data: unknown) => request<DishDetail>('/dishes', { method: 'POST', data }),
   updateDish: (id: string, data: unknown) => request<DishDetail>(`/dishes/${id}`, { method: 'PATCH', data }),
   deactivateDish: (id: string) => request<{ id: string; isActive: boolean }>(`/dishes/${id}`, { method: 'DELETE' }),
+  /** 彻底删除菜品：有历史订单 / 打卡 → 409，应改用下架 */
+  hardDeleteDish: (id: string) => request<{ id: string; deleted: boolean }>(`/dishes/${id}?hard=true`, { method: 'DELETE' }),
   ingredients: (q: { storageZone?: string; trackingMode?: string; q?: string } = {}) => {
     const qs = Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
     return request<{ items: Ingredient[] }>(`/ingredients${qs ? `?${qs}` : ''}`);
   },
   createIngredient: (data: unknown) => request<Ingredient>('/ingredients', { method: 'POST', data }),
   updateIngredient: (id: string, data: unknown) => request<Ingredient>(`/ingredients/${id}`, { method: 'PATCH', data }),
+  /** 彻底删除食材：仍被菜谱 / 库存 / 买菜清单引用 → 409 */
+  deleteIngredient: (id: string) => request<{ id: string; deleted: boolean }>(`/ingredients/${id}`, { method: 'DELETE' }),
 
   // ---- 订单 ----
   orders: () => request<{ items: Order[] }>('/orders'),
@@ -331,6 +341,9 @@ export const api = {
   kitchenStatus: () => request<KitchenStatusV2>('/kitchen/status'),
   setChefStatus: (data: { chefStatus: string; chefStatusNote?: string }) => request<KitchenStatusV2>('/kitchen/chef-status', { method: 'PATCH', data }),
   setV2Settings: (data: { rescueDiscountMode?: string; expiryDigestHour?: number }) => request<{ id: string; rescueDiscountMode: string; expiryDigestHour: number }>('/kitchen/settings/v2', { method: 'PATCH', data }),
+  /** 当前小馆的 7 天家庭邀请码（过期会自动换新） */
+  kitchenInvite: () => request<KitchenInviteInfo>('/kitchen/invite'),
+  rotateKitchenInvite: () => request<KitchenInviteInfo>('/kitchen/invite/rotate', { method: 'POST' }),
   kitchenMembers: () => request<{ items: KitchenMemberView[] }>('/kitchen/members'),
   setMemberPaymentMethods: (userId: string, allowedPaymentTypes: PaymentType[]) => request<{ userId: string; allowedPaymentTypes: PaymentType[] }>(`/chef/members/${userId}/payment-methods`, { method: 'PATCH', data: { allowedPaymentTypes } }),
   setCoinDebt: (allowCoinDebt: boolean) => request<{ allowCoinDebt: boolean }>('/kitchen/settings/coin-debt', { method: 'PATCH', data: { allowCoinDebt } }),

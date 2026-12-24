@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, PAYMENT_LABEL, paymentEmoji, fmtTime, type KitchenStatusV2, type KitchenMemberView, type PaymentType } from '../../services/api';
+import { api, PAYMENT_LABEL, paymentEmoji, fmtTime, fmtDate, type KitchenInviteInfo, type KitchenStatusV2, type KitchenMemberView, type PaymentType } from '../../services/api';
 import { useAsync, useLock } from '../../lib/hooks';
 import { ConfirmSheet } from './common';
 import { toast, toastError } from '../../components/Toast';
@@ -13,6 +13,8 @@ export function ChefSettingsPage() {
   const ks = useAsync<KitchenStatusV2>(() => api.kitchenStatus(), []);
   const members = useAsync<{ items: KitchenMemberView[] }>(() => api.kitchenMembers(), []);
   const hooks = useAsync<Hooks>(() => api.getWebhooks(), []);
+  const invite = useAsync<KitchenInviteInfo>(() => api.kitchenInvite(), []);
+  const [rotateOpen, setRotateOpen] = useState(false);
   const [allow, setAllow] = useState<Record<string, PaymentType[]>>({});
   const [debt, setDebt] = useState(false);
   const [mode, setMode] = useState('');
@@ -46,6 +48,20 @@ export function ChefSettingsPage() {
     try { const r = await api.setV2Settings(patch); setMode(r.rescueDiscountMode); setHour(r.expiryDigestHour); toast('设置已保存', 'ok'); }
     catch (e) { toastError(e); }
   });
+  /** 复制邀请码：剪贴板不可用（非安全上下文 / 被拒）时提示手抄，不假装复制成功 */
+  const copyInvite = async () => {
+    const code = invite.data?.inviteCode;
+    if (!code) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(code);
+      toast('邀请码已复制', 'ok');
+    } catch { toast(`复制不了，请手动抄写：${code}`, 'err', 4000); }
+  };
+  const rotate = () => run(async () => {
+    try { const r = await api.rotateKitchenInvite(); await invite.reload(); toast(`邀请码已重置为 ${r.inviteCode}`, 'ok'); setRotateOpen(false); }
+    catch (e) { toastError(e); }
+  });
   const toggle = (uid: string, t: PaymentType) => setAllow((a) => { const cur = a[uid] ?? []; return { ...a, [uid]: cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t] }; });
 
   return (
@@ -54,6 +70,30 @@ export function ChefSettingsPage() {
       <div className="stack">
         {ks.error && <ErrorBox msg={ks.error} onRetry={ks.reload} />}
         {members.error && <ErrorBox msg={members.error} onRetry={members.reload} />}
+
+        <section className="card stack" style={{ gap: 10 }} aria-label="家庭邀请码">
+          <div className="row-between"><span style={{ fontWeight: 700 }}>家庭邀请码</span>
+            <span className="row" style={{ gap: 6 }}>
+              <button type="button" className="btn sm secondary" disabled={!invite.data} onClick={copyInvite}>复制邀请码</button>
+              <button type="button" className="btn sm ghost" disabled={busy || !invite.data} onClick={() => setRotateOpen(true)}>重置邀请码</button>
+            </span>
+          </div>
+          {invite.error && <ErrorBox msg={invite.error} onRetry={invite.reload} />}
+          {invite.data && (
+            <>
+              <div className="invite-row">
+                <span className="invite-code">{invite.data.inviteCode}</span>
+                <div className="invite-meta">
+                  <span>🏠 {invite.data.kitchenName}</span>
+                  <span>👥 {invite.data.memberCount} 位成员</span>
+                  <span>⏳ {fmtDate(invite.data.expiresAt)} 前有效</span>
+                </div>
+              </div>
+              <p className="tiny muted">7 天内有效，过期自动换新。家人在网页登录页选「家庭邀请码」填入即可进这个小馆；重置后旧码立刻失效。</p>
+            </>
+          )}
+          {!invite.data && !invite.error && <div className="tiny muted">邀请码读取中…</div>}
+        </section>
 
         <section className="card stack" style={{ gap: 10 }}>
           <div className="row-between"><span style={{ fontWeight: 700 }}>成员支付方式</span><button type="button" className="btn sm" disabled={busy || someoneEmpty} onClick={saveMembers}>保存</button></div>
@@ -106,6 +146,8 @@ export function ChefSettingsPage() {
           ))}
         </section>
       </div>
+      <ConfirmSheet open={rotateOpen} title="重置邀请码？" danger confirmText="重置" busy={busy} onClose={() => setRotateOpen(false)} onConfirm={rotate}
+        text="重置后旧邀请码立刻失效，已经进馆的成员不受影响；需要把新码重新告诉家人。" />
       <ConfirmSheet open={testOpen} title="发一条测试通知？" text="会往已保存的每个 Webhook 地址推一条「Webhook 测通」。" confirmText="发送" busy={busy} onClose={() => setTestOpen(false)}
         onConfirm={() => run(async () => { try { const r = await api.testWebhook(); toast(r.sent ? `测通成功：${r.results.length} 个地址` : '没发出去，看日志里的原因', r.sent ? 'ok' : 'err'); setTestOpen(false); await hooks.reload(); } catch (e) { toastError(e); } })} />
     </>
