@@ -224,11 +224,14 @@ describe('POST /auth/web-login-by-invite', () => {
     const unknown = await byInvite({ inviteCode: 'no-such-code-000000', nickname: '随便' });
     expectError(unknown.r, 400, 'VALIDATION_ERROR');
     expect(unknown.r.json().error.message).toBe(msg);
+    expect(await h.prisma.user.count(), '不存在的码不能留下孤儿 User').toBe(usersBefore);
 
     await h.prisma.kitchen.update({ where: { id: kitchenId }, data: { inviteExpiresAt: new Date(Date.now() - 1000) } });
     const expired = await byInvite({ inviteCode, nickname: '随便' });
     expectError(expired.r, 400, 'VALIDATION_ERROR');
     expect(expired.r.json().error.message).toBe(msg);
+    expect(await h.prisma.user.count(), '过期码不能留下孤儿 User').toBe(usersBefore);
+    expect(await h.prisma.kitchenMember.count({ where: { kitchenId } })).toBe(membersBefore);
 
     const rotated = await h.call('POST', '/api/v1/kitchen/invite/rotate', owner.token, {});
     expect(rotated.statusCode, rotated.body).toBe(200);
@@ -237,6 +240,7 @@ describe('POST /auth/web-login-by-invite', () => {
     const old = await byInvite({ inviteCode, nickname: '随便' });
     expectError(old.r, 400, 'VALIDATION_ERROR');
     expect(old.r.json().error.message).toBe(msg);
+    expect(await h.prisma.user.count(), '重置后的旧码不能留下孤儿 User').toBe(usersBefore);
     // 重置后的新码能进，且拿回同一个 userId（认人不受重置影响）
     const fresh = await byInvite({ inviteCode: newCode, nickname: '随便' });
     expect(fresh.r.statusCode, fresh.r.body).toBe(200);
