@@ -478,7 +478,7 @@ describe('分类 / 菜品 / 菜谱 / 原材料 CRUD 闭环', () => {
   });
 
   it('PATCH /ingredients/:id 更新名称/单位/图标/实拍图/分区/模式/保质期', async () => {
-    const c = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: { name: '小米辣' } });
+    const c = await app.inject({ method: 'POST', url: '/api/v1/ingredients', headers: auth(chef), payload: { name: '二荆条辣椒' } });
     const id = c.json().data.id;
     expect(c.json().data.iconKey).toBe('pepper');
     const up = await app.inject({

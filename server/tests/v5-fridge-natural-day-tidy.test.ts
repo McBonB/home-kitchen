@@ -100,7 +100,7 @@ describe('v5 冰箱自然日保质期与一键整理', () => {
     chefB = { ...diner, token: signToken({ userId: ub.userId, kitchenId: kb.id, role: 'CHEF', scope: 'member' }), kitchenId: kb.id, currentRole: 'CHEF' };
     expect(chefB.kitchenId).not.toBe(chef.kitchenId);
     ing3d = (await ingredient(chef.kitchenId, '青菜')).id;
-    ing2d = (await ingredient(chef.kitchenId, '菠菜')).id;
+    ing2d = (await ingredient(chef.kitchenId, '小菠菜')).id;
     tofu = (await ingredient(chef.kitchenId, '豆腐')).id;
     milk = (await ingredient(chef.kitchenId, '牛奶')).id;
     good = (await ingredient(chef.kitchenId, '好菜')).id;
