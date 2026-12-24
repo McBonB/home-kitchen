@@ -125,5 +125,5 @@
       ]
     }
   ],
-  "incremental_cmd": "npm --prefix server exec -- vitest run {tests}"
+  "incremental_cmd": "bash -c 'set -euo pipefail; common=\"$(cd \"$(git rev-parse --git-common-dir)/..\" && pwd)\"; [ -d server/node_modules ] || ln -s \"$common/server/node_modules\" server/node_modules; cd server; npx prisma generate >/dev/null; args=(); for t in \"$@\"; do args+=(\"${t#server/}\"); done; npx vitest run \"${args[@]}\"' -- {tests}"
 }
