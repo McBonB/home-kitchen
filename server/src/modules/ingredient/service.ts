@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { INGREDIENT_ICONS, matchIngredientIcon } from '../../../../shared/ingredient-icons';
+import { ERROR_CODES } from '../../../../shared/constants';
 import { AppError } from '../../lib/errors';
 
 export interface IngredientView {
@@ -79,6 +80,28 @@ export async function updateIngredient(prisma: PrismaClient, kitchenId: string, 
     if ((e as { code?: string }).code === 'P2002') throw AppError.conflict('DUPLICATE_NAME', `原材料「${input.name}」已存在`);
     throw e;
   }
+}
+
+/** 食材彻底删除守卫文案（仍被菜谱 / 库存 / 流水 / 买菜清单引用时拒绝，HTTP 409） */
+export const INGREDIENT_IN_USE_MESSAGE = '该食材仍被菜谱、库存或买菜清单使用，暂不能删除';
+
+/** 食材彻底删除（v7 管理后台）：单事务、强带 kitchenId；四张引用表任一有记录 → 409，否则真删。 */
+export async function deleteIngredient(prisma: PrismaClient, kitchenId: string, id: string) {
+  await prisma.$transaction(async (tx) => {
+    const row = await tx.ingredient.findFirst({ where: { id, kitchenId }, select: { id: true, name: true } });
+    if (!row) throw AppError.notFound('原材料不存在');
+    const [dishCount, batchCount, logCount, shoppingCount] = await Promise.all([
+      tx.dishIngredient.count({ where: { ingredientId: id } }),
+      tx.inventoryBatch.count({ where: { ingredientId: id } }),
+      tx.inventoryLog.count({ where: { ingredientId: id } }),
+      tx.shoppingItem.count({ where: { ingredientId: id } }),
+    ]);
+    if (dishCount + batchCount + logCount + shoppingCount > 0) {
+      throw new AppError(ERROR_CODES.VALIDATION_ERROR, INGREDIENT_IN_USE_MESSAGE, { dishCount, batchCount, logCount, shoppingCount }, 409);
+    }
+    await tx.ingredient.delete({ where: { id } });
+  });
+  return { id, deleted: true as const };
 }
 
 const ICON_KEYS_BY_CATEGORY: Record<string, string[]> = {};

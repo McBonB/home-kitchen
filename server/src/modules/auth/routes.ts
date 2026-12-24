@@ -5,7 +5,7 @@ import { ERROR_CODES, ROLES, type Role } from '../../../../shared/constants';
 import { AppError, ok } from '../../lib/errors';
 import { verifyToken } from '../../lib/jwt';
 import { requireAuth } from '../../plugins/auth';
-import { assertPasscode, createKitchen, invitePreview, join, joinByInvite, me, updateProfile, webLogin, resolveOpenid, switchRole, wxLogin } from './service';
+import { assertPasscode, createKitchen, invitePreview, join, joinByInvite, me, updateProfile, webLogin, webLoginByInvite, resolveOpenid, switchRole, wxLogin } from './service';
 
 const roleSchema = z.enum(ROLES);
 const wxLoginBody = z.object({ code: z.string().min(1).max(128) });
@@ -44,6 +44,12 @@ const joinByInviteBody = z.object({
   code: z.string().min(1).max(128).optional(),
 }).strict();
 
+const webLoginByInviteBody = z.object({
+  inviteCode: z.string().trim().min(1).max(64),
+  nickname: nicknameSchema,
+  role: roleSchema.default('CHEF'),
+}).strict();
+
 export function authRoutes(app: FastifyInstance, opts: { prisma: PrismaClient }): void {
   /** 公开：微信静默登录；已入驻直接返回 JWT 与用户信息 */
   app.post('/auth/wx-login', async (req, reply) => {
@@ -68,6 +74,14 @@ export function authRoutes(app: FastifyInstance, opts: { prisma: PrismaClient })
     const body = webLoginBody.parse(req.body ?? {});
     assertPasscode(body.passcode);
     const data = await webLogin(opts.prisma, body.nickname, body.role);
+    reply.header('cache-control', 'no-store');
+    return ok(data);
+  });
+
+  /** 公开：凭 7 天邀请码 + 昵称登录 Web 管理后台（任意家庭；认人规则同 web-login，但只在目标厨房内） */
+  app.post('/auth/web-login-by-invite', async (req, reply) => {
+    const body = webLoginByInviteBody.parse(req.body ?? {});
+    const data = await webLoginByInvite(opts.prisma, body.inviteCode, body.nickname, body.role as Role);
     reply.header('cache-control', 'no-store');
     return ok(data);
   });

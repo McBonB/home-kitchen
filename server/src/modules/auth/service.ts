@@ -8,7 +8,7 @@ import { env } from '../../lib/env';
 import { parseAllowedTypes } from '../coin/service';
 import { importCatalogInTx, loadCatalog } from '../../lib/catalog';
 import { Prisma } from '@prisma/client';
-import { assertUnderKitchenCap, freshInvite, INVITE_INVALID_MESSAGE, inviteIsValid } from './invite';
+import { assertUnderKitchenCap, freshInvite, INVITE_INVALID_MESSAGE, WEB_INVITE_INVALID_MESSAGE, inviteIsValid } from './invite';
 import { withUserMembershipLock } from './membership-lock';
 
 /**
@@ -21,6 +21,41 @@ async function lockUserRow(tx: Prisma.TransactionClient, userId: string): Promis
 
 function isUniqueViolation(e: unknown): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+}
+
+/**
+ * 成员资格写入（join / joinByInvite / webLoginByInvite 共用的同一段）：必须在 withUserMembershipLock 内、
+ * 事务里、且事务首行已 lockUserRow 之后调用。已是成员 → 只刷新身份与活跃时间（幂等，不受上限拦截）；
+ * 不是成员 → 受 MAX_KITCHENS_PER_USER 约束后新建；跨进程撞 (kitchenId, userId) 唯一 → 视作已加入，绝不报 500。
+ */
+async function upsertMembership(tx: Prisma.TransactionClient, kitchenId: string, userId: string, role: Role) {
+  const where = { kitchenId_userId: { kitchenId, userId } };
+  const data = { currentRole: role, lastActiveAt: new Date() };
+  if (await tx.kitchenMember.findUnique({ where })) {
+    const member = await tx.kitchenMember.update({ where, data });
+    return { currentRole: member.currentRole as string, alreadyMember: true };
+  }
+  await assertUnderKitchenCap(await tx.kitchenMember.count({ where: { userId } }));
+  try {
+    const member = await tx.kitchenMember.create({ data: { kitchenId, userId, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), ...data } });
+    return { currentRole: member.currentRole as string, alreadyMember: false };
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    const member = await tx.kitchenMember.update({ where, data });
+    return { currentRole: member.currentRole as string, alreadyMember: true };
+  }
+}
+
+/** 登录成功后的统一回包：签该厨房的 7 天 JWT。 */
+async function loginResult(prisma: PrismaClient, kitchen: { id: string; name: string }, userId: string, role: Role, currentRole: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  return {
+    token: signToken({ userId, kitchenId: kitchen.id, role, scope: 'member' }),
+    user: publicUser(user),
+    kitchen: { id: kitchen.id, name: kitchen.name },
+    kitchenId: kitchen.id,
+    currentRole: normalizeRole(currentRole),
+  };
 }
 
 export function assertPasscode(passcode: string): void {
@@ -85,38 +120,16 @@ export function normalizeRole(raw: string): Role {
  */
 export async function join(prisma: PrismaClient, userId: string, role: Role) {
   const kitchenId = (await ensureDefaultKitchen(prisma)).id;
-  const currentRole = await withUserMembershipLock(userId, () =>
+  const { currentRole } = await withUserMembershipLock(userId, () =>
     prisma.$transaction(async (tx) => {
       await lockUserRow(tx, userId);
-      const where = { kitchenId_userId: { kitchenId, userId } };
-      const data = { currentRole: role, lastActiveAt: new Date() };
-      if (await tx.kitchenMember.findUnique({ where })) {
-        const member = await tx.kitchenMember.update({ where, data });
-        return member.currentRole;
-      }
-      await assertUnderKitchenCap(await tx.kitchenMember.count({ where: { userId } }));
-      try {
-        const member = await tx.kitchenMember.create({
-          data: { kitchenId, userId, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), ...data },
-        });
-        return member.currentRole;
-      } catch (e) {
-        // 跨进程极小概率：另一进程刚把同一人加进默认厨房（(kitchenId, userId) 唯一）→ 视作已加入
-        if (!isUniqueViolation(e)) throw e;
-        const member = await tx.kitchenMember.update({ where, data });
-        return member.currentRole;
-      }
+      return upsertMembership(tx, kitchenId, userId, role);
     }),
   );
-  const kitchen = await prisma.kitchen.findUniqueOrThrow({ where: { id: kitchenId }, select: { id: true, name: true } });
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  return {
-    token: signToken({ userId, kitchenId, role, scope: 'member' }),
-    user: publicUser(user),
-    kitchen,
-    kitchenId,
-    currentRole: normalizeRole(currentRole),
-  };
+  const fullKitchen = await prisma.kitchen.findUniqueOrThrow({ where: { id: kitchenId } });
+  const kitchen = { id: fullKitchen.id, name: fullKitchen.name };
+  // 与改动前一致：join 回包里的 kitchen 是整行（含 inviteCode 等），不是裁剪过的 { id, name }
+  return { ...(await loginResult(prisma, kitchen, userId, role, currentRole)), kitchen: fullKitchen };
 }
 
 export const DEFAULT_NEW_KITCHEN_NAME = '私家小馆';
@@ -190,33 +203,10 @@ export async function joinByInvite(prisma: PrismaClient, userId: string, rawCode
         select: { id: true, name: true, inviteCode: true, inviteExpiresAt: true },
       });
       if (!kitchen || !inviteIsValid(kitchen)) throw AppError.validation(INVITE_INVALID_MESSAGE);
-      const where = { kitchenId_userId: { kitchenId: kitchen.id, userId } };
-      const data = { currentRole: role, lastActiveAt: new Date() };
-      const existing = await tx.kitchenMember.findUnique({ where });
-      if (existing) {
-        const member = await tx.kitchenMember.update({ where, data });
-        return { kitchen, currentRole: member.currentRole, alreadyMember: true };
-      }
-      await assertUnderKitchenCap(await tx.kitchenMember.count({ where: { userId } }));
-      try {
-        const member = await tx.kitchenMember.create({ data: { kitchenId: kitchen.id, userId, allowedPaymentTypes: JSON.stringify(DEFAULT_ALLOWED_PAYMENT_TYPES), ...data } });
-        return { kitchen, currentRole: member.currentRole, alreadyMember: false };
-      } catch (e) {
-        // 跨进程极小概率：另一进程刚把同一人加进同一厨房（(kitchenId, userId) 唯一）→ 视作已加入，绝不报 500
-        if (!isUniqueViolation(e)) throw e;
-        const member = await tx.kitchenMember.update({ where, data });
-        return { kitchen, currentRole: member.currentRole, alreadyMember: true };
-      }
+      return { kitchen, ...(await upsertMembership(tx, kitchen.id, userId, role)) };
     });
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return {
-      token: signToken({ userId, kitchenId: kitchen.id, role, scope: 'member' }),
-      user: publicUser(user),
-      kitchen: { id: kitchen.id, name: kitchen.name },
-      kitchenId: kitchen.id,
-      currentRole: normalizeRole(currentRole),
-      alreadyMember,
-    };
+    // 与改动前一致：回包里的 kitchen 只含 { id, name }，不带 inviteCode
+    return { ...(await loginResult(prisma, kitchen, userId, role, currentRole)), alreadyMember };
   });
 }
 
@@ -263,7 +253,15 @@ export function normalizeNickname(raw: string): string | null {
 async function resolveWebUser(prisma: PrismaClient, kitchenId: string, nickname: string) {
   const baseOpenid = 'web:' + crypto.createHash('sha256').update(`${kitchenId}:${nickname}`).digest('hex').slice(0, 24);
   const held = await prisma.user.findUnique({ where: { openid: baseOpenid } });
-  if (!held) return prisma.user.create({ data: { openid: baseOpenid, nickname } });
+  // 同一昵称并发首登会在同一 openid 上撞唯一（P2002）：不是错误，按「找/建」语义重新找一次即可
+  if (!held) {
+    try {
+      return await prisma.user.create({ data: { openid: baseOpenid, nickname } });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      return prisma.user.findUniqueOrThrow({ where: { openid: baseOpenid } });
+    }
+  }
   if (held.nickname === nickname) return held;
   const openid = `${baseOpenid}:${crypto.randomBytes(6).toString('hex')}`;
   return prisma.user.create({ data: { openid, nickname } });
@@ -292,6 +290,45 @@ export async function webLogin(prisma: PrismaClient, rawNickname: string, role: 
     user = await resolveWebUser(prisma, kitchenId, nickname);
   }
   return join(prisma, user.id, role);
+}
+
+/**
+ * 「昵称认人」：只在给定厨房 kitchenId 的成员里按 User.nickname 找，绝不落到别的厨房的 userId。
+ * 恰一位 → 复用；多于一位（历史重名）→ 409 NICKNAME_TAKEN；0 位 → 确定性 openid 建/取用户。
+ */
+async function resolveNicknameUser(prisma: PrismaClient, kitchenId: string, nickname: string) {
+  const existing = await prisma.kitchenMember.findMany({
+    where: { kitchenId, user: { nickname } },
+    orderBy: { joinedAt: 'asc' },
+    select: { userId: true },
+  });
+  if (existing.length > 1) throw AppError.conflict(ERROR_CODES.NICKNAME_TAKEN, '这个昵称小馆里有多位成员在用，分不清是谁，换一个吧');
+  if (existing.length === 1) return prisma.user.findUniqueOrThrow({ where: { id: existing[0]!.userId } });
+  return resolveWebUser(prisma, kitchenId, nickname);
+}
+
+/**
+ * 凭邀请码登录 Web 管理后台（v7）：任意 v6 新建家庭，不限于默认厨房、不需要家庭口令。
+ * 邀请码无效 / 过期 → 400（与 invite-preview 同口径，不泄露厨房信息）；
+ * 认人规则与 webLogin 一致但只在目标厨房内；成员资格写入与 joinByInvite 同一道门。
+ */
+export async function webLoginByInvite(prisma: PrismaClient, rawCode: string, rawNickname: string, role: Role) {
+  const nickname = normalizeNickname(rawNickname);
+  if (!nickname) throw AppError.validation('昵称需为 1~24 个字');
+  const code = rawCode.trim();
+  // 先按码找厨房（只读），认人要在目标厨房内做
+  const found = await prisma.kitchen.findUnique({ where: { inviteCode: code }, select: { id: true } });
+  if (!found) throw AppError.validation(WEB_INVITE_INVALID_MESSAGE);
+  const user = await resolveNicknameUser(prisma, found.id, nickname);
+  return withUserMembershipLock(user.id, async () => {
+    const { kitchen, currentRole } = await prisma.$transaction(async (tx) => {
+      await lockUserRow(tx, user.id);
+      const kitchen = await tx.kitchen.findUnique({ where: { inviteCode: code }, select: { id: true, name: true, inviteCode: true, inviteExpiresAt: true } });
+      if (!kitchen || !inviteIsValid(kitchen)) throw AppError.validation(WEB_INVITE_INVALID_MESSAGE);
+      return { kitchen, ...(await upsertMembership(tx, kitchen.id, user.id, role)) };
+    });
+    return loginResult(prisma, kitchen, user.id, role, currentRole);
+  });
 }
 
 /** 更新当前用户昵称（跨厨房共享：昵称挂在 User 上）；本厨房内已有其他成员用这个昵称 → 409 NICKNAME_TAKEN。 */
