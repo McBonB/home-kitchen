@@ -1,0 +1,129 @@
+/* v7-02 宽屏大厨管理后台样式（≥ 960px 生效；手机端全部保持 mobile.css 原样）
+ * 所有 :hover 包在 (hover: hover) and (pointer: fine) 内；桌面 1440 / 手机 390 均不横向溢出。 */
+
+/* ---------- 手机 / 窄屏：左侧栏隐藏 ---------- */
+.admin-side { display: none; }
+
+/* ---------- 分类栏行（手机 / 宽屏通用） ---------- */
+.admin-cat-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; text-align: left; padding: 6px 8px 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.admin-cat-row.on { background: var(--brand-soft); color: var(--brand-deep); }
+.admin-cat-row .cnt { font-size: 11px; font-weight: 600; color: var(--text-3); margin-left: 4px; }
+.admin-cat-row .ops { display: flex; gap: 2px; flex-shrink: 0; }
+.admin-cat-row .ops .btn { min-height: 26px; padding: 0 8px; font-size: 12px; }
+
+/* ---------- 宽屏 ---------- */
+@media (min-width: 960px) {
+  /* 后台模式：撤掉 480px 手机预览框，整屏铺开 */
+  .app.app-admin {
+    max-width: none; margin: 0; height: 100dvh; border-radius: 0; box-shadow: none;
+    flex-direction: row; align-items: stretch;
+  }
+  /* 底部 TabBar 让位给左侧栏 */
+  .app.app-admin .tabbar, .app.app-admin .action-bar { display: none; }
+  .app.app-admin .page { padding: 20px 28px 32px; scrollbar-width: thin; }
+  .app.app-admin .page::-webkit-scrollbar { display: block; width: 8px; }
+  .app.app-admin .page::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
+  /* 主内容居中、限宽呼吸 */
+  .admin-content { max-width: 1280px; margin: 0 auto; }
+  .app.app-admin .page-with-bar { padding-bottom: 32px; }
+
+  /* 左侧固定导航 */
+  .admin-side {
+    display: flex; flex-direction: column; flex-shrink: 0; width: 236px;
+    background: #fffaf3; border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none;
+  }
+  .admin-side::-webkit-scrollbar { display: none; }
+  .admin-brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 12px; }
+  .admin-brand img { width: 40px; height: 40px; border-radius: 12px; box-shadow: var(--shadow); }
+  .admin-brand-name { font-size: 16px; font-weight: 800; color: var(--brand-deep); line-height: 1.2; }
+  .admin-brand-sub { font-size: 12px; color: var(--text-3); font-weight: 600; letter-spacing: 0.04em; }
+  .admin-kitchen { margin: 0 14px 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow); }
+  .admin-kitchen-name { font-size: 14px; font-weight: 700; }
+  .admin-kitchen-user { color: var(--text-2); margin-top: 2px; }
+  .admin-nav { flex: 1; padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .admin-nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .admin-nav-title { font-size: 11px; font-weight: 700; color: var(--text-3); letter-spacing: 0.08em; padding: 8px 10px 4px; }
+  .admin-nav-item {
+    display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: 10px;
+    font-size: 14px; font-weight: 600; color: var(--text-2);
+  }
+  .admin-nav-item.on { background: var(--brand-soft); color: var(--brand-deep); box-shadow: inset 3px 0 0 var(--brand); }
+  .admin-side-foot { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+  .admin-side-btn { width: 100%; justify-content: flex-start; }
+  .admin-side-btn.ghost { color: var(--text-2); }
+
+  /* 桌面按钮不必 44px 那么高，紧凑一点 */
+  .app.app-admin .card + .card { margin-top: 0; }
+
+  /* 宽屏弹层稍宽，居中 */
+  .app.app-admin .sheet { max-width: 560px; border-radius: 22px; margin-bottom: 5dvh; }
+  .app.app-admin .sheet-mask { align-items: flex-end; }
+
+  /* 手机专属快捷区（桌面由侧栏代替） */
+  .admin-only-mobile { display: none !important; }
+
+  /* ---------- 厨房：统计 + 左分类 / 右菜品 双栏 ---------- */
+  .admin-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .admin-stat { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); }
+  .admin-stat b { display: block; font-size: 24px; color: var(--brand-deep); line-height: 1.2; }
+  .admin-stat span { font-size: 12px; color: var(--text-2); font-weight: 600; }
+  .admin-menu-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .admin-menu-cats { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+  .admin-menu-cats .card { padding: 12px; }
+  .admin-cat-row { padding: 8px 10px; gap: 6px; }
+  .admin-menu-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .admin-menu-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .admin-menu-tools .input { flex: 1; min-width: 180px; padding: 9px 12px; font-size: 14px; }
+  .admin-menu-tools .seg { flex-shrink: 0; min-width: 220px; }
+  .admin-dish { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; }
+  .admin-dish .ops { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+  .admin-dish .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
+
+  /* ---------- 菜品编辑双栏 ---------- */
+  .admin-edit-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+  .admin-edit-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .app.app-admin .admin-edit-grid + .stack, .app.app-admin .admin-edit-foot { margin-top: 12px; }
+  .admin-edit-foot { display: flex; gap: 10px; }
+  .admin-edit-foot .btn.danger { flex: 0 0 auto; background: var(--danger-soft); color: var(--danger); box-shadow: inset 0 0 0 1px #fecaca; }
+  .admin-edit-foot .btn.lg { flex: 0 1 360px; }
+
+  /* ---------- 原材料字典网格 ---------- */
+  .admin-ing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .admin-ing-grid .card { width: 100%; text-align: left; padding: 12px; cursor: pointer; }
+  .admin-ing-grid .card + .card { margin-top: 0; }
+
+  /* ---------- 小馆设置：邀请码卡片 ---------- */
+  .invite-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .invite-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 24px; font-weight: 800; letter-spacing: 0.12em; background: var(--brand-softer); color: var(--brand-deep); border-radius: var(--radius-sm); padding: 8px 14px; box-shadow: inset 0 0 0 1px var(--line-strong); user-select: text; -webkit-user-select: text; word-break: break-all; }
+  .invite-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); font-weight: 600; }
+}
+
+/* ---------- 食客端预览细条：所有宽度都显示（在顶部正常占位，不盖内容） ---------- */
+.preview-bar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-shrink: 0; min-height: 44px; padding: 6px 12px; background: #431407; color: #fff; font-size: 14px; font-weight: 700; position: relative; z-index: 150; }
+.preview-bar .btn.sm { min-height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* ---------- 手机端（< 960px）：后台专属布局退化成单列 ---------- */
+@media (max-width: 959px) {
+  .admin-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .admin-stat { background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 4px; text-align: center; }
+  .admin-stat b { font-size: 18px; }
+  .admin-cat-row .ops .btn { min-height: 30px; }
+  .admin-menu-grid { display: flex; flex-direction: column; gap: 12px; }
+  .admin-menu-list { gap: 8px; }
+  /* 窄屏放不下三个按钮：操作行换到卡片底部右对齐 */
+  .admin-dish { flex-wrap: wrap; }
+  .admin-dish .ops { width: 100%; justify-content: flex-end; }
+  .admin-dish .ops .btn { flex: 1; }
+  .admin-menu-tools .input { padding: 10px 12px; }
+  .admin-edit-grid { display: flex; flex-direction: column; gap: 12px; }
+  .admin-ing-grid { display: flex; flex-direction: column; gap: 0; }
+  .admin-ing-grid .card + .card { margin-top: 12px; }
+  .admin-only-desktop { display: none !important; }
+  .admin-edit-foot { display: flex; flex-direction: column; gap: 10px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-nav-item:hover { background: var(--brand-softer); color: var(--brand-deep); }
+  .admin-cat-row:hover { background: var(--surface-2); }
+  .admin-dish:hover, .admin-ing-grid .card:hover { box-shadow: 0 8px 24px rgba(120, 53, 15, 0.12); }
+}

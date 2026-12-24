@@ -6,7 +6,7 @@ import { navigate, useQuery } from '../../lib/router';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DishCover } from '../../components/DishCover';
 import { IngredientBadge } from '../../components/IngredientBadge';
-import { PhotoViewer, Uploader } from './common';
+import { ConfirmSheet, PhotoViewer, Uploader } from './common';
 import { toast, toastError } from '../../components/Toast';
 import { ErrorBox, PageHead, Stepper } from '../Menu';
 
@@ -91,6 +91,7 @@ export function ChefDishEditPage() {
   const [taste, setTaste] = useState('');
   const [viewer, setViewer] = useState<string | null>(null);
   const [wishFail, setWishFail] = useState('');
+  const [delOpen, setDelOpen] = useState(false);
   const [busy, run] = useLock();
   const categories = (cats.data?.items ?? []) as MenuCategory[];
   const allIngs = ings.data?.items ?? [];
@@ -152,11 +153,17 @@ export function ChefDishEditPage() {
     } catch (e) { toastError(e); }
   });
 
+  /** 彻底删除（仅编辑已有菜）：有历史订单 / 打卡后端 409，原因由 toast 原样带出 */
+  const hardDelete = () => run(async () => {
+    try { await api.hardDeleteDish(id); toast(`「${form.name}」已彻底删除`, 'ok'); navigate('/chef/kitchen', true); }
+    catch (e) { toastError(e); }
+  });
+
   const w = wish.data;
   return (
     <>
+      <div className="admin-content stack">
       <PageHead title={id ? '编辑菜品' : '新增菜品'} sub={w ? `接招许愿：${w.dishName} · 悬赏 ${paymentEmoji(w.bountyPaymentType)}${w.bountyAmount}` : '菜谱写清楚，谁掌勺都不慌'} back="/chef/kitchen" right={<button type="button" className="btn sm" disabled={cannotSave} onClick={save}>{busy ? '保存中…' : '保存'}</button>} />
-      <div className="stack">
         {wishFail && <div className="error-box" role="alert">{wishFail}</div>}
         {wishId && !id && savedDishId && dishReady && <div className="card small" role="status" style={{ background: 'var(--brand-softer)' }}>↩️ 已恢复上次为该许愿建好的菜品，直接点保存可继续完成许愿回写，不会重复建菜或覆盖菜谱。</div>}
         {dish.error && <ErrorBox msg={dish.error} onRetry={dish.reload} />}
@@ -164,6 +171,8 @@ export function ChefDishEditPage() {
         {w?.note && <div className="card small" style={{ background: 'var(--brand-softer)' }}>📝 许愿备注：{w.note}</div>}
         {categories.length === 0 && cats.data && <div className="error-box">还没有分类，先去「厨房」新增一个分类。</div>}
 
+        <div className="admin-edit-grid">
+        <div className="admin-edit-col">
         <div className="card stack" style={{ gap: 12 }}>
           <Uploader onDone={(url) => set({ coverUrl: url })} capture="environment">
             {(pick, uploading) => (
@@ -195,7 +204,9 @@ export function ChefDishEditPage() {
           </div>
           <label className="switch"><span>在售</span><input type="checkbox" checked={form.isActive} onChange={(e) => set({ isActive: e.target.checked })} /></label>
         </div>
+        </div>
 
+        <div className="admin-edit-col">
         <section className="card stack" style={{ gap: 8 }}>
           <div className="row-between"><span style={{ fontWeight: 700 }}>配料</span><button type="button" className="btn sm secondary" onClick={() => setPicker(true)}>＋ 选配料</button></div>
           {form.ingredients.length === 0 && <div className="tiny muted">还没选配料（不选也能保存）</div>}
@@ -227,8 +238,18 @@ export function ChefDishEditPage() {
             </div>
           ))}
         </section>
-        <button type="button" className="btn lg" disabled={cannotSave} onClick={save}>{busy ? '保存中…' : '保存菜品'}</button>
-      </div>
+        </div>
+        </div>
+
+        <div className="admin-edit-foot">
+          <button type="button" className="btn lg" disabled={cannotSave} onClick={save}>{busy ? '保存中…' : '保存菜品'}</button>
+          {id && <button type="button" className="btn danger" disabled={busy || !dishReady} onClick={() => setDelOpen(true)}>彻底删除菜品</button>}
+        </div>
+        </div>
+
+      <ConfirmSheet open={delOpen} title="彻底删除这道菜？" danger confirmText="彻底删除" busy={busy} onClose={() => setDelOpen(false)} onConfirm={hardDelete}>
+        <p className="small">将删除「{form.name}」及其配料与菜谱。<b>无历史订单的菜品将彻底删除，无法恢复；有订单请使用下架。</b></p>
+      </ConfirmSheet>
 
       <IngredientPicker open={picker} all={allIngs} chosen={form.ingredients} onClose={() => setPicker(false)}
         onToggle={toggleIng}

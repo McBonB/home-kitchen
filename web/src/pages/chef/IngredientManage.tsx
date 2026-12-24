@@ -5,7 +5,7 @@ import { useAsync, useLock } from '../../lib/hooks';
 import { assetUrl } from '../../lib/images';
 import { BottomSheet } from '../../components/BottomSheet';
 import { IngredientBadge } from '../../components/IngredientBadge';
-import { Uploader } from './common';
+import { ConfirmSheet, Uploader } from './common';
 import { toast, toastError } from '../../components/Toast';
 import { ErrorBox, PageHead, Stepper } from '../Menu';
 
@@ -83,30 +83,45 @@ export function ChefIngredientManagePage() {
   const [q, setQ] = useState('');
   const [zone, setZone] = useState('ALL');
   const [edit, setEdit] = useState<Ingredient | null | 'new'>(null);
+  const [del, setDel] = useState<Ingredient | null>(null);
+  const [busy, run] = useLock();
   const items = (list.data?.items ?? []).filter((i) => (zone === 'ALL' || i.storageZone === zone) && (!q || i.name.includes(q)));
   return (
     <>
       <PageHead title="🥬 原材料字典" sub="食材叫什么、放哪、能放多久" back="/chef/kitchen" right={<button type="button" className="btn sm" onClick={() => setEdit('new')}>＋ 新增</button>} />
       <div className="stack">
-        <input className="input" placeholder="搜食材名" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" type="search" aria-label="搜食材名" placeholder="搜食材名" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="chip-row">
           <button type="button" className={`chip ${zone === 'ALL' ? 'on' : ''}`} onClick={() => setZone('ALL')}>全部</button>
           {ZONES.map((z) => <button key={z} type="button" className={`chip ${zone === z ? 'on' : ''}`} onClick={() => setZone(z)}>{zoneLabel(z)}</button>)}
         </div>
         {list.error && <ErrorBox msg={list.error} onRetry={list.reload} />}
         {list.data && items.length === 0 && <div className="empty">没有这样的食材</div>}
+        <div className="admin-ing-grid">
         {items.map((i) => (
-          <button type="button" key={i.id} className="card row list-row" style={{ gap: 10, width: '100%', textAlign: 'left', padding: 12 }} onClick={() => setEdit(i)}>
+          <div key={i.id} className="card row list-row admin-ing-card" role="button" tabIndex={0} aria-label={`编辑 ${i.name}`}
+            style={{ gap: 10, width: '100%', textAlign: 'left', padding: 12, cursor: 'pointer' }}
+            onClick={() => setEdit(i)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEdit(i); } }}>
             <IngredientBadge imageUrl={i.imageUrl} iconKey={i.iconKey} storageZone={i.storageZone} size={40} />
             <div className="grow">
               <div className="small" style={{ fontWeight: 700 }}>{i.name}</div>
               <div className="tiny muted">{zoneLabel(i.storageZone)} · {i.trackingMode === 'BATCH' ? `定量 · 默认 ${i.defaultShelfLifeDays} 天` : '常备调料'} · {i.dishCount} 道菜在用</div>
             </div>
-            <span className="tiny muted">›</span>
-          </button>
+            <button type="button" className="btn sm danger" disabled={busy} onClick={(e) => { e.stopPropagation(); setDel(i); }}>删除</button>
+          </div>
         ))}
+        </div>
       </div>
       <EditSheet ing={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); void list.reload(); }} />
+      <ConfirmSheet open={!!del} title="删除这样食材？" danger confirmText="删除" busy={busy} onClose={() => setDel(null)}
+        onConfirm={() => run(async () => {
+          if (!del) return;
+          const target = del;
+          try { await api.deleteIngredient(target.id); toast(`「${target.name}」已删除`, 'ok'); setDel(null); void list.reload(); }
+          catch (e) { toastError(e); }
+        })}>
+        {del && <p className="small">将把「{del.name}」从食材字典删除。仍被菜谱、库存或买菜清单使用时不能删，后端会提示原因。</p>}
+      </ConfirmSheet>
     </>
   );
 }

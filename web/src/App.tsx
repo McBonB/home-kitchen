@@ -4,6 +4,7 @@ import { AppProvider, bootstrap, useApp } from './lib/app-context';
 import { BASE, matchPath, navigate, usePath } from './lib/router';
 import { Toaster } from './components/Toast';
 import { TabBar } from './components/TabBar';
+import { AdminSidebar, PreviewBanner, isPreviewing, PREVIEW_KEY } from './components/AdminLayout';
 import { LoginPage, installUnauthorizedHandler } from './pages/Login';
 import { MenuPage } from './pages/Menu';
 import { DiningOutPage } from './pages/DiningOut';
@@ -23,6 +24,7 @@ import { ChefDishEditPage } from './pages/chef/DishEdit';
 import { ChefIngredientManagePage } from './pages/chef/IngredientManage';
 import { ChefSettingsPage } from './pages/chef/Settings';
 import { ChefRewardsPage } from './pages/chef/ChefRewards';
+import './styles/admin.css';
 
 const DINER_TABS = [
   { to: '/', icon: '🍽️', label: '点菜', match: (p: string) => p === '/' || p.startsWith('/blindbox') || p.startsWith('/wish') },
@@ -31,12 +33,14 @@ const DINER_TABS = [
   { to: '/review', icon: '📸', label: '打卡' },
   { to: '/mine', icon: '👤', label: '我的', match: (p: string) => p.startsWith('/mine') || p.startsWith('/rewards') },
 ];
+/** 大厨 5 Tab：默认首页是「厨房」；厨房的子页（菜谱编辑 / 原材料 / 设置 / 奖励商店）都归「厨房」高亮 */
+const CHEF_HOME = '/chef/kitchen';
 const CHEF_TABS = [
-  { to: '/chef/orders', icon: '📥', label: '接单', match: (p: string) => p.startsWith('/chef/orders/') || ['/chef/dish-edit', '/chef/ingredients', '/chef/settings', '/chef/rewards'].some((x) => p.startsWith(x)) },
+  { to: CHEF_HOME, icon: '🍳', label: '厨房', match: (p: string) => p.startsWith('/chef/kitchen') || ['/chef/dish-edit', '/chef/ingredients', '/chef/settings', '/chef/rewards'].some((x) => p.startsWith(x)) },
+  { to: '/chef/orders', icon: '📥', label: '接单', match: (p: string) => p.startsWith('/chef/orders') },
   { to: '/chef/bills', icon: '🧾', label: '账单' },
   { to: '/chef/inventory', icon: '🧊', label: '仓库' },
   { to: '/chef/shopping', icon: '🛒', label: '买菜' },
-  { to: '/chef/kitchen', icon: '🍳', label: '厨房' },
 ];
 
 function resolve(path: string) {
@@ -70,16 +74,21 @@ function Shell() {
   const chef = me.currentRole === 'CHEF';
   const page = resolve(path);
   useEffect(() => {
-    if (!page) navigate(chef ? '/chef/orders' : '/', true);
-    // /dining 是双视角共享页：大厨进得去（页内自带返回 /chef/kitchen），其余非 /chef/ 路径才踢回接单
-    else if (chef && !path.startsWith('/chef/') && path !== '/dining') navigate('/chef/orders', true);
+    if (!page) navigate(chef ? CHEF_HOME : '/', true);
+    // /dining 是双视角共享页：大厨进得去（页内自带返回 /chef/kitchen），其余非 /chef/ 路径才踢回厨房
+    else if (chef && !path.startsWith('/chef/') && path !== '/dining') navigate(CHEF_HOME, true);
     else if (!chef && path.startsWith('/chef/')) navigate('/', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, chef, !!page]);
   const tabs = chef ? CHEF_TABS : DINER_TABS;
   const showTabs = !!page?.tab && !(chef && path === '/dining');
+  /** 食客端预览：后台点了「预览食客端」才记标记；以大厨身份进站即清，避免标记残留到下次正常切视角 */
+  const preview = !chef && isPreviewing();
+  useEffect(() => { if (chef) sessionStorage.removeItem(PREVIEW_KEY); }, [chef]);
   return (
-    <div className="app">
+    <div className={`app ${chef ? 'app-admin' : ''}`}>
+      {chef && <AdminSidebar />}
+      {preview && <PreviewBanner />}
       <main className={`page ${showTabs ? '' : 'no-tab'}`} key={path}>{page?.el ?? <div className="empty">页面不存在，正在回首页…</div>}</main>
       {showTabs && <TabBar tabs={tabs} />}
     </div>
