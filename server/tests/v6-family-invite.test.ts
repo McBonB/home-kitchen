@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setupHarness, data, expectError, PASSCODE, type Harness } from './helpers';
 import { INVITE_TTL_MS, MAX_KITCHENS_PER_USER } from '../src/modules/auth/invite';
+import { loadCatalog } from '../src/lib/catalog';
 
 let h: Harness;
 beforeAll(async () => {
@@ -75,8 +76,9 @@ describe('场景 1：新用户冷启动一键创建家庭', () => {
     expect(kitchen.inviteCode).toMatch(/^[A-Za-z0-9_-]{16}$/);
     expect(kitchen.inviteExpiresAt!.getTime()).toBeGreaterThan(Date.now() + INVITE_TTL_MS - 60_000);
     expect(kitchen.inviteExpiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + INVITE_TTL_MS);
-    expect(await h.prisma.dish.count({ where: { kitchenId: d!.kitchenId } })).toBe(6);
-    expect(await h.prisma.category.count({ where: { kitchenId: d!.kitchenId } })).toBe(6);
+    const seed = loadCatalog();
+    expect(await h.prisma.dish.count({ where: { kitchenId: d!.kitchenId } })).toBe(seed.dishes.length);
+    expect(await h.prisma.category.count({ where: { kitchenId: d!.kitchenId } })).toBe(seed.categories.length);
     expect(await h.prisma.recipeStep.count({ where: { dish: { kitchenId: d!.kitchenId } } })).toBeGreaterThan(0);
     const member = await h.prisma.kitchenMember.findUniqueOrThrow({ where: { kitchenId_userId: { kitchenId: d!.kitchenId, userId: d!.userId } } });
     expect(member).toMatchObject({ currentRole: 'CHEF', coinBalance: 0, allowedPaymentTypes: JSON.stringify(['COIN', 'HUG', 'KISS', 'SLEEP']) });
@@ -499,7 +501,7 @@ describe('场景 11（并发）：3 家庭上限原子门禁与同码幂等', ()
     expect(created).toHaveLength(3);
     expect(created.every((k) => k._count.members === 1)).toBe(true);
     expect(await h.prisma.kitchen.count()).toBe(kitchensBefore + 3);
-    expect(await h.prisma.dish.count({ where: { kitchen: { name: { startsWith: '并发第' } } } })).toBe(18);
+    expect(await h.prisma.dish.count({ where: { kitchen: { name: { startsWith: '并发第' } } } })).toBe(loadCatalog().dishes.length * 3);
   });
 
   it('并发 4 次 join-by-invite（4 个不同厨房）：最多成功 3 个，超限 400', async () => {

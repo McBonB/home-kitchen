@@ -51,6 +51,18 @@ async function joined(code: string, role: 'CHEF' | 'DINER' = 'DINER') {
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
+const SEED = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../data/catalog.json'), 'utf8')) as {
+  categories: unknown[];
+  ingredients: unknown[];
+  dishes: Array<{ ingredients: unknown[]; steps: unknown[] }>;
+};
+const SEED_CATS = SEED.categories.length;
+const SEED_INGS = SEED.ingredients.length;
+const SEED_DISHES = SEED.dishes.length;
+const SEED_ROWS = SEED_CATS + SEED_INGS + SEED_DISHES;
+const SEED_LINKS = SEED.dishes.reduce((n, d) => n + d.ingredients.length, 0);
+const SEED_STEPS = SEED.dishes.reduce((n, d) => n + d.steps.length, 0);
+
 beforeAll(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hk-test-'));
   setEnv('DATABASE_URL', `file:${path.join(tmp, 'kitchen.db')}`);
@@ -122,18 +134,18 @@ describe('场景 3/4：口令入驻', () => {
     expect(r2.body).not.toMatch(/token/i);
   });
 
-  it('对口令 200 签发 JWT，种子菜单可见（6 分类 / 6 菜 / 12 原材料）', async () => {
+  it('对口令 200 签发 JWT，种子菜单可见（与 catalog.json 分类 / 菜品 / 原材料数一致）', async () => {
     const a = await joined('diner-a', 'DINER');
     expect(a.token.split('.')).toHaveLength(3);
     expect(a.currentRole).toBe('DINER');
     const menu = await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(a.token) });
     expect(menu.statusCode).toBe(200);
     const d = menu.json().data;
-    expect(d.categories).toHaveLength(6);
-    expect(d.dishes).toHaveLength(6);
+    expect(d.categories).toHaveLength(SEED_CATS);
+    expect(d.dishes).toHaveLength(SEED_DISHES);
     expect(d.dishes[0]).toMatchObject({ ingredientCount: expect.any(Number), stepCount: expect.any(Number) });
     const ingredients = await prisma.ingredient.count({ where: { kitchenId: a.kitchenId } });
-    expect(ingredients).toBe(12);
+    expect(ingredients).toBe(SEED_INGS);
     const zones = new Set((await prisma.ingredient.findMany({ where: { kitchenId: a.kitchenId } })).map((i) => i.storageZone));
     expect(zones).toEqual(new Set(['FRIDGE', 'FREEZER', 'PANTRY', 'SEASONING']));
     const modes = new Set((await prisma.ingredient.findMany({ where: { kitchenId: a.kitchenId } })).map((i) => i.trackingMode));
@@ -188,7 +200,7 @@ describe('场景：最薄下单到开饭闭环', () => {
     diner = a.token!;
     chef = b.token!;
     kitchenId = a.kitchenId!;
-    dishId = (await prisma.dish.findFirstOrThrow({ where: { kitchenId } })).id;
+    dishId = (await prisma.dish.findFirstOrThrow({ where: { kitchenId, defaultPaymentType: 'SLEEP', defaultPrice: 1 } })).id;
   });
 
   it('食客下单 201，带菜品快照；大厨（CHEF 视角）能看到本厨房订单', async () => {
@@ -371,7 +383,7 @@ describe('场景：菜单库导入 / 导出往返，不含私人数据', () => {
     expect(fs.existsSync(dbFile() + '-shm')).toBe(false);
     const cat = await createPrisma({ url: `file:${dbFile()}`, migrate: false, pragmas: false });
     try {
-      expect(await counts(cat)).toEqual({ categories: 6, ingredients: 12, dishes: 6, links: 23, steps: 14 });
+      expect(await counts(cat)).toEqual({ categories: SEED_CATS, ingredients: SEED_INGS, dishes: SEED_DISHES, links: SEED_LINKS, steps: SEED_STEPS });
       for (const t of ['User', 'Order', 'CustomerBill', 'NotificationLog', 'KitchenMember', 'CoinTransaction'] as const) {
         const rows = (await cat.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM "${t}"`)) as Array<{ n: number }>;
         expect(Number(rows[0].n), t).toBe(0);
@@ -382,7 +394,7 @@ describe('场景：菜单库导入 / 导出往返，不含私人数据', () => {
     }
     const json = JSON.parse(fs.readFileSync(path.join(catalogDir(), 'catalog.json'), 'utf8'));
     expect(JSON.stringify(json)).not.toMatch(/openid|mock_|dinerId|chefId|"Order"|customerBill|notification|token/i);
-    expect(json.dishes).toHaveLength(6);
+    expect(json.dishes).toHaveLength(SEED_DISHES);
     expect(json.ingredients.map((i: { storageZone: string }) => i.storageZone)).toEqual(expect.arrayContaining(['FRIDGE', 'FREEZER', 'PANTRY', 'SEASONING']));
   });
 
@@ -397,16 +409,16 @@ describe('场景：菜单库导入 / 导出往返，不含私人数据', () => {
     const { importCatalogTo } = await import('../src/lib/catalog-sync');
     const k = await prisma.kitchen.create({ data: { name: '导入测试厨房' } });
     const r1 = await importCatalogTo(prisma, k.id, 'json');
-    expect(r1.created).toBe(24);
+    expect(r1.created).toBe(SEED_ROWS);
     const r2 = await importCatalogTo(prisma, k.id, 'json');
     expect(r2.created).toBe(0);
-    expect(await counts(prisma, k.id)).toEqual({ categories: 6, ingredients: 12, dishes: 6, links: 23, steps: 14 });
+    expect(await counts(prisma, k.id)).toEqual({ categories: SEED_CATS, ingredients: SEED_INGS, dishes: SEED_DISHES, links: SEED_LINKS, steps: SEED_STEPS });
     const k2 = await prisma.kitchen.create({ data: { name: '导入测试厨房2' } });
     const r3 = await importCatalogTo(prisma, k2.id, 'db');
-    expect(r3.created).toBe(24);
-    expect(await counts(prisma, k2.id)).toEqual({ categories: 6, ingredients: 12, dishes: 6, links: 23, steps: 14 });
+    expect(r3.created).toBe(SEED_ROWS);
+    expect(await counts(prisma, k2.id)).toEqual({ categories: SEED_CATS, ingredients: SEED_INGS, dishes: SEED_DISHES, links: SEED_LINKS, steps: SEED_STEPS });
     // 所有行都带 kitchenId，且物理 id 带厨房前缀互不冲突
-    expect(await prisma.dish.count({ where: { kitchenId: { in: [k.id, k2.id] } } })).toBe(12);
+    expect(await prisma.dish.count({ where: { kitchenId: { in: [k.id, k2.id] } } })).toBe(SEED_DISHES * 2);
     expect(await prisma.category.findMany({ where: { kitchenId: k.id } })).toEqual(expect.arrayContaining([expect.objectContaining({ id: `${k.id}:cat-meat` })]));
   });
 });
@@ -491,8 +503,8 @@ describe('不变量钉死：kitchenId 隔离与归属过滤（去掉任何一处
     expect(mc.json().data.dishes.map((x: { name: string }) => x.name)).toEqual(['C 专属菜']);
     const ma = await app.inject({ method: 'GET', url: '/api/v1/menu', headers: auth(dinerA) });
     const d = ma.json().data as { categories: Array<{ id: string; name: string }>; dishes: Array<{ id: string; name: string }> };
-    expect(d.categories).toHaveLength(6);
-    expect(d.dishes).toHaveLength(6);
+    expect(d.categories).toHaveLength(SEED_CATS);
+    expect(d.dishes).toHaveLength(SEED_DISHES);
     expect(d.categories.map((x) => x.name)).not.toContain('C 专属分类');
     expect(d.dishes.map((x) => x.name)).not.toContain('C 专属菜');
     expect(d.categories.every((x) => x.id.startsWith(`${kitchenA}:`))).toBe(true);
@@ -698,7 +710,7 @@ describe('不变量钉死：服务保持连接时在线跑 CLI 导入/导出不�
     const kitchenId = (await wxLogin('diner-a')).kitchenId!;
     const exp = cli(['export', `--kitchen=${kitchenId}`], { CATALOG_DIR: path.join(tmp, 'catalog-cli') });
     expect(exp.status, exp.stderr).toBe(0);
-    expect(exp.stdout).toMatch(/菜品=6/);
+    expect(exp.stdout).toMatch(new RegExp(`菜品=${SEED_DISHES}`));
     expect(exp.stderr).not.toMatch(/locked|EINVAL/i);
     expect(fs.existsSync(path.join(tmp, 'catalog-cli', 'catalog.db-wal'))).toBe(false);
     // 服务不受影响，主库仍是 wal
@@ -749,9 +761,9 @@ describe('不变量钉死：并发首次入驻只建一个默认厨房', () => {
       expect(new Set(results.map((k) => k.id)).size).toBe(1);
       expect(await first.kitchen.count({ where: { isDefault: true } })).toBe(1);
       expect(await first.kitchen.count()).toBe(1);
-      expect(await first.category.count()).toBe(6);
-      expect(await first.dish.count()).toBe(6);
-      expect(await first.ingredient.count()).toBe(12);
+      expect(await first.category.count()).toBe(SEED_CATS);
+      expect(await first.dish.count()).toBe(SEED_DISHES);
+      expect(await first.ingredient.count()).toBe(SEED_INGS);
     } finally {
       for (const c of clients) await c.$disconnect();
     }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-17T06:28:29.118Z",
+  "exportedAt": "2026-12-24T05:32:47.254Z",
   "kitchen": {
     "name": "私家小馆"
   },
@@ -56,6 +56,42 @@
       "stockStatus": "SUFFICIENT"
     },
     {
+      "id": "ing-spice",
+      "name": "八角桂皮",
+      "unit": "克",
+      "iconKey": "spice",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 730,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-winter-melon",
+      "name": "冬瓜",
+      "unit": "克",
+      "iconKey": "winter-melon",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 10,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-cabbage",
+      "name": "包菜",
+      "unit": "颗",
+      "iconKey": "cabbage",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 10,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-cola",
       "name": "可乐",
       "unit": "毫升",
@@ -65,6 +101,30 @@
       "trackingMode": "BATCH",
       "defaultShelfLifeDays": 270,
       "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-green-beans",
+      "name": "四季豆",
+      "unit": "克",
+      "iconKey": "beans",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 6,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-potato",
+      "name": "土豆",
+      "unit": "个",
+      "iconKey": "potato",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 21,
+      "expiryWarnDays": 4,
       "stockStatus": "SUFFICIENT"
     },
     {
@@ -80,6 +140,150 @@
       "stockStatus": "SUFFICIENT"
     },
     {
+      "id": "ing-shrimp",
+      "name": "大虾",
+      "unit": "只",
+      "iconKey": "shrimp",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-tofu",
+      "name": "嫩豆腐",
+      "unit": "盒",
+      "iconKey": "tofu",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 4,
+      "expiryWarnDays": 1,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-scallion",
+      "name": "小葱",
+      "unit": "根",
+      "iconKey": "scallion",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 5,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-ribs",
+      "name": "排骨",
+      "unit": "克",
+      "iconKey": "ribs",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-cooking-wine",
+      "name": "料酒",
+      "unit": "毫升",
+      "iconKey": "cooking-wine",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 540,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-onion",
+      "name": "洋葱",
+      "unit": "个",
+      "iconKey": "onion",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 25,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-beef",
+      "name": "牛肉",
+      "unit": "克",
+      "iconKey": "beef",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-beef-brisket",
+      "name": "牛腩",
+      "unit": "克",
+      "iconKey": "beef",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-minced-pork",
+      "name": "猪肉末",
+      "unit": "克",
+      "iconKey": "pork",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 20,
+      "expiryWarnDays": 4,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-pork-loin",
+      "name": "猪里脊",
+      "unit": "克",
+      "iconKey": "pork",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-corn",
+      "name": "玉米",
+      "unit": "根",
+      "iconKey": "corn",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 6,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-ginger",
+      "name": "生姜",
+      "unit": "片",
+      "iconKey": "ginger",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-soy-sauce",
       "name": "生抽",
       "unit": "毫升",
@@ -92,6 +296,18 @@
       "stockStatus": "LOW"
     },
     {
+      "id": "ing-lettuce",
+      "name": "生菜",
+      "unit": "颗",
+      "iconKey": "lettuce",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 4,
+      "expiryWarnDays": 1,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-tomato",
       "name": "番茄",
       "unit": "个",
@@ -101,6 +317,30 @@
       "trackingMode": "BATCH",
       "defaultShelfLifeDays": 7,
       "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-sugar",
+      "name": "白糖",
+      "unit": "克",
+      "iconKey": "sugar",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 730,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-radish",
+      "name": "白萝卜",
+      "unit": "根",
+      "iconKey": "radish",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 14,
+      "expiryWarnDays": 3,
       "stockStatus": "SUFFICIENT"
     },
     {
@@ -116,6 +356,18 @@
       "stockStatus": "SUFFICIENT"
     },
     {
+      "id": "ing-vermicelli",
+      "name": "粉丝",
+      "unit": "把",
+      "iconKey": "vermicelli",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-nori",
       "name": "紫菜",
       "unit": "克",
@@ -125,6 +377,54 @@
       "trackingMode": "BATCH",
       "defaultShelfLifeDays": 365,
       "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-milk",
+      "name": "纯牛奶",
+      "unit": "毫升",
+      "iconKey": "milk",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 7,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-carrot",
+      "name": "胡萝卜",
+      "unit": "根",
+      "iconKey": "carrot",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 14,
+      "expiryWarnDays": 3,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-pepper-powder",
+      "name": "花椒胡椒粉",
+      "unit": "克",
+      "iconKey": "pepper-powder",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 540,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-eggplant",
+      "name": "茄子",
+      "unit": "根",
+      "iconKey": "eggplant",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 6,
+      "expiryWarnDays": 2,
       "stockStatus": "SUFFICIENT"
     },
     {
@@ -140,6 +440,30 @@
       "stockStatus": "SUFFICIENT"
     },
     {
+      "id": "ing-oyster-sauce",
+      "name": "蚝油",
+      "unit": "毫升",
+      "iconKey": "oyster-sauce",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-honey",
+      "name": "蜂蜜",
+      "unit": "克",
+      "iconKey": "honey",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-broccoli",
       "name": "西兰花",
       "unit": "朵",
@@ -149,6 +473,66 @@
       "trackingMode": "BATCH",
       "defaultShelfLifeDays": 5,
       "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-chili-sauce",
+      "name": "豆瓣酱",
+      "unit": "克",
+      "iconKey": "chili-sauce",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-tremella",
+      "name": "银耳",
+      "unit": "朵",
+      "iconKey": "wood-ear",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-vinegar",
+      "name": "陈醋",
+      "unit": "毫升",
+      "iconKey": "vinegar",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 730,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-green-pepper",
+      "name": "青椒",
+      "unit": "个",
+      "iconKey": "pepper",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 7,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-noodles",
+      "name": "面条",
+      "unit": "克",
+      "iconKey": "noodles",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 180,
+      "expiryWarnDays": 15,
       "stockStatus": "SUFFICIENT"
     },
     {
@@ -164,9 +548,93 @@
       "stockStatus": "SUFFICIENT"
     },
     {
+      "id": "ing-sesame-oil",
+      "name": "香油",
+      "unit": "毫升",
+      "iconKey": "sesame-oil",
+      "imageUrl": null,
+      "storageZone": "SEASONING",
+      "trackingMode": "STATUS",
+      "defaultShelfLifeDays": 540,
+      "expiryWarnDays": 60,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-sausage",
+      "name": "香肠",
+      "unit": "根",
+      "iconKey": "sausage",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-shiitake",
+      "name": "香菇",
+      "unit": "朵",
+      "iconKey": "mushroom",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 7,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-coriander",
+      "name": "香菜",
+      "unit": "克",
+      "iconKey": "coriander",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 4,
+      "expiryWarnDays": 1,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-sea-bass",
+      "name": "鲈鱼",
+      "unit": "条",
+      "iconKey": "fish",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 2,
+      "expiryWarnDays": 1,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
       "id": "ing-chicken-wing",
       "name": "鸡翅",
       "unit": "只",
+      "iconKey": "chicken",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-chicken-breast",
+      "name": "鸡胸肉",
+      "unit": "克",
+      "iconKey": "chicken",
+      "imageUrl": null,
+      "storageZone": "FREEZER",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 30,
+      "expiryWarnDays": 5,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-chicken-leg",
+      "name": "鸡腿",
+      "unit": "个",
       "iconKey": "chicken",
       "imageUrl": null,
       "storageZone": "FREEZER",
@@ -186,9 +654,214 @@
       "defaultShelfLifeDays": 20,
       "expiryWarnDays": 3,
       "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-cucumber",
+      "name": "黄瓜",
+      "unit": "根",
+      "iconKey": "cucumber",
+      "imageUrl": null,
+      "storageZone": "FRIDGE",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 6,
+      "expiryWarnDays": 2,
+      "stockStatus": "SUFFICIENT"
+    },
+    {
+      "id": "ing-wood-ear",
+      "name": "黑木耳",
+      "unit": "克",
+      "iconKey": "wood-ear",
+      "imageUrl": null,
+      "storageZone": "PANTRY",
+      "trackingMode": "BATCH",
+      "defaultShelfLifeDays": 365,
+      "expiryWarnDays": 30,
+      "stockStatus": "SUFFICIENT"
     }
   ],
   "dishes": [
+    {
+      "id": "dish-winter-melon-rib-soup",
+      "categoryId": "cat-soup",
+      "name": "冬瓜排骨汤",
+      "coverUrl": null,
+      "cookMinutes": 55,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "清淡去腻",
+        "加胡椒粉"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pepper-powder",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ribs",
+          "quantity": 400,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-winter-melon",
+          "quantity": 400,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "排骨加姜片料酒冷水焯水洗净；冬瓜去皮切厚块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "排骨加足量清水与姜片小火慢炖 35 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "加入冬瓜续煮 12 分钟至冬瓜透明软熟，加盐、胡椒粉与葱花出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-tremella-soup",
+      "categoryId": "cat-drink",
+      "name": "冰糖银耳羹",
+      "coverUrl": null,
+      "cookMinutes": 50,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "软糯出胶",
+        "微甜",
+        "冰镇"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-honey",
+          "quantity": 10,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tremella",
+          "quantity": 0.5,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "干银耳提前冷水泡发去黄色根蒂，尽量撕成细小朵更易出胶。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "冷水下锅大火煮开后转小火慢炖 40 分钟至汤汁粘稠起胶。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "加入白糖/冰糖融化关火，微温后可按喜好淋少许蜂蜜。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-cold-wood-ear",
+      "categoryId": "cat-other",
+      "name": "凉拌黑木耳",
+      "coverUrl": null,
+      "cookMinutes": 12,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "酸爽",
+        "免香菜",
+        "加微辣"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-coriander",
+          "quantity": 20,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sesame-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-wood-ear",
+          "quantity": 25,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "黑木耳泡发洗净去根，入沸水焯 2 分钟后立刻过凉开水沥干。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "蒜末、香菜段加陈醋、生抽、香油与盐拌匀淋在木耳上即可。",
+          "imageUrl": null
+        }
+      ]
+    },
     {
       "id": "dish-cola-chicken-wings",
       "categoryId": "cat-meat",
@@ -232,6 +905,742 @@
         {
           "stepOrder": 2,
           "instruction": "倒入可乐与生抽，中火收汁。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-di-san-xian",
+      "categoryId": "cat-veggie",
+      "name": "地三鲜",
+      "coverUrl": null,
+      "cookMinutes": 25,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "少油煎版",
+        "浓酱下饭"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-eggplant",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 30,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-potato",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 8,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "土豆、茄子、青椒均切滚刀块；调好生抽、蚝油、白糖与少许清水的碗汁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "锅中稍宽油先后把土豆块煎至金黄软糯、茄子煎软、青椒略过油盛出。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "留底油爆香蒜末，倒入三样食材淋碗汁大火快速翻匀收亮出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-kung-pao-chicken",
+      "categoryId": "cat-meat",
+      "name": "宫保鸡丁",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "微辣",
+        "少糖",
+        "多葱"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-carrot",
+          "quantity": 0.5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-chicken-breast",
+          "quantity": 300,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-chili-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cucumber",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 12,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 15,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "鸡胸肉切丁加料酒与少许生抽抓匀腌 10 分钟；黄瓜和胡萝卜切同等大小丁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "小碗调宫保汁：生抽、陈醋、白糖与少许清水搅匀备用。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "热油滑炒鸡丁至变色盛出，留底油爆香蒜末与豆瓣酱炒出红油。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "倒入鸡丁与黄瓜胡萝卜丁大火翻炒，淋宫保汁收亮即成。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-stir-fried-beef",
+      "categoryId": "cat-meat",
+      "name": "小炒牛肉",
+      "coverUrl": null,
+      "cookMinutes": 15,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "微辣",
+        "重辣",
+        "免香菜"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-beef",
+          "quantity": 300,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-coriander",
+          "quantity": 30,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pepper-powder",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "牛肉逆纹切薄片，加料酒、生抽、胡椒粉与少许油抓匀腌 10 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "青椒切斜片，蒜拍碎，香菜切长段。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "热锅宽油大火快炒牛肉至七成熟立刻盛出，防止炒老。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "底油爆香姜蒜和青椒，回锅牛肉加蚝油翻炒 15 秒，关火拌入香菜出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-dry-fried-green-beans",
+      "categoryId": "cat-veggie",
+      "name": "干煸四季豆",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "微辣",
+        "干香焦脆",
+        "纯素不要肉末"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-beans",
+          "quantity": 300,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-minced-pork",
+          "quantity": 60,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 5,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "四季豆摘去两头老筋折成段，洗净彻底沥干水分。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "中火油煎四季豆 5 分钟至表皮起虎皮皱、彻底熟透盛出。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "底油炒散猪肉末并爆香姜蒜，倒回四季豆加生抽、糖盐大火煸香出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-hand-torn-cabbage",
+      "categoryId": "cat-veggie",
+      "name": "手撕包菜",
+      "coverUrl": null,
+      "cookMinutes": 10,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "微辣",
+        "多醋",
+        "脆嫩"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cabbage",
+          "quantity": 0.5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 15,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "包菜去硬梗手撕成大片，洗净彻底甩干水分。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "大火热油下蒜片爆香，迅速倒入包菜猛火翻炒至边缘微软。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "沿锅边淋入陈醋与生抽，加少许糖盐兜匀立刻出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-yangzhou-fried-rice",
+      "categoryId": "cat-staple",
+      "name": "扬州炒饭",
+      "coverUrl": null,
+      "cookMinutes": 18,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "颗粒分明",
+        "多虾仁",
+        "免葱"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-carrot",
+          "quantity": 0.5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-corn",
+          "quantity": 0.5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-rice",
+          "quantity": 250,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sausage",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-shrimp",
+          "quantity": 6,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "大虾去壳切丁焯熟，香肠与胡萝卜切小丁，玉米剥粒焯水。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油先炒散鸡蛋盛出，再炒香胡萝卜、香肠、玉米与虾仁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "倒入隔夜米饭大火炒至粒粒松散，回锅鸡蛋加盐和葱花翻匀出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-ginger-brown-sugar-tea",
+      "categoryId": "cat-drink",
+      "name": "暖身红糖姜茶",
+      "coverUrl": null,
+      "cookMinutes": 12,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "浓姜味",
+        "淡姜微甜"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 6,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 25,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "生姜洗净切细丝，加两碗清水大火煮沸转小火煮 8 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "加入糖搅匀融化，趁热过滤饮用。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-braised-shrimp",
+      "categoryId": "cat-meat",
+      "name": "油焖大虾",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "偏甜",
+        "微辣",
+        "开背入味"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-shrimp",
+          "quantity": 12,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 12,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "大虾剪去虾枪虾须并开背挑去虾线，吸干表面水分。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热锅稍多油中火煎大虾，轻压虾头逼出红亮虾油。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "下姜蒜葱白爆香，烹入料酒、生抽、白糖与少许温水加盖焖 3 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "大火收浓红亮酱汁，撒葱花装盘。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-steamed-sea-bass",
+      "categoryId": "cat-meat",
+      "name": "清蒸鲈鱼",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "少油",
+        "多葱丝"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 6,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sea-bass",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 30,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "鲈鱼洗净背划两刀，抹薄盐与料酒，盘底垫姜片葱段腌 8 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "蒸锅水开后大火蒸 8 分钟，关火虚焖 2 分钟取出。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "倒掉盘中腥水并夹出旧葱姜，铺上新鲜葱丝，沿盘边淋生抽。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "烧一勺滚烫热油滋啦浇在葱丝上激香即成。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-corn-rib-soup",
+      "categoryId": "cat-soup",
+      "name": "玉米排骨汤",
+      "coverUrl": null,
+      "cookMinutes": 60,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "清甜原味",
+        "少盐"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-carrot",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-corn",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ribs",
+          "quantity": 400,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 4,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "排骨冷水下锅加姜片料酒焯去血沫，温水洗净；玉米切段、胡萝卜切滚刀块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "汤锅加足量热水放入排骨与姜片，大火煮沸转小火炖 30 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "放入玉米与胡萝卜续炖 25 分钟至香甜软糯，出锅前加盐调味。",
           "imageUrl": null
         }
       ]
@@ -286,6 +1695,370 @@
         {
           "stepOrder": 3,
           "instruction": "下番茄炒出汁，倒回鸡蛋翻炒 1 分钟调味。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-tomato-beef-brisket",
+      "categoryId": "cat-meat",
+      "name": "番茄牛腩",
+      "coverUrl": null,
+      "cookMinutes": 75,
+      "defaultPaymentType": "SLEEP",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "浓汤拌饭",
+        "少盐",
+        "加土豆"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-beef-brisket",
+          "quantity": 500,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-carrot",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-onion",
+          "quantity": 0.5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-potato",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-spice",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tomato",
+          "quantity": 4,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "牛腩切大块冷水下锅加姜片焯水洗净；番茄切块、洋葱切丝、土豆胡萝卜切滚刀块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油炒香洋葱，下番茄中火炒出沙起红油。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "倒入牛腩、生抽和八角桂皮翻炒均匀，加足量热水转小火慢炖 50 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "放土豆与胡萝卜续炖 15 分钟至软烂，加盐调味出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-tomato-egg-soup",
+      "categoryId": "cat-soup",
+      "name": "番茄蛋花汤",
+      "coverUrl": null,
+      "cookMinutes": 10,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "清淡",
+        "多蛋花",
+        "免葱"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-sesame-oil",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tomato",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "番茄去皮切小丁，鸡蛋打散成蛋液，小葱切葱花。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热锅少油炒香番茄丁至出汁，冲入两碗热水煮沸 2 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "转微沸画圈淋入蛋液成型，加盐、香油与葱花即成。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-tomato-egg-noodles",
+      "categoryId": "cat-staple",
+      "name": "番茄鸡蛋面",
+      "coverUrl": null,
+      "cookMinutes": 15,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "汤多点",
+        "少盐",
+        "加青菜"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-egg",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-noodles",
+          "quantity": 150,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tomato",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "鸡蛋打散炒熟盛出；番茄切块备用。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "锅中爆香葱花下番茄炒出浓汁，加生抽与两碗热水煮开。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "下面条煮熟，倒回炒蛋加盐调味，撒葱花盛碗。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-radish-rib-soup",
+      "categoryId": "cat-soup",
+      "name": "白萝卜排骨汤",
+      "coverUrl": null,
+      "cookMinutes": 55,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "鲜甜软烂",
+        "免葱"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-radish",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ribs",
+          "quantity": 400,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": true
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "排骨冷水下锅加姜片料酒焯水洗净；白萝卜去皮切滚刀块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "汤锅放排骨、姜片与足量清水，小火慢炖 35 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "下白萝卜再炖 15 分钟至通透入味，加盐撒葱花即可。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-sweet-sour-ribs",
+      "categoryId": "cat-meat",
+      "name": "糖醋排骨",
+      "coverUrl": null,
+      "cookMinutes": 45,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "偏酸",
+        "偏甜",
+        "脱骨软烂"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ribs",
+          "quantity": 500,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 1,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 30,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 40,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "排骨冷水下锅加姜片和料酒焯去血沫，捞出温水洗净沥干。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "锅中少油将排骨煎至表面微黄，按酒1、糖2、醋3、生抽4比例调入糖醋汁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "倒入没过排骨的热水，小火加盖焖煮 30 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "大火收浓汤汁至裹亮挂色，关火撒葱花出锅。",
           "imageUrl": null
         }
       ]
@@ -385,6 +2158,361 @@
       ]
     },
     {
+      "id": "dish-braised-eggplant",
+      "categoryId": "cat-veggie",
+      "name": "红烧茄子",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "少油",
+        "偏甜",
+        "蒜香浓"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-eggplant",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 8,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "茄子切滚刀块撒少许盐腌 10 分钟挤去水分，减少吸油。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "小碗调汁：生抽、蚝油、白糖加三勺清水搅匀。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "热油中火将茄子煎软盛出，留底油爆香蒜末与青椒块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "倒回茄子淋入料汁，中大火翻炒收浓即成。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-zhajiang-noodles",
+      "categoryId": "cat-staple",
+      "name": "老北京炸酱面",
+      "coverUrl": null,
+      "cookMinutes": 25,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "多黄瓜丝",
+        "浓酱",
+        "少油"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-chili-sauce",
+          "quantity": 35,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cucumber",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-noodles",
+          "quantity": 180,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pork-belly",
+          "quantity": 150,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "五花肉切小丁，黄瓜切细丝做菜码，葱姜切末。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油煸炒五花肉丁至吐油金黄，放葱姜末炒香，下豆瓣酱小火慢熬 8 分钟至酱香浓稠。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "面条煮熟过温开水沥干，铺黄瓜丝浇上热肉酱拌匀。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-scallion-oil-noodles",
+      "categoryId": "cat-staple",
+      "name": "葱油拌面",
+      "coverUrl": null,
+      "cookMinutes": 15,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "多葱油",
+        "偏甜口",
+        "加煎蛋"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-noodles",
+          "quantity": 150,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 35,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 8,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "小葱擦干水分切长段，小碗将生抽与白糖搅匀。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "冷油下葱段全程小火慢熬至葱段焦黄酥香，倒入料汁煮冒泡关火成葱油酱。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "另锅煮熟面条捞出沥干，舀两勺葱油与酥葱拌匀即吃。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-smashed-cucumber",
+      "categoryId": "cat-other",
+      "name": "蒜泥拍黄瓜",
+      "coverUrl": null,
+      "cookMinutes": 8,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "多醋",
+        "加辣",
+        "爽脆"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cucumber",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sesame-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 5,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 20,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "黄瓜洗净用刀背拍裂切段，大蒜拍扁剁成蒜末。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "将蒜末、陈醋、生抽、白糖、盐和香油搅匀成凉拌汁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "料汁浇在黄瓜上拌匀静置 5 分钟入味即食。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-garlic-vermicelli-shrimp",
+      "categoryId": "cat-meat",
+      "name": "蒜蓉粉丝蒸虾",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "多蒜蓉",
+        "少盐",
+        "加微辣"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 8,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-shrimp",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vermicelli",
+          "quantity": 2,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "粉丝温水泡软铺盘底；大虾开背去虾线，平整码在粉丝上。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "一半蒜蓉热油小火炸至微黄，关火拌入另一半生蒜蓉、生抽与盐制成金银蒜酱。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "将蒜蓉酱均匀铺在虾背和粉丝上，淋少许料酒。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "水开上锅大火蒸 6 分钟，撒葱花再浇一勺热油激香。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
       "id": "dish-garlic-broccoli",
       "categoryId": "cat-veggie",
       "name": "蒜蓉西兰花",
@@ -433,6 +2561,74 @@
       ]
     },
     {
+      "id": "dish-oyster-lettuce",
+      "categoryId": "cat-veggie",
+      "name": "蚝油生菜",
+      "coverUrl": null,
+      "cookMinutes": 8,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "少盐",
+        "蒜蓉多"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-lettuce",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 4,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "生菜整叶洗净；烧一锅开水加几滴油和少许盐，烫生菜 10 秒断生捞出摆盘。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热锅少油爆香蒜末，倒入蚝油、生抽、白糖与两勺清水煮至微稠。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "将热蚝油蒜汁均匀淋在生菜上即可上桌。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
       "id": "dish-egg-fried-rice",
       "categoryId": "cat-staple",
       "name": "蛋炒饭",
@@ -476,6 +2672,455 @@
         {
           "stepOrder": 2,
           "instruction": "热油炒蛋，下米饭炒散加盐。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-honey-warm-milk",
+      "categoryId": "cat-drink",
+      "name": "蜂蜜热牛奶",
+      "coverUrl": null,
+      "cookMinutes": 5,
+      "defaultPaymentType": "COIN",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "温热",
+        "微甜",
+        "多蜂蜜"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-honey",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-milk",
+          "quantity": 250,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "纯牛奶小火温热至 50 度左右（切勿煮沸）。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "倒入杯中调入蜂蜜轻轻搅匀，暖手暖胃。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-chili-fried-pork",
+      "categoryId": "cat-meat",
+      "name": "辣椒炒肉",
+      "coverUrl": null,
+      "cookMinutes": 15,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "微辣",
+        "重辣",
+        "少油"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 10,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pork-belly",
+          "quantity": 250,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "五花肉切薄片，青椒斜切段，大蒜拍扁切粗粒。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "干锅小火将青椒煸出虎皮纹、加少许盐盛出备用。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "锅中少油下五花肉中火煸出油脂至微卷，放姜蒜爆香。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "倒回青椒，淋生抽和蚝油大火快炒 30 秒出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-sour-spicy-potato",
+      "categoryId": "cat-veggie",
+      "name": "酸辣土豆丝",
+      "coverUrl": null,
+      "cookMinutes": 12,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "爽脆",
+        "多醋",
+        "免辣"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-potato",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-salt",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 20,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "土豆去皮切细丝，用清水漂洗两遍洗去淀粉后沥干；青椒切丝。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "大火热油爆香蒜末，迅速下土豆丝与青椒丝大火快炒 1 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "沿锅边烹入陈醋激香，加盐翻炒均匀立刻出锅保持脆口。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-yuxiang-shredded-pork",
+      "categoryId": "cat-meat",
+      "name": "鱼香肉丝",
+      "coverUrl": null,
+      "cookMinutes": 20,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "微辣",
+        "偏酸甜",
+        "免木耳"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-carrot",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-chili-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pork-loin",
+          "quantity": 250,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-vinegar",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-wood-ear",
+          "quantity": 15,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "黑木耳泡发切丝，猪里脊、胡萝卜、青椒切细丝；肉丝用少许生抽和食用油抓匀。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "调好鱼香汁：生抽、陈醋、白糖加两勺清水搅匀。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "热锅滑散肉丝变色盛出，底油炒香豆瓣酱与姜蒜末。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "下配菜丝炒断生，回锅肉丝淋鱼香汁大火翻匀出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-mapo-tofu",
+      "categoryId": "cat-veggie",
+      "name": "麻婆豆腐",
+      "coverUrl": null,
+      "cookMinutes": 18,
+      "defaultPaymentType": "HUG",
+      "defaultPrice": 2,
+      "tasteOptions": [
+        "微麻微辣",
+        "川味重麻",
+        "拌饭多汁"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-chili-sauce",
+          "quantity": 20,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-garlic",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-minced-pork",
+          "quantity": 80,
+          "isOptional": true
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-pepper-powder",
+          "quantity": 3,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-scallion",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-tofu",
+          "quantity": 1,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "嫩豆腐切 2 厘米小块，入加盐沸水中轻焯 1 分钟捞出防碎。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油煸香猪肉末，加豆瓣酱和姜蒜末炒出红油，倒入小半碗热水。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "轻推下豆腐加生抽小火咕嘟 4 分钟入味，勾薄芡使豆腐抱汁。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "撒花椒粉与葱花出锅。",
+          "imageUrl": null
+        }
+      ]
+    },
+    {
+      "id": "dish-braised-chicken-mushroom",
+      "categoryId": "cat-meat",
+      "name": "黄焖鸡",
+      "coverUrl": null,
+      "cookMinutes": 35,
+      "defaultPaymentType": "KISS",
+      "defaultPrice": 1,
+      "tasteOptions": [
+        "微辣",
+        "多汤汁",
+        "软烂"
+      ],
+      "isActive": true,
+      "ingredients": [
+        {
+          "ingredientId": "ing-chicken-leg",
+          "quantity": 2,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-cooking-wine",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-ginger",
+          "quantity": 4,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-green-pepper",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oil",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-oyster-sauce",
+          "quantity": 15,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-potato",
+          "quantity": 1,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-shiitake",
+          "quantity": 6,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-soy-sauce",
+          "quantity": 25,
+          "isOptional": false
+        },
+        {
+          "ingredientId": "ing-sugar",
+          "quantity": 8,
+          "isOptional": false
+        }
+      ],
+      "steps": [
+        {
+          "stepOrder": 1,
+          "instruction": "鸡腿剁块冷水焯去血沫；香菇切半，土豆切块，青椒切菱形块。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 2,
+          "instruction": "热油炒香姜片，下鸡块中火炒至微黄，加生抽、蚝油、料酒和白糖炒匀上色。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 3,
+          "instruction": "下香菇和足量热水，加盖中小火焖 15 分钟。",
+          "imageUrl": null
+        },
+        {
+          "stepOrder": 4,
+          "instruction": "放入土豆再焖 8 分钟至粉糯，下青椒大火收浓汤汁出锅。",
           "imageUrl": null
         }
       ]
