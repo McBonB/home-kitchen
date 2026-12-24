@@ -54,7 +54,7 @@ export function AppProvider({ initial, children }: { initial: Me; children: Reac
       setMe((m) => ({ ...m, currentRole: r.currentRole }));
     },
     /** 退出：清 token 并把地址重置回首页，避免下次登录落到退出前的深链 */
-  logout: () => { setToken(''); navigate('/', true); window.location.reload(); },
+  logout: () => { sessionStorage.removeItem('hk_admin_preview'); setToken(''); navigate('/', true); window.location.reload(); },
     cart,
     addToCart: (line) => {
       const key = lineKey(line);

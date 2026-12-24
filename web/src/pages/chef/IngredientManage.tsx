@@ -101,7 +101,7 @@ export function ChefIngredientManagePage() {
         {items.map((i) => (
           <div key={i.id} className="card row list-row admin-ing-card" role="button" tabIndex={0} aria-label={`编辑 ${i.name}`}
             style={{ gap: 10, width: '100%', textAlign: 'left', padding: 12, cursor: 'pointer' }}
-            onClick={() => setEdit(i)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEdit(i); } }}>
+            onClick={() => setEdit(i)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEdit(i); } }}>
             <IngredientBadge imageUrl={i.imageUrl} iconKey={i.iconKey} storageZone={i.storageZone} size={40} />
             <div className="grow">
               <div className="small" style={{ fontWeight: 700 }}>{i.name}</div>

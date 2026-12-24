@@ -139,7 +139,7 @@ export function ChefKitchenPage() {
               </div>
             )}
             {dishes.map((d) => (
-              <div key={d.id} className="card admin-dish list-row" role="button" tabIndex={0} aria-label={`编辑 ${d.name}`} onClick={() => edit(d)} onKeyDown={(e) => { if (e.key === 'Enter') edit(d); }}>
+              <div key={d.id} className="card admin-dish list-row" role="button" tabIndex={0} aria-label={`编辑 ${d.name}`} onClick={() => edit(d)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter') edit(d); }}>
                 <DishCover coverUrl={d.coverUrl} slotType={catSlot.get(d.categoryId)} size={64} />
                 <div className="grow">
                   <div className="row" style={{ gap: 6 }}>

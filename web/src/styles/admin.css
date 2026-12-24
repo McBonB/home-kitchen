@@ -19,7 +19,13 @@
     flex-direction: row; align-items: stretch;
   }
   /* 底部 TabBar 让位给左侧栏 */
-  .app.app-admin .tabbar, .app.app-admin .action-bar { display: none; }
+  .app.app-admin .tabbar { display: none; }
+  /* 买菜清单「采购完成 · 一键入库」：宽屏改为内容流里的吸底卡，仍清晰可见 */
+  .app.app-admin .action-bar {
+    position: sticky; bottom: 0; left: auto; right: auto; transform: none; width: auto; max-width: none;
+    margin-top: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line);
+    box-shadow: var(--shadow); padding: 12px 16px; z-index: 20;
+  }
   .app.app-admin .page { padding: 20px 28px 32px; scrollbar-width: thin; }
   .app.app-admin .page::-webkit-scrollbar { display: block; width: 8px; }
   .app.app-admin .page::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }

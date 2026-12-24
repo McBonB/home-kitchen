@@ -33,6 +33,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           : await api.webLoginByInvite({ inviteCode: code, nickname: nick, role });
         setToken(r.token);
         toast(`欢迎回来，${nick}`, 'ok');
+        sessionStorage.removeItem('hk_admin_preview');
         onLoggedIn();
       } catch (err) {
         setError(err instanceof Error ? err.message : '登录失败');
