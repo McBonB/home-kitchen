@@ -383,6 +383,36 @@ describe('mp-21 保留页面关键行为', () => {
     for (const k of Object.keys(page)) expect(/^on/.test(k) && /categor/i.test(k)).toBe(false);
   });
 
+  it('chef/kitchen：分类胶囊默认落首分类降渲染量，可切分类 / 全部 / 已下架', async () => {
+    calls.menuWithInactive.mockResolvedValue({
+      categories: [
+        { id: 'c1', name: '荤菜', slotType: 'MEAT' },
+        { id: 'c2', name: '素菜', slotType: 'VEGGIE' },
+      ],
+      dishes: [
+        { id: 'd1', categoryId: 'c1', name: '红烧肉', isActive: true, defaultPrice: 1, defaultPaymentType: 'SLEEP' },
+        { id: 'd2', categoryId: 'c2', name: '番茄炒蛋', isActive: true, defaultPrice: 1, defaultPaymentType: 'HUG' },
+        { id: 'd3', categoryId: 'c2', name: '酸辣土豆丝', isActive: false, defaultPrice: 1, defaultPaymentType: 'HUG' },
+      ],
+    });
+    const page = await loadPage('pages/chef/kitchen/index');
+    await page.refresh();
+    // 首次进入默认落在第一个有在售菜的分类（荤菜），不一次渲染全量菜品
+    expect(page.data.selectedCat).toBe('c1');
+    expect(page.data.visible.map((d: { id: string }) => d.id)).toEqual(['d1']);
+    expect(page.data.tabTotal).toBe(2);
+    // 切素菜
+    page.onCatFilter({ currentTarget: { dataset: { id: 'c2' } } } as never);
+    expect(page.data.visible.map((d: { id: string }) => d.id)).toEqual(['d2']);
+    // 切全部
+    page.onCatFilter({ currentTarget: { dataset: { id: '' } } } as never);
+    expect(page.data.visible.map((d: { id: string }) => d.id)).toEqual(['d1', 'd2']);
+    // 切已下架：自动展全部分类下架菜
+    page.onFilter({ currentTarget: { dataset: { filter: 'inactive' } } } as never);
+    expect(page.data.selectedCat).toBe('');
+    expect(page.data.visible.map((d: { id: string }) => d.id)).toEqual(['d3']);
+  });
+
   it('diner/mine：WXML 只有 1 个切大厨按钮、标签闭合；页面挂 onSwitchChef、没有改昵称弹窗', async () => {
     const wxml = readFileSync(MP('pages/diner/mine/index.wxml'), 'utf8');
     expect(wxml.match(/bindtap="onSwitchChef"/g)?.length).toBe(1);

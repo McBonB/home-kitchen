@@ -2,11 +2,10 @@
 .page-with-tabbar .sm { font-size: 24rpx; }
 .actions { display: flex; gap: 12rpx; margin-top: 16rpx; }
 .actions button.btn[size="mini"] { flex: 1; height: 68rpx; padding: 0 12rpx; border-radius: 16rpx; font-size: 26rpx; }
-.cats { margin-top: 8rpx; }
-.cat { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 14rpx 0; border-bottom: 1rpx solid #f5f0e8; }
-.cat:last-child { border-bottom: none; }
-.cat-name { font-weight: 600; min-width: 120rpx; }
-.cat .muted { text-align: right; }
+.cat-pills { margin: 18rpx 0 8rpx; white-space: nowrap; }
+.cat-pill-row { display: inline-flex; gap: 12rpx; padding: 4rpx 2rpx; }
+.cat-pill { flex-shrink: 0; padding: 10rpx 22rpx; border-radius: 999rpx; background: #faf5ef; color: #57534e; font-size: 24rpx; border: 1rpx solid #efe6da; }
+.cat-pill.on { background: #c2410c; color: #fff; border-color: #c2410c; font-weight: 600; }
 .link { color: #c2410c; font-size: 24rpx; }
 .seg { background: #fff7ed; border-radius: 999rpx; padding: 4rpx; display: flex; font-size: 24rpx; }
 .seg text { padding: 6rpx 20rpx; border-radius: 999rpx; color: #78716c; }

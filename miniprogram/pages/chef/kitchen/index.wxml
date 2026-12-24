@@ -10,21 +10,7 @@
     </view>
   </view>
 
-  <!-- 分类（只读汇总） -->
-  <view class="card">
-    <view class="row">
-      <view class="title">分类</view>
-      <text class="muted small">共 {{categories.length}} 个</text>
-    </view>
-    <view class="cats">
-      <view wx:for="{{categories}}" wx:key="id" class="cat">
-        <text class="cat-name">{{item.name}}</text>
-        <text class="muted">{{item.slotLabel && item.slotLabel !== item.name ? item.slotLabel + ' · ' : ''}}{{item.dishCount}} 道菜</text>
-    </view>
-    </view>
-      </view>
-
-  <!-- 菜品列表 -->
+  <!-- 菜品列表（支持分类胶囊筛选 + 在售/已下架切换） -->
   <view class="card">
     <view class="row">
       <view class="title">菜品</view>
@@ -32,9 +18,15 @@
         <text class="{{filter === 'active' ? 'on' : ''}}" data-filter="active" bindtap="onFilter">在售 {{activeCount}}</text>
         <text class="{{filter === 'inactive' ? 'on' : ''}}" data-filter="inactive" bindtap="onFilter">已下架 {{inactiveCount}}</text>
       </view>
+    </view>
+    <scroll-view wx:if="{{categories.length}}" scroll-x class="cat-pills" enhanced show-scrollbar="{{false}}">
+      <view class="cat-pill-row">
+        <view class="cat-pill {{selectedCat === '' ? 'on' : ''}}" data-id="" bindtap="onCatFilter">全部 {{tabTotal}}</view>
+        <view wx:for="{{categories}}" wx:key="id" class="cat-pill {{selectedCat === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="onCatFilter">{{item.name}} {{item.tabCount}}</view>
       </view>
+    </scroll-view>
     <view wx:if="{{loading}}" class="empty">上菜中…</view>
-    <view wx:elif="{{visible.length === 0}}" class="empty">{{filter === 'active' ? '还没有在售菜品' : '没有已下架的菜'}}</view>
+    <view wx:elif="{{visible.length === 0}}" class="empty">{{filter === 'active' ? '这个分类还没有在售菜品' : '没有已下架的菜'}}</view>
     <view wx:for="{{visible}}" wx:key="id" class="dish">
       <dish-cover cover-url="{{item.coverUrl}}" slot-type="{{item.slotType}}" width="140" height="140" />
       <view class="mid">
@@ -43,6 +35,6 @@
       </view>
       <button class="btn-ghost btn sm" size="mini" data-id="{{item.id}}" data-active="{{item.isActive}}" catchtap="onToggleDish">{{item.isActive ? '下架' : '上架'}}</button>
     </view>
-    </view>
+  </view>
   </view>
 <hk-tab-bar id="tabbar" />

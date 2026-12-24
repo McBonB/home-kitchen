@@ -592,10 +592,16 @@ describe('7. 返工第 2 轮：幂等指纹 / 零批次盘差留痕 / 播报失�
     const seen = new Set<string>();
     for (let i = 0; i < 30; i++) seen.add((await draw(3)).dishes[0].dishId);
     expect(seen.has(recentDish.id)).toBe(false);
-    // 槽位里还有目录菜（蛋炒饭）属正常，关键是绝不出现近期已点菜，且确实抽到了东西
-    expect(seen.size).toBeGreaterThan(0);
-    expect([...seen].every((id) => id !== recentDish.id)).toBe(true);
-    expect(seen.has(fresh1.id) || seen.has(fresh2.id)).toBe(true);
+    // 槽位里还有目录菜属正常，关键是绝不出现近期已点菜，且抽出的菜全部来自未点过的在售主食池
+    const freshPool = new Set(
+      (await h.prisma.dish.findMany({
+        where: { kitchenId: K, isActive: true, category: { slotType: 'STAPLE' }, id: { not: recentDish.id } },
+        select: { id: true },
+      })).map((d) => d.id),
+    );
+    expect(freshPool.has(fresh1.id) && freshPool.has(fresh2.id)).toBe(true);
+    expect(seen.size).toBeGreaterThanOrEqual(2);
+    expect([...seen].every((id) => freshPool.has(id))).toBe(true);
     expect((await draw(3)).slotResults[0]).toMatchObject({ slot: 'STAPLE', relaxed: false });
     // 4) shopping/service.ts 去掉「BATCH 食材放进 seasoningIngredientIds」校验必红：必返 400
     expectError(await h.call('POST', '/api/v1/shopping-list/checkout', chef.token, { seasoningIngredientIds: [f.id] }), 400, 'VALIDATION_ERROR');
