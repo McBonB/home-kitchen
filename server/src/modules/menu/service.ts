@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { ERROR_CODES } from '../../../../shared/constants';
 import { AppError } from '../../lib/errors';
 import { safeJson } from './view';
 
@@ -120,6 +121,31 @@ export async function deleteCategory(prisma: PrismaClient, kitchenId: string, id
     if (used > 0) throw AppError.validation(`「${c.name}」下还有 ${used} 道菜，先移走或删除菜品`);
     await tx.category.delete({ where: { id: c.id } });
   });
+}
+
+/** 菜品彻底删除守卫文案（有历史订单 / 打卡时拒绝，HTTP 409） */
+export const DISH_HAS_HISTORY_MESSAGE = '这道菜已有历史订单或打卡记录，不能彻底删除，请改用下架';
+
+/**
+ * 菜品彻底删除（v7 管理后台）：单事务、强带 kitchenId。
+ * 有任何 OrderItem / Review 引用 → 409；否则先解绑 DishWish.convertedDishId，再删菜品
+ * （schema 里 DishIngredient / RecipeStep 对 Dish 为 onDelete: Cascade，一并清掉）。
+ */
+export async function hardDeleteDish(prisma: PrismaClient, kitchenId: string, id: string) {
+  await prisma.$transaction(async (tx) => {
+    const dish = await tx.dish.findFirst({ where: { id, kitchenId }, select: { id: true } });
+    if (!dish) throw AppError.notFound('菜品不存在');
+    const [orderItemCount, reviewCount] = await Promise.all([
+      tx.orderItem.count({ where: { dishId: id } }),
+      tx.review.count({ where: { dishId: id } }),
+    ]);
+    if (orderItemCount > 0 || reviewCount > 0) {
+      throw new AppError(ERROR_CODES.VALIDATION_ERROR, DISH_HAS_HISTORY_MESSAGE, { orderItemCount, reviewCount }, 409);
+    }
+    await tx.dishWish.updateMany({ where: { kitchenId, convertedDishId: id }, data: { convertedDishId: null } });
+    await tx.dish.delete({ where: { id } });
+  });
+  return { id, deleted: true as const };
 }
 
 export function isUniqueViolation(e: unknown): boolean {

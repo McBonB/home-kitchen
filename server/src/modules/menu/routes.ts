@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AppError, ok } from '../../lib/errors';
 import { requireAuth, requireRole } from '../../plugins/auth';
 import { createCategorySchema, createDishSchema, updateCategorySchema, updateDishSchema } from './schema';
-import { createDish, deleteCategory, getDishDetail, getCategoryOr404, isUniqueViolation, updateDish } from './service';
+import { createDish, deleteCategory, hardDeleteDish, getDishDetail, getCategoryOr404, isUniqueViolation, updateDish } from './service';
 import { menuView } from './view';
 
 const idParams = z.object({ id: z.string().min(1) });
@@ -76,10 +76,15 @@ export function menuRoutes(app: FastifyInstance, opts: { prisma: PrismaClient })
     return ok(await updateDish(prisma, req.auth!.kitchenId, id, body));
   });
 
-  /** 软下架：isActive=false，菜谱与配料保留，历史订单不受影响。 */
+  /**
+   * 缺省软下架：isActive=false，菜谱与配料保留，历史订单不受影响。
+   * 仅当查询参数 hard === 'true' 时走彻底删除（有历史订单 / 打卡 → 409）。
+   */
   app.delete('/dishes/:id', { preHandler: requireRole('CHEF') }, async (req) => {
     const { id } = idParams.parse(req.params);
     const kitchenId = req.auth!.kitchenId;
+    const { hard } = z.object({ hard: z.string().optional() }).parse(req.query ?? {});
+    if (hard === 'true') return ok(await hardDeleteDish(prisma, kitchenId, id));
     await prisma.$transaction(async (tx) => {
       const dish = await tx.dish.findFirst({ where: { id, kitchenId }, select: { id: true, isActive: true } });
       if (!dish) throw AppError.notFound('菜品不存在');
